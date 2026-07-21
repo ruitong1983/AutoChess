@@ -1,0 +1,45 @@
+/* ─── 仓库面板（Apple 毛玻璃风格）────────────────── */
+
+.ac-warehouse__items {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(6px, 0.5vw, 10px);
+  justify-items: center;
+  align-items: center;
+}
+
+.ac-warehouse__empty {
+  width: var(--card-width, clamp(64px, 5vw, 100px));
+  height: var(--card-height, calc(clamp(64px, 5vw, 100px) * 1.4));
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1.5px dashed rgba(255, 255, 255, 0.08);
+
+  // Apple Spring 动画
+  transition: background 0.25s var(--spring),
+              border-color 0.25s var(--spring),
+              box-shadow 0.25s var(--spring),
+              transform 0.25s var(--spring);
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.15);
+  }
+
+  &.is-hover {
+    background: rgba(255, 215, 0, 0.1);
+    border-color: var(--color-gold, #ffd700);
+    box-shadow: 0 0 16px 2px rgba(255, 215, 0, 0.2);
+    transform: scale(1.03);
+  }
+}
+
+/* ─── 拖拽悬停高亮 ─────────────────────────────── */
+
+.ac-warehouse.is-drag-over {
+  outline: 2px solid rgba(255, 215, 0, 0.3);
+  outline-offset: -2px;
+  background: rgba(255, 215, 0, 0.06);
+  backdrop-filter: blur(var(--glass-blur-light));
+  -webkit-backdrop-filter: blur(var(--glass-blur-light));
+}

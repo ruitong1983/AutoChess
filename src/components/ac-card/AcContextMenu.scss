@@ -1,0 +1,54 @@
+/* ─── 右键菜单（Apple 毛玻璃风格）─────────────────── */
+
+.ac-context-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: transparent;
+}
+
+.ac-context-menu {
+  position: fixed;
+  z-index: 301;
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur-heavy));
+  -webkit-backdrop-filter: blur(var(--glass-blur-heavy));
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  padding: 4px;
+  min-width: 140px;
+  box-shadow: var(--elevation-3);
+  animation: springIn 0.2s var(--spring);
+  overflow: hidden;
+
+  &__header {
+    padding: 8px 12px 4px;
+    font-size: clamp(12px, 0.7vw, 14px);
+    color: var(--color-text-dim);
+    font-weight: 600;
+  }
+
+  &__divider {
+    height: 1px;
+    background: var(--glass-border);
+    margin: 4px 0;
+  }
+
+  &__item {
+    display: block;
+    width: 100%;
+    padding: 8px 12px;
+    text-align: left;
+    font-size: clamp(12px, 0.7vw, 14px);
+    background: transparent;
+    color: var(--color-text);
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.2s var(--spring);
+
+    &:hover {
+      background: rgba(233, 69, 96, 0.2);
+    }
+  }
+}

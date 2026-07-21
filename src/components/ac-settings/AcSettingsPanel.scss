@@ -1,0 +1,91 @@
+/* ─── 设置面板（Apple 毛玻璃风格）─────────────────── */
+
+.ac-settings-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 400;
+  animation: fadeIn 0.2s;
+}
+
+.ac-settings {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur-heavy));
+  -webkit-backdrop-filter: blur(var(--glass-blur-heavy));
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  padding: clamp(20px, 1.5vw, 32px);
+  min-width: 360px;
+  max-width: 500px;
+  z-index: 401;
+  box-shadow: var(--elevation-4);
+  animation: springIn 0.35s var(--spring);
+
+  &__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+
+    h2 {
+      font-size: clamp(18px, 1.3vw, 24px);
+      font-weight: 600;
+    }
+  }
+
+  &__section {
+    margin-bottom: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--glass-border);
+
+    &:last-child {
+      border-bottom: none;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    h3 {
+      font-size: clamp(14px, 0.9vw, 17px);
+      margin-bottom: 10px;
+      color: var(--color-text-dim);
+      font-weight: 600;
+    }
+
+    p {
+      font-size: clamp(12px, 0.7vw, 14px);
+      color: var(--color-text-dim);
+      margin-bottom: 4px;
+    }
+  }
+
+  &__shortcuts {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__shortcut {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: clamp(12px, 0.7vw, 14px);
+
+    kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 32px;
+      padding: 2px 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--glass-border);
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: clamp(11px, 0.6vw, 13px);
+      color: var(--color-gold);
+    }
+  }
+}

@@ -1,0 +1,61 @@
+/* ─── 窗口牌型预览（Apple 风格）─────────────────── */
+
+.ac-preview__windows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ac-preview__window {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: clamp(4px, 0.3vw, 8px) clamp(8px, 0.5vw, 12px);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: clamp(12px, 0.7vw, 14px);
+  transition: background 0.2s var(--spring), border-color 0.2s var(--spring),
+              box-shadow 0.2s var(--spring);
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  &.is-best {
+    background: rgba(255, 215, 0, 0.1);
+    border: 1px solid rgba(255, 215, 0, 0.25);
+    box-shadow: 0 0 12px rgba(255, 215, 0, 0.08);
+  }
+}
+
+.ac-preview__window-num {
+  color: var(--color-text-dim);
+  min-width: 32px;
+}
+
+.ac-preview__window-type {
+  flex: 1;
+}
+
+.ac-preview__window-mult {
+  color: var(--color-gold);
+  font-weight: bold;
+  font-family: monospace;
+}
+
+.ac-preview__best {
+  margin-top: 8px;
+  padding: clamp(6px, 0.4vw, 10px);
+  text-align: center;
+  font-size: clamp(13px, 0.8vw, 16px);
+  font-weight: bold;
+  color: var(--color-gold);
+  border-top: 1px solid var(--glass-border);
+}
+
+.ac-preview__hint {
+  font-size: clamp(12px, 0.7vw, 14px);
+  color: var(--color-text-dim);
+  text-align: center;
+  padding: 12px 0;
+}

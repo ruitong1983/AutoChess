@@ -1,0 +1,79 @@
+/* ─── 游戏页面补充样式（Apple 风格）──────────────── */
+
+// 提示文字
+.ac-hint {
+  font-size: var(--font-small);
+  color: var(--color-text-dim);
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+
+// 阶段过渡按钮容器（商店→部署、部署→战斗）
+.ac-phase-transition {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 0.6vw, 12px);
+  padding: clamp(8px, 0.6vw, 12px);
+  flex-wrap: wrap;
+  animation: springIn 0.35s var(--spring);
+}
+
+// Toast 提示（全屏浮层 · 毛玻璃风格）
+.ac-toast {
+  position: fixed;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(200, 0, 40, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #fff;
+  padding: clamp(8px, 0.6vw, 14px) clamp(16px, 1vw, 24px);
+  border-radius: 10px;
+  z-index: 200;
+  font-size: var(--font-body);
+  cursor: pointer;
+  animation: springIn 0.3s var(--spring);
+  box-shadow: var(--elevation-3);
+  letter-spacing: 0.02em;
+
+  // 成功变体（绿色）
+  &.is-success {
+    background: rgba(0, 180, 80, 0.85);
+  }
+}
+
+// 失焦暂停遮罩
+.ac-pause-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 600;
+  animation: fadeIn 0.3s;
+
+  &__text {
+    font-size: clamp(32px, 3vw, 48px);
+    color: var(--color-gold);
+    font-weight: bold;
+    text-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    animation: pulse 2s infinite;
+    letter-spacing: 4px;
+  }
+}
+
+// Loading 遮罩
+.ac-loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 150;
+  font-size: 48px;
+  animation: pulse 1s infinite;
+}

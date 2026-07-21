@@ -1,0 +1,144 @@
+/* ─── 全局样式（PC 优先 · Apple HIG 风格）───────── */
+
+// 导入组件样式片段
+@use 'components/buttons';
+
+:root {
+  /* ─── 字号（视口自适应）────────────────────────── */
+  --font-mini: clamp(11px, 0.6vw, 13px);
+  --font-small: clamp(12px, 0.7vw, 14px);
+  --font-body: clamp(14px, 0.9vw, 17px);
+  --font-button: clamp(13px, 0.8vw, 16px);
+  --font-md: clamp(15px, 1vw, 18px);
+  --font-lg: clamp(18px, 1.3vw, 24px);
+  --font-xl: clamp(24px, 1.8vw, 36px);
+
+  /* ─── Apple Spring 动画曲线 ────────────────────── */
+  /* 来自 Apple HIG：弹簧般有弹性的自然过渡 */
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --spring-slow: cubic-bezier(0.34, 0.78, 0, 1);
+  --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* ─── Apple 毛玻璃体系（visionOS 风格）────────── */
+  --glass-bg: rgba(26, 26, 46, 0.65);
+  --glass-bg-alt: rgba(22, 33, 62, 0.55);
+  --glass-bg-hover: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-border-hover: rgba(255, 255, 255, 0.15);
+  --glass-blur: 24px;
+  --glass-blur-heavy: 40px;
+  --glass-blur-light: 12px;
+
+  /* ─── Apple 阴影层级（Deference & Depth 原则）─── */
+  --elevation-0: none;
+  --elevation-1: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --elevation-2: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --elevation-3: 0 8px 28px rgba(0, 0, 0, 0.5);
+  --elevation-4: 0 16px 48px rgba(0, 0, 0, 0.6);
+
+  /* ─── 主题色（深色游戏风格 → Apple 暗色模式）──── */
+  --color-bg: #0f0f1a;
+  --color-surface: #1a1a2e;
+  --color-surface-alt: #16213e;
+  --color-primary: #e94560;
+  --color-primary-hover: #ff6b81;
+  --color-secondary: #0f3460;
+  --color-secondary-hover: #1a4a8a;
+  --color-text: #e8e8e8;
+  --color-text-dim: #8899aa;
+  --color-gold: #ffd700;
+  --color-silver: #c0c0c0;
+
+  /* ─── Apple 风格语义色（品牌色补充）───────────── */
+  --color-success: #34c759;    /* Apple Green */
+  --color-warning: #ff9f0a;    /* Apple Orange */
+  --color-error:   #ff453a;    /* Apple Red (系统错误) */
+  --color-accent:  #007aff;    /* Apple Blue (链接/按钮 · 预留) */
+
+  /* ─── 花色颜色 ──────────────────────────────────── */
+  --color-heart: #ff2d55;
+  --color-diamond: #ff6b6b;
+  --color-spade: #2c2c3a;
+  --color-club: #2d8a4e;
+
+  /* ─── 卡牌尺寸（由视口决定）─────────────────────── */
+  --card-width: clamp(64px, 5vw, 96px);
+  --card-height: calc(var(--card-width) * 1.4);
+}
+
+/* ─── 全局重置 ──────────────────────────────────── */
+*, *::before, *::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  /* Apple SF Pro 字体栈（系统原生） */
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+    'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-body);
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  outline: none;
+}
+
+/* ─── 键盘焦点指示器（PC 键盘导航必备）────────────── */
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+/* ─── 滚动条（PC 暗色风格 · 类 Apple 纤细设计）───── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
+}
+
+/* ─── 卡牌星级辉光 ──────────────────────────────── */
+.glow-iron    { box-shadow: 0 0 6px rgba(150, 150, 150, 0.3); }
+.glow-silver  { box-shadow: 0 0 8px rgba(192, 192, 192, 0.5); }
+.glow-gold    { box-shadow: 0 0 12px rgba(255, 215, 0, 0.6); }
+.glow-rainbow { box-shadow: 0 0 16px rgba(255, 0, 255, 0.7), 0 0 24px rgba(0, 255, 255, 0.5); }
+
+/* ─── 全局动画（Apple spring 风格）───────────────── */
+@keyframes fadeIn  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideUp {
+  from { transform: translateY(20px); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+@keyframes pulse   { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+/* Apple 风格弹性出现动画 */
+@keyframes springIn {
+  0%   { transform: scale(0.9); opacity: 0; }
+  70%  { transform: scale(1.03); }
+  100% { transform: scale(1); opacity: 1; }
+}

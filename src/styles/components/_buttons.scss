@@ -1,0 +1,74 @@
+/* ─── 统一按钮样式（Apple 风格）───────────────────── */
+
+.ac-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: clamp(8px, 0.6vw, 14px) clamp(16px, 1.2vw, 28px);
+  background: var(--color-secondary);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  font-size: clamp(13px, 0.8vw, 16px);
+  cursor: pointer;
+
+  // Apple Spring 动画
+  transition: background 0.25s var(--spring),
+              transform 0.25s var(--spring),
+              box-shadow 0.25s var(--spring);
+
+  white-space: nowrap;
+  user-select: none;
+  letter-spacing: 0.02em;
+  font-weight: 500;
+
+  &:hover {
+    background: var(--color-secondary-hover);
+    transform: translateY(-2px);
+    box-shadow: var(--elevation-2);
+  }
+
+  &:active {
+    transform: translateY(0);
+    box-shadow: var(--elevation-1);
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  // 主按钮（红色）
+  &--primary {
+    background: var(--color-primary);
+    &:hover {
+      background: var(--color-primary-hover);
+      box-shadow: 0 4px 16px rgba(233, 69, 96, 0.3);
+    }
+  }
+
+  // 小按钮
+  &--small {
+    padding: clamp(4px, 0.3vw, 8px) clamp(8px, 0.6vw, 14px);
+    font-size: clamp(11px, 0.6vw, 13px);
+    border-radius: 8px;
+  }
+
+  // 微型按钮
+  &--tiny {
+    padding: 2px clamp(6px, 0.4vw, 10px);
+    font-size: clamp(10px, 0.5vw, 12px);
+    border-radius: 6px;
+    min-height: unset;
+  }
+
+  // 大按钮（居中主操作）
+  &--lg {
+    padding: clamp(12px, 0.8vw, 18px) clamp(24px, 1.8vw, 40px);
+    font-size: clamp(16px, 1vw, 20px);
+    border-radius: 14px;
+  }
+}

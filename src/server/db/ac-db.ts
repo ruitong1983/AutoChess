@@ -1,0 +1,290 @@
+/**
+ * 自走棋扑克模式 — 数据库持久化
+ *
+ * SQLite（better-sqlite3 同步 API）。
+ * 表前缀 `ac_` 避免命名冲突。
+ */
+import Database from 'better-sqlite3';
+import type { Database as DatabaseType } from 'better-sqlite3';
+import path from 'node:path';
+import fs from 'node:fs';
+
+// ─── 类型 ────────────────────────────────────────────
+
+export interface AcSnapshotRow {
+  id: string;
+  player_id: string;
+  day: number;
+  hand_cards: string;   // JSON
+  warehouse: string;    // JSON
+  hero_name: string;
+  is_bot: number;       // 0/1
+  created_at: number;
+}
+
+export interface AcUserRow {
+  id: string;
+  username: string;
+  password_hash: string;
+  created_at: number;
+}
+
+export interface AcSaveRow {
+  player_id: string;
+  current_day: number;
+  player_hp: number;
+  gold: number;
+  hand_cards: string;   // JSON
+  warehouse: string;    // JSON
+  updated_at: number;
+}
+
+// ─── DB 连接 ─────────────────────────────────────────
+
+const DB_PATH = process.env.DB_PATH || path.join(process.cwd(), 'data', 'auto-chess.db');
+
+function getDb(): DatabaseType {
+  const dbDir = path.dirname(DB_PATH);
+  if (!fs.existsSync(dbDir)) {
+    fs.mkdirSync(dbDir, { recursive: true });
+  }
+  const db = new Database(DB_PATH);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  return db;
+}
+
+// ─── 建表 ───────────────────────────────────────────
+
+export function initAcTables(): void {
+  const db = getDb();
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS ac_snapshots (
+        id          TEXT PRIMARY KEY,
+        player_id   TEXT NOT NULL,
+        day         INTEGER NOT NULL CHECK(day BETWEEN 1 AND 10),
+        hand_cards  TEXT NOT NULL,
+        warehouse   TEXT NOT NULL DEFAULT '[]',
+        hero_name   TEXT NOT NULL DEFAULT '',
+        is_bot      INTEGER NOT NULL DEFAULT 0,
+        created_at  INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
+      );
+      CREATE INDEX IF NOT EXISTS idx_ac_snapshots_day ON ac_snapshots(day, is_bot);
+
+      CREATE TABLE IF NOT EXISTS ac_users (
+        id            TEXT PRIMARY KEY,
+        username      TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        created_at    INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
+      );
+
+      CREATE TABLE IF NOT EXISTS ac_saves (
+        player_id   TEXT PRIMARY KEY,
+        current_day INTEGER NOT NULL CHECK(current_day BETWEEN 1 AND 10),
+        player_hp   INTEGER NOT NULL,
+        gold        INTEGER NOT NULL DEFAULT 10,
+        hand_cards  TEXT NOT NULL,
+        warehouse   TEXT NOT NULL DEFAULT '[]',
+        updated_at  INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
+      );
+    `);
+  } finally {
+    db.close();
+  }
+}
+
+// ─── Snapshot CRUD ──────────────────────────────────
+
+export const AcSnapshotDB = {
+  upsert(snapshot: {
+    id: string; playerId: string; day: number;
+    handCards: unknown[]; warehouseCards: unknown[];
+    heroName: string; isBot: boolean;
+  }): void {
+    const db = getDb();
+    try {
+      db.prepare(`
+        INSERT INTO ac_snapshots (id, player_id, day, hand_cards, warehouse, hero_name, is_bot)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          hand_cards = excluded.hand_cards,
+          warehouse = excluded.warehouse,
+          hero_name = excluded.hero_name,
+          created_at = unixepoch
+      `).run(
+        snapshot.id, snapshot.playerId, snapshot.day,
+        JSON.stringify(snapshot.handCards), JSON.stringify(snapshot.warehouseCards),
+        snapshot.heroName, snapshot.isBot ? 1 : 0,
+      );
+    } finally {
+      db.close();
+    }
+  },
+
+  getRealByDay(day: number, excludePlayerId?: string): AcSnapshotRow[] {
+    const db = getDb();
+    try {
+      if (excludePlayerId) {
+        return db.prepare(
+          'SELECT * FROM ac_snapshots WHERE day = ? AND is_bot = 0 AND player_id != ? ORDER BY created_at DESC'
+        ).all(day, excludePlayerId) as AcSnapshotRow[];
+      }
+      return db.prepare(
+        'SELECT * FROM ac_snapshots WHERE day = ? AND is_bot = 0 ORDER BY created_at DESC'
+      ).all(day) as AcSnapshotRow[];
+    } finally {
+      db.close();
+    }
+  },
+
+  getBotByDay(day: number): AcSnapshotRow[] {
+    const db = getDb();
+    try {
+      return db.prepare(
+        'SELECT * FROM ac_snapshots WHERE day = ? AND is_bot = 1'
+      ).all(day) as AcSnapshotRow[];
+    } finally {
+      db.close();
+    }
+  },
+
+  getAllByDay(day: number): AcSnapshotRow[] {
+    const db = getDb();
+    try {
+      return db.prepare(
+        'SELECT * FROM ac_snapshots WHERE day = ? ORDER BY is_bot ASC, created_at DESC'
+      ).all(day) as AcSnapshotRow[];
+    } finally {
+      db.close();
+    }
+  },
+
+  getPlayerDay(playerId: string, day: number): AcSnapshotRow | undefined {
+    const db = getDb();
+    try {
+      return db.prepare(
+        'SELECT * FROM ac_snapshots WHERE player_id = ? AND day = ?'
+      ).get(playerId, day) as AcSnapshotRow | undefined;
+    } finally {
+      db.close();
+    }
+  },
+
+  deletePlayerSnapshots(playerId: string): void {
+    const db = getDb();
+    try {
+      db.prepare('DELETE FROM ac_snapshots WHERE player_id = ?').run(playerId);
+    } finally {
+      db.close();
+    }
+  },
+
+  bulkInsert(snapshots: Array<{
+    id: string; playerId: string; day: number;
+    handCards: unknown[]; warehouseCards: unknown[];
+    heroName: string; isBot: boolean;
+  }>): void {
+    const db = getDb();
+    try {
+      const insert = db.prepare(`
+        INSERT OR REPLACE INTO ac_snapshots (id, player_id, day, hand_cards, warehouse, hero_name, is_bot)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `);
+      const tx = db.transaction((rows: typeof snapshots) => {
+        for (const s of rows) {
+          insert.run(s.id, s.playerId, s.day,
+            JSON.stringify(s.handCards), JSON.stringify(s.warehouseCards),
+            s.heroName, s.isBot ? 1 : 0);
+        }
+      });
+      tx(snapshots);
+    } finally {
+      db.close();
+    }
+  },
+};
+
+// ─── 存档 CRUD ──────────────────────────────────────
+
+export const AcSaveDB = {
+  upsert(save: {
+    playerId: string; currentDay: number; playerHp: number;
+    gold: number; handCards: unknown[]; warehouseCards: unknown[];
+  }): void {
+    const db = getDb();
+    try {
+      db.prepare(`
+        INSERT INTO ac_saves (player_id, current_day, player_hp, gold, hand_cards, warehouse, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, unixepoch)
+        ON CONFLICT(player_id) DO UPDATE SET
+          current_day = excluded.current_day,
+          player_hp = excluded.player_hp,
+          gold = excluded.gold,
+          hand_cards = excluded.hand_cards,
+          warehouse = excluded.warehouse,
+          updated_at = unixepoch
+      `).run(
+        save.playerId, save.currentDay, save.playerHp, save.gold,
+        JSON.stringify(save.handCards), JSON.stringify(save.warehouseCards),
+      );
+    } finally {
+      db.close();
+    }
+  },
+
+  get(playerId: string): AcSaveRow | undefined {
+    const db = getDb();
+    try {
+      return db.prepare('SELECT * FROM ac_saves WHERE player_id = ?').get(playerId) as AcSaveRow | undefined;
+    } finally {
+      db.close();
+    }
+  },
+
+  delete(playerId: string): void {
+    const db = getDb();
+    try {
+      db.prepare('DELETE FROM ac_saves WHERE player_id = ?').run(playerId);
+    } finally {
+      db.close();
+    }
+  },
+};
+
+// ─── 用户 CRUD ───────────────────────────────────────
+
+export const AcUserDB = {
+  create(user: { id: string; username: string; passwordHash: string }): void {
+    const db = getDb();
+    try {
+      db.prepare(
+        'INSERT INTO ac_users (id, username, password_hash) VALUES (?, ?, ?)'
+      ).run(user.id, user.username, user.passwordHash);
+    } finally {
+      db.close();
+    }
+  },
+
+  findByUsername(username: string): AcUserRow | undefined {
+    const db = getDb();
+    try {
+      return db.prepare(
+        'SELECT * FROM ac_users WHERE username = ?'
+      ).get(username) as AcUserRow | undefined;
+    } finally {
+      db.close();
+    }
+  },
+
+  findById(id: string): AcUserRow | undefined {
+    const db = getDb();
+    try {
+      return db.prepare(
+        'SELECT * FROM ac_users WHERE id = ?'
+      ).get(id) as AcUserRow | undefined;
+    } finally {
+      db.close();
+    }
+  },
+};

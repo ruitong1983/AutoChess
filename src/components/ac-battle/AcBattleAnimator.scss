@@ -1,0 +1,242 @@
+/**
+ * ♟️ 自走棋扑克模式 — 战斗动画战场样式
+ *
+ * CD 圆环、卡牌脉冲、浮字、HP/护盾条动画
+ */
+
+// ─── 动画关键帧 ─────────────────────────────────────
+
+@keyframes anim-card-pulse {
+  0%   { transform: scale(1); box-shadow: 0 0 0 0 rgba(255,255,255,0.6); }
+  40%  { transform: scale(1.12); box-shadow: 0 0 24px 12px rgba(255,255,255,0.25); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255,255,255,0); }
+}
+
+@keyframes anim-float-up {
+  0%   { opacity: 1; transform: translateY(0) scale(1); }
+  60%  { opacity: 1; transform: translateY(-40px) scale(1.15); }
+  100% { opacity: 0; transform: translateY(-70px) scale(0.85); }
+}
+
+@keyframes anim-shield-glow {
+  0%, 100% { opacity: 0.6; }
+  50%      { opacity: 1; }
+}
+
+@keyframes anim-hp-flash {
+  0%   { filter: brightness(1); }
+  50%  { filter: brightness(1.4); }
+  100% { filter: brightness(1); }
+}
+
+// ─── 主容器 ─────────────────────────────────────────
+
+.ac-animator {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(4px, 1vh, 12px);
+  width: 100%;
+  user-select: none;
+
+  // ─── 阵营 ─────────────────────────────────────
+  &__side {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(4px, 0.8vh, 10px);
+    padding: clamp(4px, 0.6vh, 10px);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.15);
+
+    &--opponent {
+      border-bottom: 2px solid rgba(255, 82, 82, 0.3);
+    }
+    &--player {
+      border-top: 2px solid rgba(76, 175, 80, 0.3);
+    }
+  }
+
+  // ─── 英雄名 ───────────────────────────────────
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 4px;
+  }
+  &__hero {
+    font-size: clamp(0.75rem, 1.2vw, 1rem);
+    font-weight: 600;
+  }
+
+  // ─── 状态条（HP + 护盾）─────────────────────────
+  &__stats {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  &__hp-bar {
+    position: relative;
+    flex: 1;
+    height: clamp(14px, 2vh, 22px);
+    background: rgba(0, 0, 0, 0.4);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  &__hp-fill {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    background: linear-gradient(90deg, #e53935, #ff6f60);
+    border-radius: 4px;
+    transition: width 0.15s linear;
+    z-index: 1;
+  }
+  &__shield-fill {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    background: linear-gradient(90deg, #1565c0, #42a5f5);
+    border-radius: 4px;
+    transition: width 0.15s linear;
+    z-index: 2;
+    opacity: 0.55;
+    animation: anim-shield-glow 2s ease-in-out infinite;
+  }
+  &__hp-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(0.6rem, 0.9vw, 0.8rem);
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.7);
+    z-index: 3;
+  }
+  &__shield-text {
+    font-size: clamp(0.65rem, 0.9vw, 0.8rem);
+    font-weight: 600;
+    color: #64b5f6;
+    white-space: nowrap;
+  }
+
+  // ─── 3×3 卡牌网格 ───────────────────────────────
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(3px, 0.5vw, 8px);
+    justify-items: center;
+    align-items: center;
+  }
+
+  // ─── 单张卡牌槽 ───────────────────────────────
+  &__slot {
+    position: relative;
+    width: clamp(56px, 7vw, 90px);
+    height: clamp(78px, 10vw, 126px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    overflow: visible;
+
+    &.is-triggered {
+      animation: anim-card-pulse 0.6s ease-out;
+    }
+  }
+
+  &__card-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 4px;
+    pointer-events: none;
+  }
+
+  &__empty-slot {
+    width: 100%;
+    height: 100%;
+    border: 2px dashed rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+  }
+
+  // ─── CD 圆环 ───────────────────────────────────
+  &__cd-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+  &__cd-progress {
+    filter: drop-shadow(0 0 3px currentColor);
+  }
+  &__cd-text {
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,0.8));
+  }
+
+  // ─── 脉冲光环 ─────────────────────────────────
+  &__pulse-ring {
+    position: absolute;
+    inset: -6px;
+    border-radius: 10px;
+    border: 3px solid rgba(255, 255, 255, 0.6);
+    animation: anim-card-pulse 0.6s ease-out forwards;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  // ─── 浮字 ─────────────────────────────────────
+  &__float {
+    position: absolute;
+    top: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.65);
+    font-size: clamp(0.7rem, 1vw, 0.95rem);
+    font-weight: 800;
+    color: var(--float-color, #fff);
+    pointer-events: none;
+    z-index: 10;
+    animation: anim-float-up 1.2s ease-out forwards;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.6);
+    white-space: nowrap;
+
+    &.type-HEAL { --float-color: #4caf50; }
+    &.type-SHIELD { --float-color: #42a5f5; }
+    &.type-ATTACK { --float-color: #ff1744; }
+    &.type-DOT { --float-color: #ff9100; }
+  }
+  &__float-icon {
+    font-size: 0.75em;
+  }
+  &__float-value {
+    line-height: 1;
+  }
+
+  // ─── VS 分隔 ─────────────────────────────────
+  &__vs {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(8px, 2vw, 20px);
+    padding: clamp(2px, 0.4vh, 6px) 0;
+    position: relative;
+  }
+  &__vs-text {
+    font-size: clamp(0.9rem, 1.5vw, 1.3rem);
+    font-weight: 800;
+    text-shadow: 0 0 12px rgba(255, 200, 0, 0.5);
+  }
+  &__time {
+    font-size: clamp(0.6rem, 0.9vw, 0.8rem);
+    color: rgba(255, 255, 255, 0.6);
+    font-variant-numeric: tabular-nums;
+  }
+}

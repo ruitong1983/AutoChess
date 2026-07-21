@@ -1,0 +1,68 @@
+/* ─── 战斗结果 ──────────────────────────────────── */
+
+.ac-battle-result {
+  text-align: center;
+  padding: clamp(16px, 1.2vw, 24px);
+
+  &.is-win {
+    background: rgba(0, 200, 80, 0.15);
+    border: 1px solid rgba(0, 255, 100, 0.25);
+  }
+
+  &.is-lose {
+    background: rgba(200, 0, 40, 0.15);
+    border: 1px solid rgba(255, 0, 50, 0.25);
+  }
+
+  &__text {
+    font-size: clamp(18px, 1.3vw, 24px);
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__time {
+    font-size: clamp(11px, 0.6vw, 13px);
+    color: var(--color-text-dim);
+  }
+
+  &__final {
+    font-size: clamp(16px, 1vw, 22px);
+    h2 { margin-bottom: 8px; }
+  }
+
+  &__btn {
+    margin-top: 12px;
+  }
+}
+
+/* ─── 对手信息（右栏）─────────────────────────────── */
+
+.ac-opponent-info {
+  .ac-badge {
+    font-size: clamp(10px, 0.5vw, 12px);
+    padding: 1px 6px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 4px;
+    color: var(--color-text-dim);
+  }
+}
+
+/* ─── Game Over 内容（右栏）─────────────────────────── */
+
+.ac-gameover-content {
+  text-align: center;
+  padding: clamp(20px, 2vw, 40px);
+
+  h2 {
+    font-size: var(--font-xl);
+    margin-bottom: 12px;
+  }
+
+  p {
+    font-size: var(--font-body);
+    color: var(--color-text-dim);
+    margin-bottom: 20px;
+  }
+}

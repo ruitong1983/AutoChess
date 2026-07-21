@@ -1,0 +1,53 @@
+/* ─── 商店面板（Apple 毛玻璃风格）────────────────── */
+
+.ac-shop {
+  transition: outline 0.25s var(--spring), background 0.25s var(--spring);
+
+  &.is-drag-over {
+    outline: 2px solid rgba(255, 215, 0, 0.3);
+    outline-offset: -2px;
+    background: rgba(255, 215, 0, 0.06);
+  }
+}
+
+.ac-shop__gold {
+  font-size: clamp(13px, 0.9vw, 16px);
+  color: var(--color-gold);
+}
+
+.ac-shop__items {
+  display: flex;
+  gap: clamp(6px, 0.5vw, 10px);
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.ac-shop__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.ac-shop__card {
+  cursor: grab;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.ac-shop__price {
+  font-size: clamp(11px, 0.6vw, 13px);
+  color: var(--color-gold);
+}
+
+.ac-shop__card--empty {
+  width: var(--card-width, clamp(64px, 5vw, 100px));
+  height: var(--card-height, calc(clamp(64px, 5vw, 100px) * 1.4));
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1.5px dashed rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}

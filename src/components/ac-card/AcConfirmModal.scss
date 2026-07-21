@@ -1,0 +1,47 @@
+/* ─── 确认弹窗（Apple 毛玻璃风格）──────────────────── */
+
+.ac-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 500;
+  animation: fadeIn 0.2s;
+}
+
+.ac-confirm {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur-heavy));
+  -webkit-backdrop-filter: blur(var(--glass-blur-heavy));
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  padding: clamp(20px, 1.5vw, 32px);
+  min-width: 320px;
+  max-width: 420px;
+  z-index: 501;
+  box-shadow: var(--elevation-4);
+  animation: springIn 0.3s var(--spring);
+
+  &__title {
+    font-size: clamp(18px, 1.2vw, 22px);
+    margin-bottom: 12px;
+    color: var(--color-text);
+    font-weight: 600;
+  }
+
+  &__message {
+    font-size: clamp(14px, 0.9vw, 17px);
+    color: var(--color-text-dim);
+    line-height: 1.5;
+    margin-bottom: clamp(16px, 1.2vw, 24px);
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: clamp(8px, 0.6vw, 12px);
+  }
+}

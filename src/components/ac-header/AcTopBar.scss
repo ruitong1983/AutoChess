@@ -1,0 +1,18 @@
+/* ─── 顶栏样式 ──────────────────────────────────── */
+
+.ac-topbar__item {
+  font-size: clamp(14px, 1vw, 18px);
+  white-space: nowrap;
+}
+
+.ac-topbar__hp strong {
+  color: var(--color-heart);
+}
+
+.ac-topbar__gold strong {
+  color: var(--color-gold);
+}
+
+.ac-topbar__spacer {
+  flex: 1;
+}

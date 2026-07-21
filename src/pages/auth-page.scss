@@ -1,0 +1,172 @@
+/* ─── 登录/注册页面（Apple 毛玻璃风格）────────────── */
+
+.auth-page {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg);
+  // 页面级进场用 fadeIn（整页缩放 springIn 会显得做作）
+  // 弹窗/面板级进场用 springIn — 见弹窗组件
+  animation: fadeIn 0.3s;
+}
+
+.auth-card {
+  width: clamp(320px, 28vw, 440px);
+  padding: clamp(28px, 2.5vw, 40px);
+
+  // Apple 毛玻璃卡片
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur-heavy));
+  -webkit-backdrop-filter: blur(var(--glass-blur-heavy));
+  border-radius: 20px;
+  box-shadow: var(--elevation-4);
+  border: 1px solid var(--glass-border);
+  animation: springIn 0.4s var(--spring);
+
+  &__title {
+    font-size: var(--font-xl);
+    text-align: center;
+    color: var(--color-primary);
+    margin-bottom: 4px;
+    font-weight: 700;
+  }
+
+  &__subtitle {
+    font-size: var(--font-small);
+    color: var(--color-text-dim);
+    text-align: center;
+    margin-bottom: clamp(20px, 2vw, 32px);
+  }
+
+  /* ─── 标签切换（iOS Segmented Control 风格）─────── */
+  &__tabs {
+    display: flex;
+    gap: 0;
+    margin-bottom: clamp(16px, 1.5vw, 24px);
+    border-radius: 10px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.04);
+    padding: 3px;
+  }
+
+  &__tab {
+    flex: 1;
+    padding: clamp(8px, 0.7vw, 12px);
+    font-size: var(--font-button);
+    background: transparent;
+    color: var(--color-text-dim);
+    transition: all 0.25s var(--spring);
+    border: none;
+    border-radius: 10px;
+    font-weight: 500;
+
+    &:hover {
+      color: var(--color-text);
+    }
+
+    &.is-active {
+      background: var(--color-secondary);
+      color: var(--color-text);
+      font-weight: 600;
+      box-shadow: var(--elevation-2);
+    }
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+  }
+
+  /* ─── 错误提示 ──────────────────────────────────── */
+  &__error {
+    background: rgba(233, 69, 96, 0.12);
+    border: 1px solid rgba(233, 69, 96, 0.3);
+    color: var(--color-primary);
+    padding: clamp(8px, 0.6vw, 12px) clamp(12px, 0.8vw, 16px);
+    border-radius: 10px;
+    font-size: var(--font-small);
+    margin-bottom: clamp(12px, 1vw, 16px);
+    text-align: center;
+  }
+
+  /* ─── 表单（Apple 风格输入框）───────────────────── */
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(12px, 1vw, 18px);
+  }
+
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__label {
+    font-size: var(--font-small);
+    color: var(--color-text-dim);
+    font-weight: 500;
+  }
+
+  &__input {
+    width: 100%;
+    padding: clamp(10px, 0.7vw, 14px) clamp(12px, 0.8vw, 16px);
+    font-size: var(--font-body);
+    font-family: inherit;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    color: var(--color-text);
+    outline: none;
+    transition: border-color 0.25s var(--spring),
+                box-shadow 0.25s var(--spring),
+                background 0.25s var(--spring);
+
+    &::placeholder {
+      color: rgba(255, 255, 255, 0.2);
+    }
+
+    &:focus {
+      border-color: var(--color-primary);
+      background: rgba(255, 255, 255, 0.06);
+      box-shadow: 0 0 0 3px rgba(233, 69, 96, 0.1);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  &__submit {
+    margin-top: 4px;
+    padding: clamp(12px, 0.8vw, 16px);
+    font-size: var(--font-button);
+    font-weight: 600;
+    background: var(--color-primary);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    transition: all 0.25s var(--spring);
+    letter-spacing: 0.02em;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: var(--color-primary-hover);
+      transform: translateY(-1px);
+      // 深度用 elevation，彩色光晕手写
+      box-shadow: var(--elevation-3), 0 0 16px rgba(233, 69, 96, 0.2);
+    }
+
+    &:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+}
