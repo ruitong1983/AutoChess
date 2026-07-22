@@ -12,6 +12,7 @@ import { resolveBattle } from './battle-resolver.js';
 import { evaluateWindows } from './hand-evaluator.js';
 import { generateShop } from './shop-generator.js';
 import type { AcCard } from '../types/card.js';
+import type { ShopRequestBody } from '../types/protocol.js';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
@@ -86,15 +87,15 @@ app.post('/api/auto-chess/match', (req, res) => {
   }
 });
 
-/** 商店 */
-app.get('/api/auto-chess/shop/:day', (req, res) => {
+/** 商店（POST：接受玩家卡牌信息用于星级对齐） */
+app.post('/api/auto-chess/shop', (req, res) => {
   try {
-    const day = parseInt(req.params.day, 10);
-    if (day < 1 || day > 10) {
-      res.status(400).json({ error: '天数必须 1-10' });
+    const { day, ownedCards } = req.body as ShopRequestBody;
+    if (typeof day !== 'number' || day < 1) {
+      res.status(400).json({ error: '天数必须 >= 1' });
       return;
     }
-    const shop = generateShop(day, Date.now());
+    const shop = generateShop(day, Date.now(), ownedCards ?? []);
     res.json({ day, items: shop });
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
