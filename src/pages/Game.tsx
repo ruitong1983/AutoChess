@@ -5,41 +5,88 @@
  * 游戏引擎层（纯函数）不动，只改表现层。
  */
 import { useEffect, useCallback, useState } from 'react';
-import type { AcCard } from '../types/card.js';
 import type { BattleEvent, StateSnapshot } from '../types/golem.js';
-import { useAutoChessStore } from '../stores/useAutoChessStore.js';
+import { useAutoChessStore, getMaxSlots } from '../stores/useAutoChessStore.js';
+import { useAuthStore } from '../stores/useAuthStore.js';
 import { AcGameLayout } from '../components/ac-layout/AcGameLayout.js';
 import { AcTopBar } from '../components/ac-header/AcTopBar.js';
 import { AcHandBoard } from '../components/ac-board/AcHandBoard.js';
 import { AcShopPanel } from '../components/ac-shop/AcShopPanel.js';
-import { AcWarehousePanel } from '../components/ac-warehouse/AcWarehousePanel.js';
-import { AcBattleField } from '../components/ac-battle/AcBattleField.js';
-import { AcBattleResult } from '../components/ac-battle/AcBattleResult.js';
+import { AcBattleLoading } from '../components/ac-battle/AcBattleLoading.js';
+import { AcBattleSettlement } from '../components/ac-battle/AcBattleSettlement.js';
 import { AcBattleAnimator } from '../components/ac-battle/AcBattleAnimator.js';
-import { AcHandPreview } from '../components/ac-preview/AcHandPreview.js';
-import { AcContextMenu } from '../components/ac-card/AcContextMenu.js';
+import { AcBattleField } from '../components/ac-battle/AcBattleField.js';
+import { AcCardSlot } from '../components/ac-card/AcCardSlot.js';
 import { AcConfirmModal } from '../components/ac-card/AcConfirmModal.js';
+import { AcCardDetail } from '../components/ac-card/AcCardDetail.js';
+import { computeCardDetail } from '../utils/cardDetailCalculator.js';
+import type { CardBattleDetail } from '../utils/cardDetailCalculator.js';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts.js';
 import { useDragAndDrop } from '../hooks/useDragAndDrop.js';
 import { useVisibility } from '../hooks/useVisibility.js';
 import { useGameAction } from '../hooks/useGameAction.js';
 import { preloadCardImages } from '../services/asset-preloader.js';
+import type { OwnedCardInfo } from '../types/protocol.js';
 import { fetchShop, matchOpponent, runBattle } from '../services/api.js';
+import { centerPadSlots } from '../utils/padSlots.js';
 import '../styles/game.scss';
 
 export default function GamePage() {
   const store = useAutoChessStore();
   const getState = useAutoChessStore.getState;
+  const authUser = useAuthStore(s => s.user);
+  const playerName = authUser?.username ?? '玩家';
 
   // ─── 战斗回放状态 ──────────────────────────────
   const [battleEvents, setBattleEvents] = useState<BattleEvent[] | null>(null);
   const [battleStates, setBattleStates] = useState<StateSnapshot[]>([]);
   const [totalBattleTime, setTotalBattleTime] = useState(0);
 
-  // ─── 右键菜单状态 ────────────────────────────────
-  const [ctxMenu, setCtxMenu] = useState<{
+  // ─── 战斗 UI 阶段 ─────────────────────────────
+  const [battlePhase, setBattlePhase] = useState<'idle' | 'loading' | 'replaying' | 'settle'>('idle');
+
+  // ─── 商店/仓库视图切换 ────────────────────────────
+  const [showWarehouse, setShowWarehouse] = useState(false);
+
+  // ─── 仓库拖拽状态（手牌→仓库）────────────────────
+  const [warehouseDragOver, setWarehouseDragOver] = useState(false);
+
+  /** 仓库容器拖拽悬停 — 允许手牌拖入 */
+  const handleWarehouseDragOver = useCallback((e: React.DragEvent) => {
+    const types = e.dataTransfer.types;
+    if (types && Array.from(types).includes('text/plain')) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      setWarehouseDragOver(true);
+    }
+  }, []);
+
+  const handleWarehouseDragLeave = useCallback((e: React.DragEvent) => {
+    if (e.currentTarget === e.target) {
+      setWarehouseDragOver(false);
+    }
+  }, []);
+
+  /** 仓库容器丢弃 — 从手牌拖入仓库 */
+  const handleWarehouseDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setWarehouseDragOver(false);
+    const handIdx = e.dataTransfer.getData('text/plain');
+    if (handIdx !== '') {
+      getState().moveToWarehouse(parseInt(handIdx, 10));
+    }
+  }, []);
+
+  /** 仓库卡牌拖拽开始 — 拖入手牌区 */
+  const handleWarehouseCardDragStart = useCallback((idx: number, e: React.DragEvent) => {
+    e.dataTransfer.setData('warehouse-move', String(idx));
+    e.dataTransfer.effectAllowed = 'move';
+  }, []);
+
+  // ─── 卡牌详情弹出面板状态 ──────────────────────────
+  const [cardDetail, setCardDetail] = useState<{
+    detail: CardBattleDetail;
     x: number; y: number;
-    cardIdx: number; isOnBoard: boolean;
   } | null>(null);
 
   // ─── 确认弹窗状态 ────────────────────────────────
@@ -67,9 +114,23 @@ export default function GamePage() {
   // ─── 初始化 ─────────────────────────────────────
 
   // API 调用（通过 services/api.ts 类型安全调用）──
+
+  /** 构建玩家已有卡牌摘要（棋盘 + 仓库） */
+  function getOwnedCards(): OwnedCardInfo[] {
+    const s = useAutoChessStore.getState();
+    const cards: OwnedCardInfo[] = [];
+    for (const c of s.handCards) {
+      if (c) cards.push(c); // AcCard 满足 OwnedCardInfo 结构
+    }
+    for (const c of s.warehouseCards) {
+      cards.push(c);
+    }
+    return cards;
+  }
+
   const handleFetchShop = useCallback(async (day: number) => {
     try {
-      const data = await fetchShop(day);
+      const data = await fetchShop(day, getOwnedCards());
       getState().setShopItems(data.items);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '获取商店失败';
@@ -101,65 +162,68 @@ export default function GamePage() {
     }
   }, []);
 
-  const handleMatch = useCallback(async () => {
+  const handleStartBattle = useCallback(async () => {
     // 清理上一次战斗的回放状态
     setBattleEvents(null);
     setBattleStates([]);
-    getState().setLoading(true);
+    setBattlePhase('loading');
+
+    const loadingStart = Date.now();
+
     try {
-      const data = await matchOpponent({
+      // 第一步：匹配对手
+      const matchData = await matchOpponent({
         playerId: 'p_' + Date.now(),
         day: getState().currentDay,
       });
-      getState().setOpponent(data.opponent);
-      getState().setPhase('battle');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '匹配失败';
-      getState().setError(msg);
-    } finally {
-      getState().setLoading(false);
-    }
-  }, []);
+      getState().setOpponent(matchData.opponent);
 
-  const handleBattle = useCallback(async () => {
-    const s = getState();
-    if (!s.opponent) return;
-    s.setLoading(true);
-    try {
-      const handCards = s.handCards; // 9 槽数组，含 null（空位），直接传给服务端
+      // 第二步：立即开战（居中补齐对手手牌到 9 槽，与棋盘解锁布局一致）
+      const handCards = getState().handCards;
+      const oppMaxSlots = getMaxSlots(matchData.opponent.day);
+      const opponentCards = centerPadSlots(matchData.opponent.handCards, oppMaxSlots);
       const data = await runBattle({
         playerCards: handCards,
-        opponentCards: s.opponent.handCards,
+        opponentCards,
       });
-      // 先保存结果数据（HP 扣除等逻辑照常）
-      s.setBattleResult(
+      getState().setBattleResult(
         data.battleResult.winner,
         data.battleResult.totalTime,
         data.battleResult.playerFinalHp,
         data.battleResult.opponentFinalHp,
       );
-      if (data.battleResult.winner === 'opponent') {
-        const newHp = s.playerHp - s.currentDay;
-        if (newHp <= 0) { s.setPhase('gameover'); return; }
+      if (data.battleResult.winner === 'player') {
+        getState().incrementWins();
+        // 累计 10 胜 → 通关（战斗回放照常播放，结算时展示通关画面）
+        if (getState().totalWins >= 10) {
+          useAutoChessStore.setState({ isVictory: true });
+        }
+      } else {
+        const newHp = getState().playerHp - getState().currentDay;
+        if (newHp <= 0) { getState().setPhase('gameover'); setBattlePhase('idle'); return; }
         useAutoChessStore.setState({ playerHp: newHp });
       }
-      // 播放战斗回放动画（不立即进入 result）
       setBattleEvents(data.battleResult.events);
       setBattleStates(data.battleResult.states);
       setTotalBattleTime(data.battleResult.totalTime);
+
+      // 最少显示 1.5s 加载画面
+      const elapsed = Date.now() - loadingStart;
+      const remaining = Math.max(0, 1500 - elapsed);
+      if (remaining > 0) {
+        await new Promise(r => setTimeout(r, remaining));
+      }
+      setBattlePhase('replaying');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '战斗失败';
-      s.setError(msg);
-    } finally {
-      s.setLoading(false);
+      const msg = err instanceof Error ? err.message : '匹配/战斗失败';
+      getState().setError(msg);
+      setBattlePhase('idle');
     }
   }, []);
 
-  /** 战斗回放结束 → 清理回放状态 → 显示结果 */
+  /** 战斗回放结束 → 显示结算画面 */
   const handleReplayComplete = useCallback(() => {
-    setBattleEvents(null);
-    setBattleStates([]);
-    getState().setPhase('result');
+    setBattlePhase('settle');
   }, []);
 
   // ─── 游戏操作 ─────────────────────────────────────
@@ -194,7 +258,7 @@ export default function GamePage() {
     if (s.gold < 2) return;
     useAutoChessStore.setState({ gold: s.gold - 2 });
     try {
-      const data = await fetchShop(s.currentDay);
+      const data = await fetchShop(s.currentDay, getOwnedCards());
       getState().setShopItems(data.items);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '刷新商店失败';
@@ -203,21 +267,18 @@ export default function GamePage() {
   }, []);
 
   const handleNextDay = useCallback(async () => {
+    if (getState().isVictory) return;
+    setBattlePhase('idle');
     setBattleEvents(null);
     setBattleStates([]);
     getState().advanceDay();
     try {
-      const data = await fetchShop(getState().currentDay);
+      const data = await fetchShop(getState().currentDay, getOwnedCards());
       getState().setShopItems(data.items);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '获取商店失败';
       getState().setError(msg);
     }
-  }, []);
-
-  const handleSave = useCallback(() => {
-    getState().saveToLocal();
-    getState().setToast('💾 已保存');
   }, []);
 
   const moveToWarehouse = useCallback(() => {
@@ -229,11 +290,9 @@ export default function GamePage() {
   }, []);
 
   // ─── 防抖包装（防止快速点击/快捷键连发）─────────
-  const safeHandleMatch = useGameAction('match', handleMatch);
-  const safeHandleBattle = useGameAction('battle', handleBattle);
+  const safeHandleStartBattle = useGameAction('match', handleStartBattle);
   const safeHandleRefresh = useGameAction('refresh', handleRefresh);
   const safeHandleNextDay = useGameAction('nextDay', handleNextDay);
-  const safeHandleSave = useGameAction('save', handleSave);
   const safeHandleMerge = useGameAction('merge', handleMerge);
 
   // ─── 拖拽 ─────────────────────────────────────────
@@ -247,67 +306,36 @@ export default function GamePage() {
   // ─── 页面可见性 ─────────────────────────────────
   const pageVisible = useVisibility();
 
-  // ─── 右键菜单 ─────────────────────────────────────
+  // ─── 卡牌详情（右键打开） ─────────────────────────
 
-  const handleCardCtx = useCallback((idx: number) => {
+  const handleCardDetail = useCallback((idx: number) => {
     const s = getState();
     const card = s.handCards[idx];
     if (!card) return;
+    const detail = computeCardDetail(s.handCards, idx);
+    if (!detail) return;
     const rect = document.querySelector(`[data-index="${idx}"]`)?.getBoundingClientRect();
-    const MENU_W = 160, MENU_H = 120;
-    const x = rect ? Math.min(rect.right, window.innerWidth - MENU_W) : 200;
-    const y = rect
-      ? (rect.bottom + MENU_H > window.innerHeight
-        ? Math.max(10, rect.top - MENU_H)
-        : rect.bottom)
-      : 200;
-    setCtxMenu({ x, y, cardIdx: idx, isOnBoard: true });
-    s.setSelectedHandIdx(idx);
+    const x = rect ? rect.right + 8 : 200;
+    const y = rect ? Math.max(10, rect.top - 20) : 200;
+    setCardDetail({ detail, x, y });
   }, []);
-
-  const handleCtxSell = useCallback(() => {
-    if (!ctxMenu) return;
-    getState().sellCard(ctxMenu.cardIdx, false);
-    getState().setSelectedHandIdx(null);
-    setCtxMenu(null);
-  }, [ctxMenu]);
-
-  const handleCtxToWarehouse = useCallback(() => {
-    if (!ctxMenu) return;
-    getState().moveToWarehouse(ctxMenu.cardIdx);
-    getState().setSelectedHandIdx(null);
-    setCtxMenu(null);
-  }, [ctxMenu]);
 
   // ─── 键盘快捷键 ───────────────────────────────────
 
   useKeyboardShortcuts({
-    onRefresh: store.phase === 'shop' ? safeHandleRefresh : undefined,
-    onMatchOrBattle:
-      store.phase === 'shop' ? safeHandleMatch
-      : store.phase === 'battle' ? safeHandleBattle
-      : undefined,
+    onRefresh: store.phase === 'shop' && battlePhase === 'idle' ? safeHandleRefresh : undefined,
+    onMatchOrBattle: store.phase === 'shop' && battlePhase === 'idle' ? safeHandleStartBattle : undefined,
     onMerge: store.selectedHandIdx !== null ? safeHandleMerge : undefined,
     onMoveToWarehouse: store.selectedHandIdx !== null ? moveToWarehouse : undefined,
-    onNextDay: store.battleWinner ? safeHandleNextDay : undefined,
+    onNextDay: store.battleWinner && !store.isVictory && battlePhase !== 'replaying' ? safeHandleNextDay : undefined,
     onSelectCard: (idx) => {
-      if (idx >= 0 && idx < 9 && store.handCards[idx] !== null) handleCardClick(idx);
+      if (idx >= 0 && idx < getMaxSlots(store.currentDay) && store.handCards[idx] !== null) handleCardClick(idx);
     },
     onEscape: () => {
       getState().setSelectedHandIdx(null);
-      setCtxMenu(null);
+      setCardDetail(null);
     },
   });
-
-  // ─── 全屏 ─────────────────────────────────────────
-
-  const toggleFullscreen = useCallback(() => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
-    } else {
-      document.exitFullscreen().catch(() => {});
-    }
-  }, []);
 
   // ─── Toast 自动消失 ────────────────────────────
   useEffect(() => {
@@ -326,157 +354,157 @@ export default function GamePage() {
             day={store.currentDay}
             hp={store.playerHp}
             gold={store.gold}
-            onSave={safeHandleSave}
-            onFullscreen={toggleFullscreen}
+            totalWins={store.totalWins}
+            showMatch={store.phase === 'shop' && battlePhase === 'idle'}
+            onMatch={safeHandleStartBattle}
           />
         }
         leftPanel={
-          <>
-            {store.phase === 'shop' && store.shopItems && (
-              <AcShopPanel
-                items={store.shopItems}
-                gold={store.gold}
-                onBuy={(i) => store.buyCard(i)}
-                onRefresh={safeHandleRefresh}
-                onSellFromHand={(handIdx) => store.sellCard(handIdx, false)}
-                onSellFromWarehouse={(whIdx) => store.sellCard(whIdx, true)}
-              />
-            )}
-            <AcWarehousePanel
-              cards={store.warehouseCards}
-              onCardClick={(i) => store.moveToHand(i)}
-              onShopDrop={(shopIdx) => store.buyCardToWarehouse(shopIdx)}
-              onHandDrop={(handIdx) => store.moveToWarehouse(handIdx)}
+          battlePhase === 'settle' && store.battleWinner ? (
+            <AcBattleSettlement
+              winner={store.battleWinner}
+              events={battleEvents ?? []}
+              totalTime={store.battleRounds}
+              playerCards={store.handCards}
+              day={store.currentDay}
+              totalWins={store.totalWins}
+              isVictory={store.isVictory}
+              onNextDay={safeHandleNextDay}
             />
-          </>
+          ) : (
+            <div className="ac-left__inner">
+              <div className="ac-left__spacer" />
+              <button
+                className={`ac-btn ac-btn--primary ac-btn--lg ${showWarehouse ? 'is-active' : ''}`}
+                onClick={() => setShowWarehouse(v => !v)}
+                style={{ width: '100%' }}
+              >
+                📦 {showWarehouse ? '商店' : '仓库'}
+              </button>
+            </div>
+          )
         }
         centerPanel={
           <>
-            {/* ── 战斗回放动画（替换整个战场区域） */}
-            {battleEvents && store.phase === 'battle' && store.opponent ? (
+            {/* ── VS 加载画面 ────────────────────────── */}
+            {battlePhase === 'loading' && store.opponent ? (
+              <AcBattleLoading
+                playerName={playerName}
+                playerCards={store.handCards}
+                playerHp={store.playerHp}
+                opponent={store.opponent}
+                opponentHp={20}
+                maxHp={20}
+              />
+            ) : battlePhase === 'replaying' && store.opponent ? (
+              /* ── 战斗回放动画 ────────────────────── */
               <AcBattleAnimator
                 opponent={store.opponent}
                 playerCards={store.handCards}
-                events={battleEvents}
+                events={battleEvents!}
                 states={battleStates}
                 totalTime={totalBattleTime}
-                maxHp={20}
+                maxHp={300}
+                playerName={playerName}
                 onComplete={handleReplayComplete}
               />
-            ) : (store.phase === 'battle' || store.phase === 'result') && store.opponent ? (
+            ) : battlePhase === 'settle' && store.opponent ? (
+              /* ── 结算 — 展示对局阵容 ────────────── */
               <AcBattleField
                 opponent={store.opponent}
                 playerCards={store.handCards}
-                selectedIdx={store.selectedHandIdx}
-                onCardClick={handleCardClick}
-                onCardContextMenu={(idx) => handleCardCtx(idx)}
-                onCardDragStart={handleDragStart}
-                onCardDragOver={handleDragOver}
-                onCardDrop={handleDrop}
-                onShopDrop={(shopIdx, pos) => store.buyCardToPosition(shopIdx, pos)}
-                onWarehouseDrop={(whIdx, pos) => store.moveFromWarehouseToPosition(whIdx, pos)}
+                selectedIdx={null}
+                onCardClick={() => {}}
                 playerHp={store.battlePlayerHp}
                 opponentHp={store.battleOpponentHp}
-                maxHp={20}
-              >
-                {/* 战斗阶段：开战按钮 */}
-                {store.phase === 'battle' && (
-                  <button
-                    className="ac-btn ac-btn--primary ac-btn--lg"
-                    onClick={safeHandleBattle}
-                    disabled={store.loading}
-                  >
-                    ⚔️ 开战！
-                  </button>
-                )}
-
-                {/* 结果阶段：战斗结果 + 下一天 */}
-                {store.phase === 'result' && store.battleWinner && (
-                  <AcBattleResult
-                    winner={store.battleWinner}
-                    day={store.currentDay}
-                    totalTime={store.battleRounds}
-                    onNextDay={safeHandleNextDay}
-                  />
-                )}
-              </AcBattleField>
+                maxHp={300}
+                playerName={playerName}
+              />
             ) : (
-              <>
-                {/* ── 商店阶段：手牌 + 操作栏 ─────────────── */}
-                <AcHandBoard
-                  cards={store.handCards}
-                  selectedIdx={store.selectedHandIdx}
-                  onCardClick={handleCardClick}
-                  onCardContextMenu={(idx) => handleCardCtx(idx)}
-                  onCardDragStart={handleDragStart}
-                  onCardDragOver={handleDragOver}
-                  onCardDrop={handleDrop}
-                  onShopDrop={(shopIdx, pos) => store.buyCardToPosition(shopIdx, pos)}
-                  onWarehouseDrop={(whIdx, pos) => store.moveFromWarehouseToPosition(whIdx, pos)}
-                />
-
-                {/* 选中卡牌后的操作栏 */}
-                {store.selectedHandIdx !== null && (
-                  <div className="ac-card-actions">
-                    <button className="ac-btn" onClick={moveToWarehouse}>↓ 放下牌</button>
-                    <button className="ac-btn" onClick={safeHandleMerge}>✨ 合成</button>
-                  </div>
-                )}
-
-                {/* 商店阶段：匹配对手 */}
-                {store.phase === 'shop' && (
-                  <div className="ac-phase-transition">
-                    <button
-                      className="ac-btn ac-btn--primary ac-btn--lg"
-                      onClick={safeHandleMatch}
-                      disabled={store.loading}
+              <div className="ac-center__shop-layout">
+                {/* ── 上半：商店/仓库 ──────────────────── */}
+                <div className="ac-center__shop-area">
+                  {store.phase === 'shop' && !showWarehouse && store.shopItems && (
+                    <AcShopPanel
+                      items={store.shopItems}
+                      gold={store.gold}
+                      onBuy={(i) => store.buyCard(i)}
+                      onRefresh={safeHandleRefresh}
+                      onSellFromHand={(handIdx) => store.sellCard(handIdx, false)}
+                      onSellFromWarehouse={(whIdx) => store.sellCard(whIdx, true)}
+                    />
+                  )}
+                  {store.phase === 'shop' && showWarehouse && (
+                    <div
+                      className={`ac-section ac-warehouse-strip ${warehouseDragOver ? 'is-drag-over' : ''}`}
+                      onDragOver={handleWarehouseDragOver}
+                      onDragLeave={handleWarehouseDragLeave}
+                      onDrop={handleWarehouseDrop}
                     >
-                      🔍 匹配对手
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </>
-        }
-        rightPanel={
-          <>
-            {/* 窗口牌型预览 */}
-            {store.handCards.some(Boolean) && (
-              <AcHandPreview cards={store.handCards.filter(Boolean) as AcCard[]} />
-            )}
+                      <div className="ac-section__title">
+                        📦 仓库 ({store.warehouseCards.length}/5)
+                        <span style={{ flex: 1 }} />
+                        <span className="ac-btn ac-btn--small" style={{ opacity: 0, pointerEvents: 'none' }}> </span>
+                      </div>
+                      <div className="ac-shop__items">
+                        {store.warehouseCards.map((card, i) => (
+                          <div key={`ws-${card.id}-${i}`} className="ac-shop__item">
+                            <div className="ac-shop__card" onClick={() => store.moveToHand(i)}>
+                              <AcCardSlot
+                                card={card}
+                                onDragStart={(e) => handleWarehouseCardDragStart(i, e)}
+                              />
+                            </div>
+                            <span className="ac-shop__price">&nbsp;</span>
+                          </div>
+                        ))}
+                        {Array.from({ length: 5 - store.warehouseCards.length }).map((_, i) => (
+                          <div key={`we-${i}`} className="ac-shop__item">
+                            <div className="ac-shop__card ac-shop__card--empty" />
+                            <span className="ac-shop__price">&nbsp;</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
 
+                {/* ── 下半：9 格棋盘 ───────────────────── */}
+                <div className="ac-center__board-area">
+                  <AcHandBoard
+                    cards={store.handCards}
+                    selectedIdx={store.selectedHandIdx}
+                    maxSlots={getMaxSlots(store.currentDay)}
+                    onCardClick={handleCardClick}
+                    onCardDetail={handleCardDetail}
+                    onCardDragStart={handleDragStart}
+                    onCardDragOver={handleDragOver}
+                    onCardDrop={handleDrop}
+                    onShopDrop={(shopIdx, pos) => store.buyCardToPosition(shopIdx, pos)}
+                    onWarehouseDrop={(whIdx, pos) => store.moveFromWarehouseToPosition(whIdx, pos)}
+                  />
 
-            {/* Game Over */}
-            {store.phase === 'gameover' && (
-              <div className="ac-section ac-gameover-content">
-                <h2>💀 游戏结束</h2>
-                <p>存活 {store.currentDay} 天</p>
-                <button
-                  className="ac-btn ac-btn--primary"
-                  onClick={() => {
-                    localStorage.removeItem('ac_save_data');
-                    window.location.reload();
-                  }}
-                >
-                  🔄 重新开始
-                </button>
+                  {/* 选中卡牌后的操作栏 */}
+                  {store.selectedHandIdx !== null && (
+                    <div className="ac-card-actions">
+                      <button className="ac-btn" onClick={moveToWarehouse}>↓ 放下牌</button>
+                      <button className="ac-btn" onClick={safeHandleMerge}>✨ 合成</button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </>
         }
       />
 
-      {/* 右键菜单 */}
-      {ctxMenu && (
-        <AcContextMenu
-          x={ctxMenu.x}
-          y={ctxMenu.y}
-          card={store.handCards[ctxMenu.cardIdx]!}
-          isOnBoard={ctxMenu.isOnBoard}
-          onSell={handleCtxSell}
-          onMoveToWarehouse={handleCtxToWarehouse}
-          onClose={() => setCtxMenu(null)}
+      {/* 卡牌详情面板（右键打开） */}
+      {cardDetail && (
+        <AcCardDetail
+          detail={cardDetail.detail}
+          x={cardDetail.x}
+          y={cardDetail.y}
+          onClose={() => setCardDetail(null)}
         />
       )}
 
