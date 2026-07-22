@@ -82,12 +82,20 @@ describe('calcCardPrice / calcSellPrice', () => {
 describe('generateShop with ownedCards (rank alignment)', () => {
   it('对齐：玩家有 ★★ 同款牌时，商店牌升至 ★★', () => {
     const owned: OwnedCardInfo[] = [{ suit: AcSuit.HEART, number: 7 as AcNumber, rank: AcRank.SILVER }];
-    const shop = generateShop(5, 42, owned);
-    const matched = shop.find(i => i.card.suit === AcSuit.HEART && i.card.number === 7);
-    if (matched) {
-      assert.strictEqual(matched.card.rank, AcRank.SILVER);
+    let verified = false;
+    for (let seed = 1; seed <= 200; seed++) {
+      const baseline = generateShop(5, seed);
+      const aligned = generateShop(5, seed, owned);
+      const baseCard = baseline.find(i => i.card.suit === AcSuit.HEART && i.card.number === 7);
+      const alignedCard = aligned.find(i => i.card.suit === AcSuit.HEART && i.card.number === 7);
+      if (baseCard && alignedCard && baseCard.card.rank < AcRank.SILVER) {
+        assert.strictEqual(alignedCard.card.rank, AcRank.SILVER,
+          `种子 ${seed}: 应升至 ★★ (原 ${baseCard.card.rank})`);
+        verified = true;
+        break;
+      }
     }
-    // 如果没匹配上（随机未生成 ♥7），测试仍通过
+    assert.ok(verified, '未找到可对齐的 ♥7 测试样本');
   });
 
   it('对齐：不降级 — 商店牌星级不因玩家低星而降低', () => {
@@ -108,11 +116,20 @@ describe('generateShop with ownedCards (rank alignment)', () => {
 
   it('对齐：售价随星级上涨', () => {
     const owned: OwnedCardInfo[] = [{ suit: AcSuit.CLUB, number: 10 as AcNumber, rank: AcRank.SILVER }];
-    const shop = generateShop(5, 777, owned);
-    const matched = shop.find(i => i.card.suit === AcSuit.CLUB && i.card.number === 10);
-    if (matched) {
-      assert.strictEqual(matched.price, SHOP_BASE_PRICE * AcRank.SILVER);
+    let verified = false;
+    for (let seed = 1; seed <= 200; seed++) {
+      const baseline = generateShop(5, seed);
+      const aligned = generateShop(5, seed, owned);
+      const baseCard = baseline.find(i => i.card.suit === AcSuit.CLUB && i.card.number === 10);
+      const alignedCard = aligned.find(i => i.card.suit === AcSuit.CLUB && i.card.number === 10);
+      if (baseCard && alignedCard && baseCard.card.rank < AcRank.SILVER) {
+        assert.strictEqual(alignedCard.price, SHOP_BASE_PRICE * AcRank.SILVER,
+          `种子 ${seed}: 价格应随星级上涨`);
+        verified = true;
+        break;
+      }
     }
+    assert.ok(verified, '未找到可验证价格的 ♣10 测试样本');
   });
 });
 

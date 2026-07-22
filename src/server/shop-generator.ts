@@ -188,6 +188,7 @@ export function generateShop(
     let card = generateCard(rng, day, usedKeys);
 
     // 满星排除：玩家已有 ★★★★ 的牌型 → 重 roll
+    // 安全假设：52 种牌型中玩家满星的远少于 47 种，52 次重试足够
     if (ownedCards) {
       let attempts = 0;
       while (excludedTypes.has(`${card.suit}-${card.number}`) && attempts < 52) {

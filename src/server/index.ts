@@ -91,8 +91,8 @@ app.post('/api/auto-chess/match', (req, res) => {
 app.post('/api/auto-chess/shop', (req, res) => {
   try {
     const { day, ownedCards } = req.body as ShopRequestBody;
-    if (typeof day !== 'number' || day < 1) {
-      res.status(400).json({ error: '天数必须 >= 1' });
+    if (typeof day !== 'number' || day < 1 || day > 15) {
+      res.status(400).json({ error: '天数必须在 1-15 范围内' });
       return;
     }
     const shop = generateShop(day, Date.now(), ownedCards ?? []);
