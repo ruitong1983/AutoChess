@@ -10,6 +10,7 @@ import type { AcSnapshot } from '../types/snapshot.js';
 import type { BattleResult } from '../types/golem.js';
 import type { AcCard } from '../types/card.js';
 import type { AuthResponse } from '../types/auth.js';
+import type { OwnedCardInfo, ShopRequestBody } from '../types/protocol.js';
 
 // ─── 自定义错误类型 ────────────────────────────────
 
@@ -58,8 +59,11 @@ export interface ShopResponse {
 }
 
 /** 获取商店商品列表 */
-export function fetchShop(day: number): Promise<ShopResponse> {
-  return request<ShopResponse>(`${AC_API_PATHS.SHOP}/${day}`);
+export function fetchShop(day: number, ownedCards: OwnedCardInfo[] = []): Promise<ShopResponse> {
+  return request<ShopResponse>(AC_API_PATHS.SHOP, {
+    method: 'POST',
+    body: JSON.stringify({ day, ownedCards } satisfies ShopRequestBody),
+  });
 }
 
 // ─── 匹配 ───────────────────────────────────────────
