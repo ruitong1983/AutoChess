@@ -90,11 +90,19 @@ describe('generateShop with ownedCards (rank alignment)', () => {
     // 如果没匹配上（随机未生成 ♥7），测试仍通过
   });
 
-  it('对齐：不降级 — 玩家有 ★ 时商店 ★★ 保持不变', () => {
+  it('对齐：不降级 — 商店牌星级不因玩家低星而降低', () => {
     const owned: OwnedCardInfo[] = [{ suit: AcSuit.SPADE, number: 14 as AcNumber, rank: AcRank.IRON }];
-    const shop = generateShop(1, 9999, owned);
-    for (const item of shop) {
-      assert.ok(item.card.rank >= AcRank.IRON);
+    // 用 100 个种子验证：当玩家有低星牌时，商店匹配牌不会降级
+    for (let seed = 1; seed <= 100; seed++) {
+      const baseline = generateShop(5, seed); // 无 ownedCards 时的原始 shop
+      const aligned = generateShop(5, seed, owned); // 有 ownedCards 后的 shop
+      // 对 ♠A（14），aligned 版不低于 baseline 版的 rank
+      const baselineCard = baseline.find(i => i.card.suit === AcSuit.SPADE && i.card.number === 14);
+      const alignedCard = aligned.find(i => i.card.suit === AcSuit.SPADE && i.card.number === 14);
+      if (baselineCard && alignedCard) {
+        assert.ok(alignedCard.card.rank >= baselineCard.card.rank,
+          `种子 ${seed}: 不应降级 (${baselineCard.card.rank} → ${alignedCard.card.rank})`);
+      }
     }
   });
 

@@ -178,7 +178,7 @@ export function generateShop(
       if (c.rank >= AcRank.RAINBOW) {
         excludedTypes.add(key);
       } else {
-        const current = rankAlignMap.get(key) ?? 1;
+        const current = rankAlignMap.get(key) ?? AcRank.IRON;
         if (c.rank > current) rankAlignMap.set(key, c.rank);
       }
     }
