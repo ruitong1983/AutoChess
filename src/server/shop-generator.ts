@@ -1,15 +1,18 @@
 /**
  * 自走棋扑克模式 — 商店刷新生成器
  *
- * 纯函数。费用体系：
- * 1. 按天数 roll 费用等级
- * 2. 在费用对应数值范围中随机选 + 花色
- * 3. 按天数 roll 星级
- * 4. 计算售价
+ * 纯函数。卡牌生成规则：
+ * 1. 所有数值 2-14 等概率随机
+ * 2. 四种花色等概率随机
+ * 3. 按天数 roll 星级（与天数挂钩）
+ * 4. 售价仅按星级计算（统一基准价）
+ *
+ * 已取消 1-5 费系统。
  */
 import type { AcCard } from '../types/card.js';
-import { AcSuit, AcRank, getCost, COST_RANGES } from '../types/card.js';
-import type { AcNumber, AcCost } from '../types/card.js';
+import { AcSuit, AcRank } from '../types/card.js';
+import type { AcNumber } from '../types/card.js';
+import type { OwnedCardInfo } from '../types/protocol.js';
 
 // ─── 商品类型 ────────────────────────────────────────
 
@@ -18,22 +21,23 @@ export interface ShopItem {
   price: number;
 }
 
-// ─── 费用出现概率 ────────────────────────────────────
-
-const COST_WEIGHTS: Record<number, Record<AcCost, number>> = {
-  1: { 1: 100, 2: 0, 3: 0, 4: 0, 5: 0 },
-  2: { 1: 100, 2: 0, 3: 0, 4: 0, 5: 0 },
-  3: { 1: 70, 2: 25, 3: 5, 4: 0, 5: 0 },
-  4: { 1: 70, 2: 25, 3: 5, 4: 0, 5: 0 },
-  5: { 1: 40, 2: 35, 3: 20, 4: 5, 5: 0 },
-  6: { 1: 40, 2: 35, 3: 20, 4: 5, 5: 0 },
-  7: { 1: 20, 2: 30, 3: 30, 4: 15, 5: 5 },
-  8: { 1: 20, 2: 30, 3: 30, 4: 15, 5: 5 },
-  9: { 1: 10, 2: 20, 3: 25, 4: 30, 5: 15 },
-  10: { 1: 10, 2: 20, 3: 25, 4: 30, 5: 15 },
-};
+/** 商店统一基准价（所有卡牌基础售价相同，仅星级影响最终价格）*/
+export const SHOP_BASE_PRICE = 3;
 
 // ─── 星级出现概率（商店直接刷出）─────────────────
+//
+// 解锁规则：每种星级固定天数解锁（以此类推）
+//   ★ IRON     → Day 1 起
+//   ★★ SILVER  → Day 2 起
+//   ★★★ GOLD   → Day 5 起
+//   ★★★★ RAINBOW → Day 8 起
+//
+// 每天独立权重，平滑过渡。
+// IRON 一路渐降，SILVER 先升后降（中期过渡），
+// GOLD/RAINBOW 稳步上升。
+// 保持末尾少量低星，让合成路线始终有价值。
+//
+// 每行格式: [IRON, SILVER, GOLD, RAINBOW] (weight 总和=100)
 
 interface StarWeight {
   rank: AcRank;
@@ -41,19 +45,27 @@ interface StarWeight {
 }
 
 const STAR_WEIGHTS: Record<number, StarWeight[]> = {
-  1: [{ rank: AcRank.IRON, weight: 95 }, { rank: AcRank.SILVER, weight: 5 }],
-  2: [{ rank: AcRank.IRON, weight: 95 }, { rank: AcRank.SILVER, weight: 5 }],
-  3: [{ rank: AcRank.IRON, weight: 80 }, { rank: AcRank.SILVER, weight: 18 }, { rank: AcRank.GOLD, weight: 2 }],
-  4: [{ rank: AcRank.IRON, weight: 80 }, { rank: AcRank.SILVER, weight: 18 }, { rank: AcRank.GOLD, weight: 2 }],
-  5: [{ rank: AcRank.IRON, weight: 60 }, { rank: AcRank.SILVER, weight: 30 }, { rank: AcRank.GOLD, weight: 9 }, { rank: AcRank.RAINBOW, weight: 1 }],
-  6: [{ rank: AcRank.IRON, weight: 60 }, { rank: AcRank.SILVER, weight: 30 }, { rank: AcRank.GOLD, weight: 9 }, { rank: AcRank.RAINBOW, weight: 1 }],
-  7: [{ rank: AcRank.IRON, weight: 40 }, { rank: AcRank.SILVER, weight: 35 }, { rank: AcRank.GOLD, weight: 20 }, { rank: AcRank.RAINBOW, weight: 5 }],
-  8: [{ rank: AcRank.IRON, weight: 40 }, { rank: AcRank.SILVER, weight: 35 }, { rank: AcRank.GOLD, weight: 20 }, { rank: AcRank.RAINBOW, weight: 5 }],
-  9: [{ rank: AcRank.IRON, weight: 30 }, { rank: AcRank.SILVER, weight: 30 }, { rank: AcRank.GOLD, weight: 28 }, { rank: AcRank.RAINBOW, weight: 12 }],
-  10: [{ rank: AcRank.IRON, weight: 30 }, { rank: AcRank.SILVER, weight: 30 }, { rank: AcRank.GOLD, weight: 28 }, { rank: AcRank.RAINBOW, weight: 12 }],
+  1:  [{ rank: AcRank.IRON, weight: 100 }],
+  2:  [{ rank: AcRank.IRON, weight: 85 }, { rank: AcRank.SILVER, weight: 15 }],
+  3:  [{ rank: AcRank.IRON, weight: 75 }, { rank: AcRank.SILVER, weight: 25 }],
+  4:  [{ rank: AcRank.IRON, weight: 60 }, { rank: AcRank.SILVER, weight: 40 }],
+  5:  [{ rank: AcRank.IRON, weight: 48 }, { rank: AcRank.SILVER, weight: 37 }, { rank: AcRank.GOLD, weight: 15 }],
+  6:  [{ rank: AcRank.IRON, weight: 38 }, { rank: AcRank.SILVER, weight: 35 }, { rank: AcRank.GOLD, weight: 27 }],
+  7:  [{ rank: AcRank.IRON, weight: 28 }, { rank: AcRank.SILVER, weight: 32 }, { rank: AcRank.GOLD, weight: 40 }],
+  8:  [{ rank: AcRank.IRON, weight: 25 }, { rank: AcRank.SILVER, weight: 28 }, { rank: AcRank.GOLD, weight: 35 }, { rank: AcRank.RAINBOW, weight: 12 }],
+  9:  [{ rank: AcRank.IRON, weight: 20 }, { rank: AcRank.SILVER, weight: 25 }, { rank: AcRank.GOLD, weight: 38 }, { rank: AcRank.RAINBOW, weight: 17 }],
+  10: [{ rank: AcRank.IRON, weight: 18 }, { rank: AcRank.SILVER, weight: 22 }, { rank: AcRank.GOLD, weight: 38 }, { rank: AcRank.RAINBOW, weight: 22 }],
+  11: [{ rank: AcRank.IRON, weight: 15 }, { rank: AcRank.SILVER, weight: 20 }, { rank: AcRank.GOLD, weight: 40 }, { rank: AcRank.RAINBOW, weight: 25 }],
+  12: [{ rank: AcRank.IRON, weight: 12 }, { rank: AcRank.SILVER, weight: 18 }, { rank: AcRank.GOLD, weight: 42 }, { rank: AcRank.RAINBOW, weight: 28 }],
+  13: [{ rank: AcRank.IRON, weight: 10 }, { rank: AcRank.SILVER, weight: 17 }, { rank: AcRank.GOLD, weight: 42 }, { rank: AcRank.RAINBOW, weight: 31 }],
+  14: [{ rank: AcRank.IRON, weight: 10 }, { rank: AcRank.SILVER, weight: 15 }, { rank: AcRank.GOLD, weight: 42 }, { rank: AcRank.RAINBOW, weight: 33 }],
+  15: [{ rank: AcRank.IRON, weight: 10 }, { rank: AcRank.SILVER, weight: 15 }, { rank: AcRank.GOLD, weight: 40 }, { rank: AcRank.RAINBOW, weight: 35 }],
 };
 
 // ─── 随机工具 ────────────────────────────────────────
+
+/** RNG 接口（供 rollByWeights / rollRank 使用，兼容各处的 SeededRandom 实现）*/
+export interface Rng { next(): number; }
 
 class SeededRandom {
   private seed: number;
@@ -72,7 +84,7 @@ class SeededRandom {
 
 // ─── 核心函数 ────────────────────────────────────────
 
-function rollByWeights<T extends { weight: number }>(items: T[], rng: SeededRandom): T {
+export function rollByWeights<T extends { weight: number }>(items: T[], rng: Rng): T {
   const totalWeight = items.reduce((sum, w) => sum + w.weight, 0);
   let roll = rng.next() * totalWeight;
   for (const item of items) {
@@ -82,12 +94,16 @@ function rollByWeights<T extends { weight: number }>(items: T[], rng: SeededRand
   return items[items.length - 1];
 }
 
-/** 计算卡牌售价（黑铁基准价 = cost × 2） */
+/** 根据天数 roll 星级（对齐 STAR_WEIGHTS 表）*/
+export function rollRank(day: number, rng: Rng): AcRank {
+  const weights = STAR_WEIGHTS[Math.min(day, 15)] ?? STAR_WEIGHTS[1];
+  return rollByWeights(weights, rng).rank;
+}
+
+/** 计算卡牌售价（统一基准价 × 星级倍率）*/
 export function calcCardPrice(card: AcCard): number {
-  const cost = getCost(card.number);
-  // 黑铁基准价 = cost × 2，高星 × 星级倍率
-  const rankMultiplier = card.rank;
-  return (cost * 2) * rankMultiplier;
+  // 基准价 × 星级倍率（IRON=1, SILVER=2, GOLD=4, RAINBOW=8）
+  return SHOP_BASE_PRICE * card.rank;
 }
 
 /** 计算出售价格（标准售价打对折，向下取整）*/
@@ -95,48 +111,100 @@ export function calcSellPrice(card: AcCard): number {
   return Math.floor(calcCardPrice(card) / 2);
 }
 
-/** 生成一张随机牌 */
-function generateCard(rng: SeededRandom, day: number): AcCard {
-  // 1. Roll 费用等级
-  const costWeights = COST_WEIGHTS[day] ?? COST_WEIGHTS[1];
-  const costs = Object.entries(costWeights).map(([cost, weight]) => ({
-    cost: Number(cost) as AcCost,
-    weight,
-  }));
-  const rolled = rollByWeights(costs, rng);
-  const cost = rolled.cost;
+/** 所有可选数值（2-14 均匀分布）*/
+const ALL_NUMBERS: AcNumber[] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+const ALL_SUITS: AcSuit[] = [AcSuit.HEART, AcSuit.DIAMOND, AcSuit.SPADE, AcSuit.CLUB];
 
-  // 2. 在费用对应的数值范围中随机选
-  const numbers = COST_RANGES[cost];
-  const number = numbers[rng.nextInt(0, numbers.length - 1)];
+/** 生成一张随机牌（确保不重复同花色同数值）*/
+function generateCard(rng: SeededRandom, day: number, usedKeys: Set<string>): AcCard {
+  // 最多尝试 52 次（全牌池），理论上 5 张不可能耗尽
+  for (let attempt = 0; attempt < 52; attempt++) {
+    // 1. 所有数值 2-14 等概率随机
+    const number = ALL_NUMBERS[rng.nextInt(0, ALL_NUMBERS.length - 1)];
 
-  // 3. 随机花色
-  const allSuits: AcSuit[] = [AcSuit.HEART, AcSuit.DIAMOND, AcSuit.SPADE, AcSuit.CLUB];
-  const suit = allSuits[rng.nextInt(0, 3)];
+    // 2. 随机花色
+    const suit = ALL_SUITS[rng.nextInt(0, 3)];
 
-  // 4. Roll 星级
-  const starWeights = STAR_WEIGHTS[day] ?? STAR_WEIGHTS[1];
-  const rank = rollByWeights(starWeights, rng).rank;
+    const key = `${suit}-${number}`;
+    if (usedKeys.has(key)) continue; // 同花色同点数已存在 → 重 roll
 
-  const id = `ac-${suit}-${number}-${rank}-${rng.nextInt(1000, 9999)}`;
+    // 3. Roll 星级
+    // 超过 15 天按第 15 天的概率封顶
+    const starWeights = STAR_WEIGHTS[Math.min(day, 15)] ?? STAR_WEIGHTS[1];
+    const rank = rollByWeights(starWeights, rng).rank;
 
-  return { id, suit, number: number as AcNumber, rank };
+    usedKeys.add(key);
+    const id = `ac-${suit}-${number}-${rank}-${rng.nextInt(1000, 9999)}`;
+
+    return { id, suit, number, rank };
+  }
+
+  // 安全回退（理论上不会执行到此处）
+  return { id: `ac-fallback-${rng.nextInt(1000, 9999)}`, suit: AcSuit.SPADE, number: 2 as AcNumber, rank: AcRank.IRON };
 }
 
 /**
  * 为第 N 天生成商店商品
  *
- * @param day 当前天数 (1-10)
+ * 星级解锁规则：IRON(Day1) → SILVER(Day2) → GOLD(Day5) → RAINBOW(Day8)。
+ * 每张牌的花色+数值在 5 件商品中唯一。
+ *
+ * 当传入 ownedCards 时，执行星级对齐 + 满星排除：
+ * 1. 玩家已有 ★★★★ 的牌型 → 从商店排除（重 roll 其他牌）
+ * 2. 玩家有同花色同数值且未满星的牌型 → 商店牌星级对齐到玩家最高级
+ *
+ * @param day 当前天数（>=1，超过 15 天按第 15 天概率封顶）
  * @param rngSeed 随机种子
+ * @param ownedCards 玩家已有卡牌摘要（用于星级对齐和满星排除）
  * @returns 5 张商品牌 + 售价
  */
-export function generateShop(day: number, rngSeed?: number): ShopItem[] {
+export function generateShop(
+  day: number,
+  rngSeed?: number,
+  ownedCards?: OwnedCardInfo[],
+): ShopItem[] {
   const seed = rngSeed ?? day * 10000 + 42;
   const rng = new SeededRandom(seed);
   const items: ShopItem[] = [];
+  const usedKeys = new Set<string>();
+
+  // ── 构建玩家卡牌映射 ──────────────────────────
+  const excludedTypes = new Set<string>();   // ★★★★ 牌型 → 不在商店出现
+  const rankAlignMap = new Map<string, AcRank>(); // 未满星牌型 → 对齐到该星级
+
+  if (ownedCards) {
+    for (const c of ownedCards) {
+      const key = `${c.suit}-${c.number}`;
+      if (c.rank >= AcRank.RAINBOW) {
+        excludedTypes.add(key);
+      } else {
+        const current = rankAlignMap.get(key) ?? 1;
+        if (c.rank > current) rankAlignMap.set(key, c.rank);
+      }
+    }
+  }
 
   for (let i = 0; i < 5; i++) {
-    const card = generateCard(rng, day);
+    let card = generateCard(rng, day, usedKeys);
+
+    // 满星排除：玩家已有 ★★★★ 的牌型 → 重 roll
+    if (ownedCards) {
+      let attempts = 0;
+      while (excludedTypes.has(`${card.suit}-${card.number}`) && attempts < 52) {
+        card = generateCard(rng, day, usedKeys);
+        attempts++;
+      }
+    }
+
+    // 星级对齐：玩家有同花色同数值且未满星的牌型 → 升星
+    if (ownedCards) {
+      const alignKey = `${card.suit}-${card.number}`;
+      const playerRank = rankAlignMap.get(alignKey);
+      if (playerRank && playerRank > card.rank) {
+        card = { ...card, rank: playerRank, id: card.id.replace(/-[^-]+$/, '-aligned') };
+      }
+    }
+
     const price = calcCardPrice(card);
     items.push({ card, price });
   }
