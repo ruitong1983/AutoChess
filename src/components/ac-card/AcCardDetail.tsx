@@ -11,6 +11,7 @@
 import { useEffect, useRef } from 'react';
 import type { CardBattleDetail } from '../../utils/cardDetailCalculator.js';
 import { AC_NUMBER_NAMES, AC_RANK_NAMES } from '../../types/card.js';
+import { SoundManager } from '../../services/sound/SoundManager.js';
 import './AcCardDetail.scss';
 
 // ─── 常量 ────────────────────────────────────────────────
@@ -40,6 +41,12 @@ export interface AcCardDetailProps {
 
 export function AcCardDetail({ detail, x, y, onClose }: AcCardDetailProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+
+  // 面板打开音效
+  useEffect(() => {
+    SoundManager.play('ui.panelOpen');
+    return () => { SoundManager.play('ui.panelClose'); };
+  }, []);
 
   // 点击面板外 / Esc 关闭
   useEffect(() => {

@@ -11,7 +11,7 @@
  * - 从手牌/仓库拖入出售
  * - 商品的 staggered 入场动画
  */
-import { useRef, useState, useCallback } from 'react';
+import { useRef, useState, useCallback, useEffect } from 'react';
 import type { ShopItem, ShopType } from '../../types/protocol.js';
 import type { HandCard } from '../../types/store.js';
 import type { AcCard, AcRank } from '../../types/card.js';
@@ -36,8 +36,8 @@ const SHOP_DISPLAY: Record<ShopType, { icon: string; name: string; desc: string 
   red:     { icon: '🔴', name: '红牌店', desc: '仅 ♥♦ 红色花色' },
   black:   { icon: '⚫', name: '黑牌店', desc: '仅 ♠♣ 黑色花色' },
   small:   { icon: '2️⃣', name: '小牌店', desc: '仅 2-6 数值' },
-  medium:  { icon: '7️⃣', name: '中牌店', desc: '仅 7-10 数值' },
-  large:   { icon: '🔟', name: '大牌店', desc: '仅 JQKA 数值' },
+  medium:  { icon: '6️⃣', name: '中牌店', desc: '仅 6-10 数值' },
+  large:   { icon: '🔟', name: '大牌店', desc: '仅 10-A 数值' },
   silver:  { icon: '⚪', name: '白银店', desc: '仅 ★★ 白银' },
   gold:    { icon: '🟡', name: '黄金店', desc: '仅 ★★★ 黄金' },
   rainbow: { icon: '🌈', name: '彩虹店', desc: '仅 ★★★★ 彩虹' },
@@ -63,6 +63,10 @@ export interface AcShopPanelProps {
   shopType: ShopType | null;
   /** 今日商店选项（选店模式展示用） */
   shopOptions: [ShopType, ShopType] | null;
+  /** 选店模式加载出错时的错误信息 */
+  shopError?: string | null;
+  /** 重试加载商店选项 */
+  onRetryOptions?: () => void;
   /** 今天是否已刷新 */
   hasRefreshedToday?: boolean;
   /** 今日剩余事件次数 */
@@ -104,6 +108,7 @@ export interface AcShopPanelProps {
 
 export function AcShopPanel({
   items, gold, shopType, shopOptions, hasRefreshedToday, eventsRemaining,
+  shopError, onRetryOptions,
   onSelectShop, onBuy, onRefresh, onLeaveShop, onMatch,
   onSellFromHand, onSellFromWarehouse,
   handCards, warehouseCards, onExtract, onFuse,
@@ -165,6 +170,18 @@ export function AcShopPanel({
     && freeSlots >= 1
     && !isTransforming;
 
+  // ── 商店刷新翻牌动画相位 ──────────────────────
+  const [refreshPhase, setRefreshPhase] = useState<'idle' | 'exiting' | 'entering'>('idle');
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingRefreshRef = useRef(false); // 标记本次 item 变化来自刷新按钮
+
+  // 组件卸载时清理刷新定时器
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    };
+  }, []);
+
   // ── 跟踪 items 变化 → 触发 staggered 重播 ────
   const prevItemsKey = useRef('');
   const [animVersion, setAnimVersion] = useState(0);
@@ -172,6 +189,12 @@ export function AcShopPanel({
   if (currentKey !== prevItemsKey.current) {
     prevItemsKey.current = currentKey;
     setAnimVersion(v => v + 1);
+    // 仅当本次变化来自刷新按钮时才播进入动画
+    if (pendingRefreshRef.current) {
+      pendingRefreshRef.current = false;
+      setRefreshPhase('entering');
+      setTimeout(() => setRefreshPhase('idle'), 400);
+    }
   }
 
   // ── 拖拽开始：商店商品 ────────────────────────
@@ -283,6 +306,36 @@ export function AcShopPanel({
     if (!canFuse || !slotA || !slotB || !onFuse) return;
     onFuse(slotA.card, slotB.card);
   };
+
+  // ── 选店模式 · 加载中 ──────────────────────────
+  if (!shopType && !shopOptions) {
+    return (
+      <div className="ac-section ac-shop ac-shop--choose">
+        <div className="ac-shop__title-row">
+          <strong className="ac-shop__title-text">
+            🌅 加载中...
+          </strong>
+        </div>
+        <div className="ac-shop__loading">
+          {shopError ? (
+            <>
+              <span className="ac-shop__loading-error">⚠️ {shopError}</span>
+              {onRetryOptions && (
+                <button className="ac-btn ac-btn--primary" onClick={onRetryOptions}>
+                  🔄 重新连接
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="ac-shop__loading-spinner" />
+              <span>正在准备商店...</span>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // ── 选店模式（翻牌动画）─────────────────────────
   if (!shopType && shopOptions) {
@@ -550,7 +603,7 @@ export function AcShopPanel({
     );
   }
 
-  // ── 购物模式 ───────────────────────────────────
+  // ── 购物模式 / 夜晚备战 ──────────────────────────
   return (
     <div
       className={`ac-section ac-shop ${dragOver ? 'is-drag-over' : ''}`}
@@ -568,8 +621,17 @@ export function AcShopPanel({
         {onRefresh && shopType && (
           <button
             className="ac-btn ac-btn--primary"
-            onClick={onRefresh}
-            disabled={hasRefreshedToday || gold < 2}
+            onClick={() => {
+              if (!onRefresh || hasRefreshedToday || gold < 2) return;
+              // 先播退出动画，再刷新
+              setRefreshPhase('exiting');
+              pendingRefreshRef.current = true;
+              if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+              refreshTimerRef.current = setTimeout(() => {
+                onRefresh();
+              }, 250);
+            }}
+            disabled={hasRefreshedToday || gold < 2 || refreshPhase !== 'idle'}
           >
             🔄 {hasRefreshedToday ? '已刷新' : '刷新 (2金)'}
           </button>
@@ -581,38 +643,43 @@ export function AcShopPanel({
         )}
       </div>
 
-      {/* ── 商品列表（staggered 入场）───────────────── */}
-      <div className="ac-shop__items">
-        {Array.from({ length: 5 }).map((_, i) => {
-          const item = items && i < items.length ? items[i] : null;
-          const canAfford = item ? gold >= item.price : false;
+      {/* ── 商品列表（购物模式；夜晚备战时不展示）── */}
+      {!onMatch && (
+        <div className="ac-shop__items">
+          {Array.from({ length: 5 }).map((_, i) => {
+            const item = items && i < items.length ? items[i] : null;
+            const canAfford = item ? gold >= item.price : false;
+            const itemPhase = refreshPhase === 'exiting' ? 'is-exiting'
+              : refreshPhase === 'entering' ? 'is-entering'
+              : '';
 
-          return (
-            <div
-              key={`shop-${animVersion}-${i}`}
-              className="ac-shop__item"
-              style={{ animationDelay: `${i * 60}ms` }}
-            >
-              {item ? (
-                <div
-                  className="ac-shop__card"
-                  draggable
-                  onDragStart={(e) => handleDragStart(i, e)}
-                  onClick={() => canAfford && onBuy(i)}
-                  style={{ opacity: canAfford ? 1 : 0.5 }}
-                >
-                  <AcCardSlot card={item.card} />
-                </div>
-              ) : (
-                <div className="ac-shop__card ac-shop__card--empty" />
-              )}
-              <span className="ac-shop__price">
-                {item ? `🪙${item.price}` : ' '}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+            return (
+              <div
+                key={`shop-${animVersion}-${i}`}
+                className={`ac-shop__item ${itemPhase}`.trim()}
+                style={{ animationDelay: `${i * 60}ms` }}
+              >
+                {item ? (
+                  <div
+                    className="ac-shop__card"
+                    draggable
+                    onDragStart={(e) => handleDragStart(i, e)}
+                    onClick={() => canAfford && onBuy(i)}
+                    style={{ opacity: canAfford ? 1 : 0.5 }}
+                  >
+                    <AcCardSlot card={item.card} />
+                  </div>
+                ) : (
+                  <div className="ac-shop__card ac-shop__card--empty" />
+                )}
+                <span className="ac-shop__price">
+                  {item ? `🪙${item.price}` : ' '}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* ── 拖拽出售提示 / 备战匹配 ────────────────── */}
       {onMatch ? (

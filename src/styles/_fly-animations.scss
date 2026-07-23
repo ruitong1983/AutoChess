@@ -23,8 +23,71 @@
   height: 100%;
   object-fit: contain;
   border-radius: inherit;
-  outline: 1px solid rgba(255, 255, 255, 0.08);
+  outline: 1px solid rgba(120, 60, 60, 0.10);
   outline-offset: -1px;
+}
+
+/* ─── 商店购买合成升级动画 ──────────────────── */
+
+@keyframes merge-sparkle {
+  0%, 100% { opacity: 0.3; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+@keyframes merge-star-pop {
+  0% { transform: translate(-50%, -50%) scale(0) rotate(-30deg); opacity: 0; }
+  60% { transform: translate(-50%, -50%) scale(1.3) rotate(5deg); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1) rotate(0deg); opacity: 1; }
+}
+
+/* .ac-merge-burst removed */
+
+.ac-merge-particle {
+  position: fixed;
+  pointer-events: none;
+  z-index: 311;
+  border-radius: 50%;
+  background: var(--color-gold);
+  box-shadow: 0 0 6px 2px rgba(255, 215, 0, 0.6);
+  will-change: transform, opacity;
+}
+
+.ac-merge-star-text {
+  position: fixed;
+  pointer-events: none;
+  z-index: 312;
+  left: 50%;
+  top: 50%;
+  font-family: var(--font-pixel-heading);
+  font-size: clamp(24px, 2.2vw, 40px);
+  color: var(--color-gold);
+  text-shadow:
+    0 0 20px rgba(255, 215, 0, 0.8),
+    0 0 40px rgba(255, 215, 0, 0.4),
+    0 2px 8px rgba(0, 0, 0, 0.5);
+  animation: merge-star-pop 0.5s var(--spring) forwards;
+  white-space: nowrap;
+}
+
+/* .ac-merge-glow-ring removed */
+
+.ac-merge-screen-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 299;
+  background: radial-gradient(circle at center, rgba(255, 215, 0, 0.25), transparent 60%);
+  opacity: 1;
+}
+
+/* ─── 合成后卡牌呼吸光晕 ──────────────────── */
+@keyframes merged-card-glow {
+  0%, 100% { box-shadow: 0 0 12px 4px rgba(255, 215, 0, 0.2); }
+  50% { box-shadow: 0 0 24px 8px rgba(255, 215, 0, 0.4); }
+}
+
+.ac-merged-card-glow {
+  animation: merged-card-glow 1.5s ease-in-out 3;
 }
 
 .ac-fly-card--text {

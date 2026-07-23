@@ -18,6 +18,14 @@
  * - 伤害数字爆裂弹射
  * - 终结技慢动作 + 卡牌高亮
  * - 大伤害屏幕边缘红框
+ *
+ * 🆕 研究驱动改进 2026-07-23
+ * - ⚡ Wind-up 蓄力前摇：CD 满前卡牌脉冲发光（星级越高蓄力越早越强）
+ * - ⭐ 星级差异化：脉冲/弹丸/粒子/面板风压随星级缩放（★~★★★★）
+ * - ♠♥♦♣ 花色差异化命中：扫切线/上升星尘/六边形碎裂/火星升腾
+ * - 🔢 伤害数字合并：同卡 0.4s 内同类连续伤害聚为大字炸出
+ * - ⏱ 瀑布错帧：slot × 8ms 延迟，同时触发不扎堆
+ * - 📊 战后逐卡统计面板（见 AcBattleSettlement）
  */
 import { useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect } from 'react';
 import gsap from 'gsap';
@@ -28,6 +36,7 @@ import type { AcSnapshot } from '../../types/snapshot.js';
 import type { HandCard } from '../../types/store.js';
 import { getMaxSlots } from '../../stores/useAutoChessStore.js';
 import { centerPadSlots } from '../../utils/padSlots.js';
+import { SoundManager } from '../../services/sound/SoundManager.js';
 import './AcBattleAnimator.scss';
 
 // ─── 常量 ──────────────────────────────────────────────
@@ -42,6 +51,63 @@ const KILL_SLOWMO_FACTOR = 0.2;
 /** 终结技慢放持续时间（ms） */
 const KILL_SLOWMO_DURATION = 600;
 
+// ─── Wind-up 前摇配置 ────────────────────────────────
+// P1: 攻击前摇 + 星级视觉差异化
+// - Wind-up 允许高星卡蓄力更久（阈值更低），释放时脉冲更强
+// - 投射物尺寸/粒子数量随星级缩放
+
+/** 根据星级获取前摇开始阈值（CD 进度百分比，越低开始越早） */
+export function getWindUpThreshold(rank: number): number {
+  if (rank >= 8) return 0.72;  // ★★★★ 彩虹: 最后 28% CD 开始蓄力
+  if (rank >= 4) return 0.80;  // ★★★ 黄金: 最后 20% CD 开始蓄力
+  if (rank >= 2) return 0.86;  // ★★ 白银: 最后 14% CD 开始蓄力
+  return 0.90;                  // ★ 黑铁: 最后 10% CD 开始蓄力
+}
+
+/** 根据星级获取脉冲峰值缩放 */
+export function getPulseScale(rank: number): number {
+  return 1.08 + (rank / 8) * 0.18; // ★: 1.10 → ★★★★: 1.26
+}
+
+/** 根据星级获取投射物尺寸缩放 */
+export function getProjectileScale(rank: number): number {
+  return 1 + (rank / 8) * 0.6; // ★: 1.075× → ★★★★: 1.6×
+}
+
+/** 🆕 伤害数字合并的 batch key（移到组件外避免每次渲染重建） */
+export type BatchKey = `${string}|${number}|${string}`;
+export function getBatchKey(slotIdx: number, side: string, eType: string): BatchKey {
+  return `${side}|${slotIdx}|${eType}`;
+}
+
+// ─── 错帧常量 ──────────────────────────────────────────
+// 🎯 P1 方案 B: 攻击/DoT 用 40ms，治疗/护盾用 8ms
+const STAGGER_ATTACK = 0.040;
+const STAGGER_SUPPORT = 0.008;
+
+/** 是否为伤害类效果（攻击/DoT） */
+function isDamageType(effectType: AcEffectType): boolean {
+  return effectType === AcEffectType.ATTACK || effectType === AcEffectType.DOT;
+}
+
+/** 根据效果类型获取 slot 错帧延迟 */
+function getStaggerForEffect(effectType: AcEffectType): number {
+  return isDamageType(effectType) ? STAGGER_ATTACK : STAGGER_SUPPORT;
+}
+
+/** 根据花色获取 slot 错帧延迟（用于触发脉冲） */
+function isAttackSuit(suit: string): boolean {
+  return suit === 'spade' || suit === 'club';
+}
+
+function getStaggerForSuit(suit: string): number {
+  return isAttackSuit(suit) ? STAGGER_ATTACK : STAGGER_SUPPORT;
+}
+
+// ─── Squash 常量 ────────────────────────────────────────
+/** 方向性受击的像素位移量 */
+const SQUASH_SHIFT_PX = 8;
+
 // ─── 类型 ──────────────────────────────────────────────
 
 interface FloatEffect {
@@ -51,6 +117,10 @@ interface FloatEffect {
   effectType: AcEffectType;
   value: number;
   createdAt: number;
+  /** 🆕 是否是合并后的数字（同一卡牌短时间内多次触发累加） */
+  isBatched?: boolean;
+  /** 🛡️ 伤害命中时目标有护盾（护盾条会闪烁，数字变色） */
+  shielded?: boolean;
 }
 
 /** 投射物配置 */
@@ -60,6 +130,10 @@ interface ProjectileConfig {
   toX: number;
   toY: number;
   effectType: AcEffectType;
+  /** 卡牌星级（用于尺寸缩放） */
+  rank: number;
+  /** 🆕 slot 微偏移延迟（秒），用于错帧瀑布式呈现 */
+  slotDelay?: number;
   /** 是否是致命一击（命中时对方 HP ≤ 0） */
   isKillShot?: boolean;
   /** 命中回调 */
@@ -98,6 +172,7 @@ const EFFECT_LABELS: Record<AcEffectType, { prefix: string; color: string }> = {
   [AcEffectType.SHIELD]: { prefix: '+', color: '#60a5fa' },  // Pixel Candy 蓝盾
   [AcEffectType.ATTACK]: { prefix: '-', color: '#ff7a8a' },  // Pixel Candy 粉攻
   [AcEffectType.DOT]: { prefix: '🔥 ', color: '#a78bfa' },   // Pixel Candy 紫毒
+  [AcEffectType.DOT_TICK]: { prefix: '', color: '' },         // 不显示动画
   [AcEffectType.FATIGUE]: { prefix: '💥 ', color: '#f87171' }, // Pixel Candy 柔红
 };
 
@@ -106,6 +181,7 @@ const EFFECT_ICONS: Record<AcEffectType, string> = {
   [AcEffectType.SHIELD]: '🛡️',
   [AcEffectType.ATTACK]: '⚔️',
   [AcEffectType.DOT]: '🔥',
+  [AcEffectType.DOT_TICK]: '',
   [AcEffectType.FATIGUE]: '💥',
 };
 
@@ -220,8 +296,22 @@ function AnimatedCardSlot({
   const imgPath = useMemo(() => card ? getCardImageUrl(card) : '', [card]);
   const cdProgress = card ? (currentTime % card.number) / card.number : 0;
 
+  // 🆕 Wind-up: CD 即将转满时进入蓄力状态
+  const windUpThreshold = card ? getWindUpThreshold(card.rank) : 1;
+  const isWindingUp = card !== null && cdProgress >= windUpThreshold && cdProgress < 0.98;
+
+  // 🆕 Wind-up 花色颜色（使蓄力辉光匹配卡牌花色）
+  const suitColorVar = card
+    ? `var(--color-${card.suit === 'diamond' ? 'diamond' : card.suit === 'heart' ? 'heart' : card.suit === 'spade' ? 'spade' : 'club'})`
+    : '#fff';
+
   return (
-    <div className="ac-animator__slot" data-card-id={card?.id ?? ''}>
+    <div
+      className={`ac-animator__slot${isWindingUp ? ' is-winding-up' : ''}`}
+      data-card-id={card?.id ?? ''}
+      data-rank={card?.rank ?? 1}
+      style={card ? { '--suit-color': suitColorVar } as React.CSSProperties : undefined}
+    >
       {card ? (
         <>
           {hasBurnRing && <div className="ac-burn-ring" />}
@@ -240,7 +330,7 @@ function AnimatedCardSlot({
           {floatEffects.map(fl => (
             <div
               key={fl.id}
-              className={`ac-animator__float type-${fl.effectType} ${Math.abs(fl.value) >= BIG_HIT_THRESHOLD ? 'is-critical' : ''}`}
+              className={`ac-animator__float type-${fl.effectType} ${Math.abs(fl.value) >= BIG_HIT_THRESHOLD ? 'is-critical' : ''}${fl.isBatched ? ' is-batched' : ''}${fl.shielded ? ' is-shielded' : ''}`}
               style={{ '--float-color': EFFECT_LABELS[fl.effectType]?.color } as React.CSSProperties}
               onAnimationEnd={() => onFloatDone(fl.id)}
             >
@@ -276,6 +366,9 @@ function fireProjectile(
   const dy = config.toY - config.fromY;
   const arcHeight = -Math.max(60, Math.abs(dy) * 0.6);
 
+  // 🆕 星级尺寸缩放（由 GSAP onUpdate 处理 scale）
+  const rankScale = getProjectileScale(config.rank) * (config.isKillShot ? 1.3 : 1);
+
   // 致命一击飞行更慢（慢动作感）
   const duration = config.isKillShot ? 0.6 : 0.3 + Math.random() * 0.1;
 
@@ -289,6 +382,7 @@ function fireProjectile(
   const totalRotation = rotations[config.effectType] ?? 1;
 
   const tl = gsap.timeline({
+    delay: config.slotDelay ?? 0, // 🆕 slot 瀑布式错帧
     onComplete: () => {
       el.remove();
       config.onHit();
@@ -305,7 +399,7 @@ function fireProjectile(
       const p = this.progress();
       const arc = Math.sin(p * Math.PI) * (-arcHeight);
       const rot = p * 360 * totalRotation;
-      const scale = 1 - p * 0.3;
+      const scale = rankScale * (1 - p * 0.3);
       el.style.transform = `translateY(${arc}px) rotate(${rot}deg) scale(${scale})`;
     },
   });
@@ -397,34 +491,94 @@ function spawnHitEffect(
   container.appendChild(star);
   setTimeout(() => { if (star.parentNode) star.remove(); }, isCritical ? 900 : 600);
 
-  // 类型专属特效
+  // 类型专属特效（P2 强化：每个花色有独一无二的形状标识）
   let hitEl: HTMLElement | null = null;
+
   switch (effectType) {
-    case AcEffectType.ATTACK:
+    case AcEffectType.ATTACK: {
+      // ♠ 攻击 — 斜线斩击（菱形环 + 扫切线）
       hitEl = document.createElement('div');
       hitEl.className = `ac-hit-slash${isCritical ? ' is-critical' : ''}`;
       hitEl.style.left = `${x}px`;
       hitEl.style.top = `${y}px`;
+
+      // 额外斩击线 — 方向性扫切，视觉独特于其他三色
+      const trail = document.createElement('div');
+      trail.className = `ac-slash-trail${isCritical ? ' is-critical' : ''}`;
+      trail.style.left = `${x}px`;
+      trail.style.top = `${y}px`;
+      trail.style.setProperty('--trail-rotation', `${Math.random() > 0.5 ? 50 : -40}deg`);
+      container.appendChild(trail);
+      setTimeout(() => { if (trail.parentNode) trail.remove(); }, isCritical ? 600 : 400);
       break;
-    case AcEffectType.HEAL:
+    }
+
+    case AcEffectType.HEAL: {
+      // ♥ 治疗 — 波形扩散 + 上升星尘（6 颗光点飘升）
       hitEl = document.createElement('div');
       hitEl.className = 'ac-hit-heal-wave';
       hitEl.style.left = `${x}px`;
       hitEl.style.top = `${y}px`;
+
+      // 额外星尘粒子（光点飘升）
+      for (let s = 0; s < 6; s++) {
+        const spark = document.createElement('div');
+        spark.className = `ac-heal-sparkle${isCritical ? ' is-critical' : ''}`;
+        spark.style.left = `${x + (Math.random() - 0.5) * 44}px`;
+        spark.style.top = `${y}px`;
+        spark.style.animationDelay = `${0.05 + s * 0.07}s`;
+        spark.style.setProperty('--spark-offset', `${(Math.random() - 0.5) * 30}px`);
+        container.appendChild(spark);
+        setTimeout(() => { if (spark.parentNode) spark.remove(); }, 1200);
+      }
       break;
-    case AcEffectType.SHIELD:
+    }
+
+    case AcEffectType.SHIELD: {
+      // ♦ 护盾 — 六边形屏障展开 + 碎裂
       hitEl = document.createElement('div');
-      hitEl.className = 'ac-hit-shield';
+      hitEl.className = `ac-hit-shield${isCritical ? ' is-critical' : ''}`;
       hitEl.style.left = `${x}px`;
       hitEl.style.top = `${y}px`;
+
+      // 六边形碎块（4 片飞散）
+      for (let f = 0; f < 4; f++) {
+        const frag = document.createElement('div');
+        frag.className = 'ac-shield-fragment';
+        const angle = (Math.PI / 2) * f + Math.random() * 0.5;
+        frag.style.left = `${x}px`;
+        frag.style.top = `${y}px`;
+        frag.style.setProperty('--frag-x', `${Math.cos(angle) * (30 + Math.random() * 20)}px`);
+        frag.style.setProperty('--frag-y', `${Math.sin(angle) * (30 + Math.random() * 20)}px`);
+        frag.style.animationDelay = `${0.15 + f * 0.04}s`;
+        container.appendChild(frag);
+        setTimeout(() => { if (frag.parentNode) frag.remove(); }, 1000);
+      }
       break;
-    case AcEffectType.DOT:
+    }
+
+    case AcEffectType.DOT: {
+      // ♣ DoT — 火焰爆燃 + 火星升腾（4 颗火星飘散）
       hitEl = document.createElement('div');
-      hitEl.className = 'ac-hit-fire';
+      hitEl.className = `ac-hit-fire${isCritical ? ' is-critical' : ''}`;
       hitEl.style.left = `${x}px`;
       hitEl.style.top = `${y}px`;
+
+      // 火星升腾
+      for (let e = 0; e < 5; e++) {
+        const ember = document.createElement('div');
+        ember.className = 'ac-dot-ember';
+        ember.style.left = `${x + (Math.random() - 0.5) * 30}px`;
+        ember.style.top = `${y}px`;
+        ember.style.animationDelay = `${0.1 + e * 0.06}s`;
+        ember.style.setProperty('--ember-drift', `${(Math.random() - 0.5) * 40}px`);
+        container.appendChild(ember);
+        setTimeout(() => { if (ember.parentNode) ember.remove(); }, 1000);
+      }
       break;
+    }
   }
+
   if (hitEl) {
     container.appendChild(hitEl);
     setTimeout(() => { if (hitEl!.parentNode) hitEl!.remove(); }, isCritical ? 900 : 600);
@@ -448,22 +602,31 @@ function screenShake(element: HTMLElement, intensity = 5, isCritical = false): v
 }
 
 /**
- * 🎯 卡牌受击形变 — Squash + Stretch
- * 让卡牌像有物理质量一样被击中后压缩、弹回
+ * 🎯 卡牌受击形变 — Squash + Stretch（方向性）
+ * 根据攻击来源方向，卡牌向受击反方向位移 + 不对称形变
+ * 上下布局：对手在上 → 从上往下的攻击使卡牌向下歪 / 玩家在下 → 从下往上的攻击使卡牌向上歪
  */
-function squashCard(cardsContainer: HTMLElement, cardId: string, isCritical = false): void {
+function squashCard(
+  cardsContainer: HTMLElement,
+  cardId: string,
+  /** 攻击来自上方？(对手攻玩家 = true, 玩家攻对手 = false) */
+  fromAbove: boolean,
+  isCritical = false,
+): void {
   const slot = cardsContainer.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`);
   if (!slot) return;
 
-  // 杀死正在进行的动画
-  gsap.killTweensOf(slot, 'scaleX,scaleY,filter');
+  // 杀死正在进行的动画（包括 x 位移）
+  gsap.killTweensOf(slot, 'x,scaleX,scaleY,filter');
 
   const squashDuration = isCritical ? 0.06 : 0.08;
   const recoverDuration = isCritical ? 0.5 : 0.35;
+  const dir = fromAbove ? 1 : -1; // 正=向下位移, 负=向上位移
 
-  // Phase 1: 瞬间压扁 (squash)
+  // Phase 1: 方向性压扁（向攻击来源反方向位移 + 形变）
   gsap.set(slot, { transformOrigin: 'center center' });
   gsap.to(slot, {
+    x: dir * SQUASH_SHIFT_PX,
     scaleX: 1.2,
     scaleY: 0.8,
     duration: squashDuration,
@@ -471,12 +634,14 @@ function squashCard(cardsContainer: HTMLElement, cardId: string, isCritical = fa
     onComplete: () => {
       // Phase 2: 弹性恢复 + 略微过冲
       gsap.to(slot, {
+        x: 0,
         scaleX: 1.05,
         scaleY: 0.95,
         duration: recoverDuration * 0.3,
         ease: 'power2.out',
         onComplete: () => {
           gsap.to(slot, {
+            x: 0,
             scaleX: 1,
             scaleY: 1,
             duration: recoverDuration * 0.7,
@@ -543,6 +708,11 @@ export function AcBattleAnimator({
   const fxContainerRef = useRef<HTMLDivElement>(null);
   const battleContainerRef = useRef<HTMLDivElement>(null);
   const hasAnimatedRef = useRef(false);
+
+  // 🆕 伤害数字合并跟踪（同一卡牌 0.4s 内同类型伤害累加）
+  const BATCH_WINDOW = 0.4;
+  interface BatchEntry { floatId: number; accumulated: number; expireTime: number; }
+  const batchMapRef = useRef(new Map<BatchKey, BatchEntry>());
 
   // ─── 🎯 冲击覆盖层（Hit-Stop 时闪白/红）───────────
   const [impactFlash, setImpactFlash] = useState<{
@@ -634,6 +804,9 @@ export function AcBattleAnimator({
         { scale: 1, opacity: 1, duration: 0.4, ease: 'back.out(2)', delay: 0.3 }
       );
     }
+
+    // 战斗开场音效
+    SoundManager.play('battle.start');
   }, []);
 
   // ─── 触发脉冲动画 ─────────────────────────────
@@ -644,6 +817,7 @@ export function AcBattleAnimator({
       card: AcCard,
       containerRef: React.RefObject<HTMLDivElement | null>,
       side: 'player' | 'opponent',
+      slotIdx: number, // 🆕 用于瀑布式错帧
     ) => {
       const cdProgress = (currentTime % card.number) / card.number;
       if (cdProgress >= 0.05) return;
@@ -656,36 +830,70 @@ export function AcBattleAnimator({
       const slotEl = containerRef.current?.querySelector<HTMLElement>(`[data-card-id="${card.id}"]`);
       if (!slotEl) return;
 
-      const tl = gsap.timeline();
+      // 🆕 释放时移除 wind-up class
+      slotEl.classList.remove('is-winding-up');
 
-      tl.to(slotEl, {
-        scale: 1.15,
+      // 🆕 星级差异化脉冲
+      const pulseScale = getPulseScale(card.rank);
+      const rankFactor = card.rank / 8;
+      const glowSize = 12 + rankFactor * 30;     // ★:~15px → ★★★★:42px
+      const panelShakeIntensity = 3 + rankFactor * 4; // ★:3.5 → ★★★★:7
+
+      // CD 满提示音（极短滴声）
+      SoundManager.play('battle.cdReady', { volume: 0.2 });
+
+      // 触发音效：花色标识 + 通用触发脉冲
+      const suitSfx = card.suit === 'spade' ? 'battle.attack'
+        : card.suit === 'heart' ? 'battle.heal'
+        : card.suit === 'diamond' ? 'battle.shield'
+        : card.suit === 'club' ? 'battle.dot'
+        : undefined;
+      if (suitSfx) {
+        SoundManager.play(suitSfx, { volume: 0.25 });
+      }
+      SoundManager.play('battle.cardTrigger', { volume: 0.2 });
+
+      // 🎯 错帧方案 B: 攻击/DoT 40ms, 治疗/护盾 8ms
+      const staggerDelay = slotIdx * getStaggerForSuit(card.suit);
+      const tl = gsap.timeline({ delay: staggerDelay });
+
+      // 🎯 触发冲锋：跃起攻击（y:-12）→ 弹性归位，取代原地 scale 脉冲
+      tl.set(slotEl, { transformOrigin: 'center center' })
+      .to(slotEl, {
+        y: -12,
+        scale: pulseScale,
         duration: 0.1,
         ease: 'power2.out',
-        boxShadow: '0 0 20px rgba(255,255,255,0.3)',
+        boxShadow: `0 0 ${glowSize}px rgba(255,255,255,0.45)`,
       })
       .to(slotEl, {
+        y: 0,
         scale: 1,
         boxShadow: 'none',
         duration: 0.5,
         ease: 'elastic.out(1, 0.4)',
       });
 
-      // 对方触发卡牌时抖动对应的对方面板（双向）
+      // 星级越高对方面板抖得越厉害
       const shakenPanel = side === 'player' ? oppPanelRef.current : playerPanelRef.current;
       if (shakenPanel) {
-        tl.to(shakenPanel, { x: 5, duration: 0.035 }, '-=0.35')
-        .to(shakenPanel, { x: -5, duration: 0.035 })
-        .to(shakenPanel, { x: 4, duration: 0.035 })
-        .to(shakenPanel, { x: -4, duration: 0.035 })
-        .to(shakenPanel, { x: 3, duration: 0.035 })
-        .to(shakenPanel, { x: -3, duration: 0.035 })
-        .to(shakenPanel, { x: 0, duration: 0.035 });
+        const shakeSeq: { x: number; d: number }[] = [
+          { x: panelShakeIntensity, d: 0.035 },
+          { x: -panelShakeIntensity, d: 0.035 },
+          { x: panelShakeIntensity * 0.8, d: 0.035 },
+          { x: -panelShakeIntensity * 0.7, d: 0.035 },
+          { x: panelShakeIntensity * 0.5, d: 0.035 },
+          { x: 0, d: 0.035 },
+        ];
+        shakeSeq.forEach((s, i) => {
+          tl.to(shakenPanel, { x: s.x, duration: s.d }, i === 0 ? '-=0.35' : undefined);
+        });
       }
+
     };
 
-    playerCards.forEach(card => { if (card) fireTrigger(card, playerCardsRef, 'player'); });
-    opponentCards.forEach(card => { if (card) fireTrigger(card, opponentCardsRef, 'opponent'); });
+    playerCards.forEach((card, idx) => { if (card) fireTrigger(card, playerCardsRef, 'player', idx); });
+    opponentCards.forEach((card, idx) => { if (card) fireTrigger(card, opponentCardsRef, 'opponent', idx); });
   }, [currentTime, playerCards, opponentCards]);
 
   // ─── 胜利/失败庆祝动画 ─────────────────────────
@@ -698,6 +906,9 @@ export function AcBattleAnimator({
 
     const finalState = states[states.length - 1];
     const playerWon = finalState.opponentHp <= 0 || finalState.playerHp > finalState.opponentHp;
+
+    // 胜负音效
+    SoundManager.play(playerWon ? 'battle.victory' : 'battle.defeat');
 
     const playerSlots = playerCardsRef.current?.querySelectorAll<HTMLElement>('.ac-animator__slot');
     const oppSlots = opponentCardsRef.current?.querySelectorAll<HTMLElement>('.ac-animator__slot');
@@ -895,7 +1106,10 @@ export function AcBattleAnimator({
 
         // ── 疲劳事件 ──────────────────────────
         if (ev.cardId === 'fatigue') {
-          if (!isFatigue) setIsFatigue(true);
+          if (!isFatigue) {
+            setIsFatigue(true);
+            SoundManager.play('battle.fatigue');
+          }
           const id = ++floatIdRef.current;
           setFatigueFloats(prev => [...prev, { id, value: ev.effectValue }]);
 
@@ -909,6 +1123,7 @@ export function AcBattleAnimator({
               fireProjectile(fxContainer, {
                 fromX, fromY, toX, toY,
                 effectType: AcEffectType.FATIGUE,
+                rank: 1,
                 onHit: () => {
                   spawnParticles(fxContainer, toX, toY, AcEffectType.FATIGUE, 6);
                 },
@@ -930,6 +1145,9 @@ export function AcBattleAnimator({
         }
         if (slotIdx == null) continue;
 
+        // DoT 逐秒跳伤不参与动画回放（由 tick 事件本身触发，不显示）
+        if (ev.effectType === AcEffectType.DOT_TICK) continue;
+
         // 判断是否大伤害
         const isBigHit = Math.abs(ev.effectValue) >= BIG_HIT_THRESHOLD;
 
@@ -940,14 +1158,43 @@ export function AcBattleAnimator({
           return targetHp <= 0;
         })();
 
-        // --- 浮字 ---
-        const id = ++floatIdRef.current;
-        setFloats(prev => [...prev, {
-          id, slotIdx, side: sourceSide,
-          effectType: ev.effectType,
-          value: ev.effectValue,
-          createdAt: currentTime,
-        }]);
+        // 🛡️ 检测目标是否有护盾（伤害类命中时护盾闪烁、数字变色）
+        const hasTargetShield = isDamageType(ev.effectType)
+          ? (sourceSide === 'player' ? state.opponentShield : state.playerShield) > 0
+          : false;
+
+        // 🆕 伤害数字合并（同一卡牌 0.4s 内同类型累加）
+        const batchKey = getBatchKey(slotIdx, sourceSide, ev.effectType);
+        const existingBatch = batchMapRef.current.get(batchKey);
+        const currentSimTime = currentTime;
+
+        if (existingBatch && currentSimTime < existingBatch.expireTime) {
+          // 累加到已有的浮字中
+          existingBatch.accumulated += ev.effectValue;
+          existingBatch.expireTime = currentSimTime + BATCH_WINDOW;
+
+          setFloats(prev => prev.map(f =>
+            f.id === existingBatch!.floatId
+              ? { ...f, value: existingBatch!.accumulated, isBatched: true, shielded: hasTargetShield }
+              : f
+          ));
+        } else {
+          // 创建新浮字
+          const id = ++floatIdRef.current;
+          batchMapRef.current.set(batchKey, {
+            floatId: id,
+            accumulated: ev.effectValue,
+            expireTime: currentSimTime + BATCH_WINDOW,
+          });
+          setFloats(prev => [...prev, {
+            id, slotIdx, side: sourceSide,
+            effectType: ev.effectType,
+            value: ev.effectValue,
+            createdAt: currentTime,
+            isBatched: false,
+            shielded: hasTargetShield,
+          }]);
+        }
 
         // --- 特效系统（非 reduced-motion） ---
         if (fxContainer && !prefersReducedMotion.current) {
@@ -972,26 +1219,38 @@ export function AcBattleAnimator({
 
           if (sourcePos && targetType) {
             let targetPos: { x: number; y: number } | null = null;
+            let targetCardId: string | null = null;
 
             if (targetType === 'enemy' && targetCardsEl) {
-              const firstTarget = targetCardsEl.querySelector<HTMLElement>('.ac-animator__slot .ac-animator__card-img');
-              if (firstTarget) {
-                const targetSlot = firstTarget.closest<HTMLElement>('.ac-animator__slot');
-                if (targetSlot) {
-                  const tRect = targetSlot.getBoundingClientRect();
-                  const cRect = fxContainer.getBoundingClientRect();
-                  targetPos = {
-                    x: tRect.left - cRect.left + tRect.width / 2,
-                    y: tRect.top - cRect.top + tRect.height / 3,
-                  };
-                }
+              // 随机选择目标方一张非空卡牌作为投射物落点
+              const targetSlots = targetCardsEl.querySelectorAll<HTMLElement>('.ac-animator__slot');
+              const nonEmptySlots = Array.from(targetSlots).filter(
+                slot => slot.querySelector('.ac-animator__card-img')
+              );
+              if (nonEmptySlots.length > 0) {
+                const chosenSlot = nonEmptySlots[Math.floor(Math.random() * nonEmptySlots.length)];
+                targetCardId = chosenSlot.getAttribute('data-card-id');
+                const tRect = chosenSlot.getBoundingClientRect();
+                const cRect = fxContainer.getBoundingClientRect();
+                targetPos = {
+                  x: tRect.left - cRect.left + tRect.width / 2,
+                  y: tRect.top - cRect.top + tRect.height / 3,
+                };
               }
             } else if (targetType === 'self' && fxContainer) {
-              const hpPos = getHpBarCenter(fxContainer, sourceSide === 'player' ? battleContainer : oppPanelRef.current);
+              const hpBarPanel = sourceSide === 'player' ? playerPanelRef.current : oppPanelRef.current;
+              const hpPos = getHpBarCenter(fxContainer, hpBarPanel);
               if (hpPos) targetPos = hpPos;
             }
 
             if (targetPos) {
+              // 🆕 获取触发卡牌的星级（用于尺寸缩放）
+              const sourceCardRank = (() => {
+                const sourceArr = sourceSide === 'player' ? playerCards : opponentCards;
+                const found = sourceArr.find(c => c && c.id === ev.cardId);
+                return found?.rank ?? 1;
+              })();
+
               // 发射投射物
               fireProjectile(fxContainer, {
                 fromX: sourcePos.x,
@@ -999,10 +1258,29 @@ export function AcBattleAnimator({
                 toX: targetPos.x,
                 toY: targetPos.y,
                 effectType: ev.effectType,
+                rank: sourceCardRank,
+                slotDelay: (slotIdx ?? 0) * getStaggerForEffect(ev.effectType), // 🎯 错帧方案 B
                 isKillShot,
                 onHit: () => {
+                  // 🎯 命中音效
+                  if (isKillShot) {
+                    SoundManager.play('battle.killShot');
+                  } else if (isBigHit) {
+                    SoundManager.play('battle.bigHit');
+                  } else if (isDamageType(ev.effectType)) {
+                    SoundManager.playRandom(['battle.hit', 'battle.hit', 'battle.hit', 'battle.bigHit'], { rate: { min: 0.9, max: 1.1 } });
+                  }
+
+                  // 🎯 治疗/护盾命中音效
+                  if (ev.effectType === AcEffectType.HEAL) {
+                    SoundManager.play('battle.heal', { volume: 0.3 });
+                  }
+                  if (ev.effectType === AcEffectType.SHIELD) {
+                    SoundManager.play('battle.shield', { volume: 0.3 });
+                  }
+
                   // 🎯 Hit-Stop（攻击/DoT 命中时停顿）
-                  if (ev.effectType === AcEffectType.ATTACK || ev.effectType === AcEffectType.DOT) {
+                  if (isDamageType(ev.effectType)) {
                     triggerHitStop(isKillShot ? 160 : isBigHit ? 120 : HIT_STOP_DURATION, isKillShot || isBigHit, sourceSide === 'player' ? 'opponent' : 'player');
                   }
 
@@ -1011,31 +1289,56 @@ export function AcBattleAnimator({
                     triggerScreenEdgeDanger();
                   }
 
+                  // 🛡️ 护盾吸收反馈 — 护盾条脉冲闪烁（让玩家看到盾在起作用）
+                  if (hasTargetShield && isDamageType(ev.effectType)) {
+                    const shieldBarEl = (sourceSide === 'player' ? oppPanelRef : playerPanelRef).current
+                      ?.querySelector<HTMLElement>('.ac-shield-fill');
+                    if (shieldBarEl) {
+                      gsap.fromTo(shieldBarEl,
+                        { filter: 'brightness(1) saturate(1)' },
+                        {
+                          filter: 'brightness(2.2) saturate(1.8)',
+                          duration: 0.05,
+                          ease: 'none',
+                          onComplete: () => {
+                            gsap.to(shieldBarEl, {
+                              filter: 'brightness(1) saturate(1)',
+                              duration: 0.25,
+                              ease: 'power2.out',
+                            });
+                          },
+                        }
+                      );
+                    }
+                  }
+
                   // 命中爆炸
                   spawnHitEffect(fxContainer, targetPos!.x, targetPos!.y, ev.effectType, isKillShot || isBigHit);
 
-                  // 粒子
-                  const particleCount =
+                  // 🆕 粒子（数量按星级缩放）
+                  const rankMult = 1 + (sourceCardRank / 8) * 0.4; // 1.05×~1.4×
+                  const particleCount = Math.round(rankMult * (
                     isKillShot ? 20 :
                     ev.effectType === AcEffectType.ATTACK ? 10 :
                     ev.effectType === AcEffectType.DOT ? 8 :
-                    ev.effectType === AcEffectType.SHIELD ? 6 : 4;
+                    ev.effectType === AcEffectType.SHIELD ? 6 : 4
+                  ));
                   spawnParticles(fxContainer, targetPos!.x, targetPos!.y, ev.effectType, particleCount, isKillShot || isBigHit);
 
-                  // 屏幕震动
-                  if ((ev.effectType === AcEffectType.ATTACK || ev.effectType === AcEffectType.DOT) && battleContainer) {
+                  // 屏幕震动（全局）
+                  if (isDamageType(ev.effectType) && battleContainer) {
                     screenShake(battleContainer, isKillShot ? 8 : 4, isKillShot || isBigHit);
                   }
 
-                  // 🎯 卡牌受击形变 (Squash)
-                  if ((ev.effectType === AcEffectType.ATTACK || ev.effectType === AcEffectType.DOT) && targetCardsEl) {
-                    const targetSideCards = sourceSide === 'player' ? opponentCards : playerCards;
-                    for (const tc of targetSideCards) {
-                      if (tc) {
-                        squashCard(targetCardsEl, tc.id, isKillShot || isBigHit);
-                        break;
-                      }
-                    }
+                  // 被攻击方面板震动（与飞弹命中同步）
+                  const attackedPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
+                  if (attackedPanel) {
+                    screenShake(attackedPanel, isKillShot ? 6 : 3, !!isKillShot);
+                  }
+
+                  // 🎯 卡牌受击形变 (方向性 squash) — 来自上方→向下歪，来自下方→向上歪
+                  if (isDamageType(ev.effectType) && targetCardsEl && targetCardId) {
+                    squashCard(targetCardsEl, targetCardId, sourceSide === 'opponent', isKillShot || isBigHit);
                   }
 
                   // 🎯 终结技特效
@@ -1072,11 +1375,6 @@ export function AcBattleAnimator({
                 },
               });
             }
-          }
-
-          // 攻击震动对手面板
-          if (ev.effectType === AcEffectType.ATTACK && oppPanelRef.current) {
-            screenShake(oppPanelRef.current, isKillShot ? 6 : 3, !!isKillShot);
           }
 
           // 🎯 治疗/护盾效果不用 squah，改用"充盈"动画

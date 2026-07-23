@@ -7,7 +7,6 @@
   height: 100vh;
   display: grid;
   grid-template-columns: 340px 1fr;
-  grid-template-rows: auto 1fr;
   gap: 0;
   background: var(--color-bg);
   color: var(--color-text);
@@ -19,22 +18,7 @@
   }
 }
 
-// ─── 顶栏（毛玻璃）─────────────────────────────────
-
-.ac-game__header {
-  grid-column: 1 / -1;
-  padding: clamp(8px, 0.6vw, 14px) clamp(12px, 1vw, 24px);
-  background: rgba(20, 8, 32, 0.82); // 半透明深紫
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 122, 138, 0.2); // 粉色底边
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  z-index: 10;
-}
-
-// ─── 左栏（毛玻璃侧栏）────────────────────────────
+// ─── 左栏（春樱粉毛玻璃）─────────────────────────
 
 .ac-game__left {
   padding: clamp(10px, 0.8vw, 16px);
@@ -43,12 +27,12 @@
   gap: clamp(10px, 0.8vw, 16px);
   overflow-y: auto;
   border-right: 1px solid var(--glass-border);
-  background: rgba(18, 10, 25, 0.85); // Firefox fallback — Pixel Candy 深紫
+  background: rgba(245, 235, 230, 0.85); // Firefox fallback — 暖粉毛玻璃
   @include glass-panel(var(--glass-blur), var(--glass-bg-alt));
   // Pixel Candy — 粉色 tint
   background-image: radial-gradient(
     ellipse at 40% 30%,
-    rgba(255, 122, 138, 0.08) 0%,
+    rgba(255, 122, 138, 0.06) 0%,
     transparent 70%
   );
 }
@@ -61,6 +45,18 @@
 
 .ac-left__spacer {
   flex: 1;
+}
+
+// ─── 左栏顶部的面板状态条（原顶栏内容）───────────
+
+.ac-left__topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: clamp(6px, 0.5vw, 10px);
+  padding-bottom: clamp(8px, 0.6vw, 12px);
+  border-bottom: 1px solid rgba(255, 122, 138, 0.2);
+  margin-bottom: clamp(4px, 0.3vw, 8px);
 }
 
 // ─── 中栏（纯背景，突出棋盘主体）──────────────────
@@ -76,7 +72,7 @@
   background: var(--color-bg);
 }
 
-// ─── 右栏（毛玻璃侧栏）────────────────────────────
+// ─── 右栏（春樱粉毛玻璃）─────────────────────────
 
 .ac-game__right {
   padding: clamp(10px, 0.8vw, 16px);
@@ -85,20 +81,20 @@
   gap: clamp(10px, 0.8vw, 16px);
   overflow-y: auto;
   border-left: 1px solid var(--glass-border);
-  background: rgba(18, 10, 25, 0.85); // Firefox fallback — Pixel Candy 深紫
+  background: rgba(245, 235, 230, 0.85); // Firefox fallback — 暖粉毛玻璃
   @include glass-panel(var(--glass-blur), var(--glass-bg-alt));
-  // Pixel Candy — 紫色 tint
+  // Pixel Candy — 暖粉 tint
   background-image: radial-gradient(
     ellipse at 60% 30%,
-    rgba(192, 132, 252, 0.08) 0%,
+    rgba(255, 180, 180, 0.06) 0%,
     transparent 70%
   );
 }
 
-// ─── 通用区块（毛玻璃卡片）────────────────────────
+// ─── 通用区块（春樱粉毛玻璃卡片）─────────────────────
 
 .ac-section {
-  background: rgba(30, 16, 40, 0.92); // Firefox fallback — Pixel Candy 深紫
+  background: rgba(255, 245, 240, 0.92); // Firefox fallback — 暖白面板
   @include section-panel;
 }
 

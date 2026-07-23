@@ -6,6 +6,7 @@
  */
 import { create } from 'zustand';
 import type { AcCard, ShopItem, AcSnapshot, HandCard, ShopType } from '../types/index.js';
+import { AcRank } from '../types/card.js';
 
 // ─── 状态类型 ────────────────────────────────────────
 
@@ -85,6 +86,19 @@ export interface AutoChessState {
 
   // 合成
   mergeCards: (idx1: number, idx2: number) => boolean;
+
+  /**
+   * 购买并自动合成：购买商店牌后，如果手牌存在匹配的同花色同数值同星级卡，自动合并升级
+   * @returns 合并信息（用于前端动画）
+   */
+  buyAndAutoMerge: (itemIdx: number) => {
+    success: boolean;
+    merged: boolean;
+    mergeSourceIdx?: number; // 匹配的已有卡牌在 handCards 中的索引
+    placedIdx?: number;      // 新购买卡牌在 handCards 中的索引
+    mergedIdx?: number;      // 合成结果卡在 handCards 中的索引
+    mergedCard?: AcCard;     // 合成结果卡
+  };
 
   // 存档
   saveToLocal: () => void;
@@ -403,6 +417,95 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       handCards: newHand,
     });
     return true;
+  },
+
+  buyAndAutoMerge: (itemIdx) => {
+    const state = get();
+    const { shopItems, gold, handCards, warehouseCards, currentDay } = state;
+    if (!shopItems) return { success: false, merged: false };
+    const item = shopItems[itemIdx];
+    if (!item) return { success: false, merged: false };
+    if (gold < item.price) return { success: false, merged: false };
+
+    const maxSlots = getMaxSlots(currentDay);
+    const handFull = handCardCount(handCards) >= maxSlots;
+    const warehouseFull = warehouseCards.length >= 5;
+    if (handFull && warehouseFull) {
+      state.setError('无法购买：手牌和仓库已满，没有空间');
+      return { success: false, merged: false };
+    }
+
+    // 检查是否有可合成的已有卡牌（同花色 + 同数值 + 同星级，且未满星）
+    const newCard = item.card;
+    const matchIdx = handCards.findIndex(c =>
+      c !== null
+      && c.suit === newCard.suit
+      && c.number === newCard.number
+      && c.rank === newCard.rank
+      && c.rank < AcRank.RAINBOW
+    );
+
+    // 如果没有匹配卡，或手牌没有空位（需要先放牌再合成），走普通购买流程
+    if (matchIdx === -1 || handFull) {
+      // 普通购买流程
+      const emptyIdx = findOpenSlot(handCards, maxSlots);
+      if (emptyIdx !== -1) {
+        const newHand = [...handCards];
+        newHand[emptyIdx] = newCard;
+        set({
+          gold: gold - item.price,
+          handCards: newHand,
+          shopItems: shopItems.map((si, i) => i === itemIdx ? null : si),
+        });
+        return { success: true, merged: false };
+      } else {
+        set({
+          gold: gold - item.price,
+          warehouseCards: [...warehouseCards, newCard],
+          shopItems: shopItems.map((si, i) => i === itemIdx ? null : si),
+        });
+        return { success: true, merged: false };
+      }
+    }
+
+    // ★ 自动合成流程：
+    // 1. 先购买（放入手牌第一个空位）
+    const emptyIdx = findOpenSlot(handCards, maxSlots);
+    if (emptyIdx === -1) return { success: false, merged: false };
+
+    const newHand = [...handCards];
+    newHand[emptyIdx] = newCard;
+    set({
+      gold: gold - item.price,
+      handCards: newHand,
+      shopItems: shopItems.map((si, i) => i === itemIdx ? null : si),
+    });
+
+    // 2. 用最新的 state 执行合并
+    const mergedState = get();
+    const card1 = mergedState.handCards[matchIdx];
+    const card2 = mergedState.handCards[emptyIdx];
+    if (!card1 || !card2) return { success: true, merged: false };
+
+    const newRank = card1.rank === 1 ? 2 : (card1.rank === 2 ? 4 : 8) as typeof card1.rank;
+    const mergedCard: AcCard = { ...card1, id: `${card1.id}-merged-${Date.now()}`, rank: newRank };
+
+    const mergeHand = [...mergedState.handCards];
+    mergeHand[matchIdx] = null;
+    mergeHand[emptyIdx] = null;
+    const mergedIdx = findOpenSlot(mergeHand, getMaxSlots(mergedState.currentDay));
+    if (mergedIdx === -1) return { success: true, merged: false };
+    mergeHand[mergedIdx] = mergedCard;
+    set({ handCards: mergeHand });
+
+    return {
+      success: true,
+      merged: true,
+      mergeSourceIdx: matchIdx,
+      placedIdx: emptyIdx,
+      mergedIdx,
+      mergedCard,
+    };
   },
 
   advanceDay: () => {

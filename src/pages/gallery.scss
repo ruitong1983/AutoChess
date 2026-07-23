@@ -195,7 +195,7 @@
 
 .ac-gallery__swatch-desc {
   font-size: clamp(10px, 0.5vw, 11px);
-  color: rgba(255, 255, 255, 0.35);
+  color: var(--color-text-dim);
 }
 
 /* ─── 渐变 ────────────────────────────────────── */
@@ -257,7 +257,7 @@
 
 .ac-gallery__token-desc {
   font-size: clamp(10px, 0.5vw, 11px);
-  color: rgba(255, 255, 255, 0.35);
+  color: var(--color-text-dim);
 }
 
 .ac-gallery__token-demo {

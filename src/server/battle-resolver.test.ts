@@ -50,11 +50,18 @@ describe('一对溢出 (adjacent)', () => {
     ];
     const result = calculateGolem(board);
     // pos0(♠8): w0key×2 → [2]→2 → 8×2=16 ATK
+    // pos1(♥3): baseline×1 → 3×1=3 HEAL
     // pos2(♦8): w0key×2 → [2]→2 → 8×2=16 SHIELD
+    // pos3(♣5): baseline×1 → 5×1=5 DOT
+    // pos4(♥7): baseline×1 → 7×1=7 HEAL
     // pos5(♥2): w0right overflow×2 → [2]→2 → 2×2=4 HEAL
-    assert.strictEqual(result.attack, 16);
-    assert.strictEqual(result.shield, 16);
-    assert.strictEqual(result.hp, 4);
+    // pos6(♦9): baseline×1 → 9×1=9 SHIELD
+    // pos7(♣11): baseline×1 → 11×1=11 DOT
+    // pos8(♠3): baseline×1 → 3×1=3 ATK
+    assert.strictEqual(result.attack, 16 + 3);
+    assert.strictEqual(result.shield, 16 + 9);
+    assert.strictEqual(result.hp, 3 + 7 + 4);
+    assert.strictEqual(result.dot, 5 + 11);
   });
 
   it('边界: 窗口4左溢→pos3', () => {
@@ -68,8 +75,19 @@ describe('一对溢出 (adjacent)', () => {
     // 验证其他窗口全是HIGH_CARD:
     // w0={2,3,11,6,8}✓ w1={3,11,6,8,7}✓ w2={11,6,8,7,9}✓ w3={6,8,7,9,4}✓
     const result = calculateGolem(board);
+    // pos0(♥2): baseline×1 → 2×1=2 HEAL
+    // pos1(♦3): baseline×1 → 3×1=3 SHIELD
+    // pos2(♣11): baseline×1 → 11×1=11 DOT
     // pos3(♥6): w4 left overflow×2 → 6×2=12 HEAL
-    assert.strictEqual(result.hp, 12);
+    // pos4(♠8): w4key×2 → [2]→2 → 8×2=16 ATK
+    // pos5(♥7): baseline×1 → 7×1=7 HEAL
+    // pos6(♦9): baseline×1 → 9×1=9 SHIELD
+    // pos7(♣4): baseline×1 → 4×1=4 DOT
+    // pos8(♦8): w4key×2 → [2]→2 → 8×2=16 SHIELD
+    assert.strictEqual(result.attack, 16);
+    assert.strictEqual(result.hp, 2 + 12 + 7);
+    assert.strictEqual(result.shield, 3 + 9 + 16);
+    assert.strictEqual(result.dot, 11 + 4);
   });
 });
 
@@ -90,10 +108,10 @@ describe('两对溢出 (even)', () => {
     // pos1(♥4): w0key×3 → [3]→3 → 4×3=12 HEAL
     // pos2(♦6): w0key×3 + w1key×2 → [3,2]→4 → 6×4=24 SHIELD
     // pos3(♣6): w0key×3 + w1key×2 → [3,2]→4 → 6×4=24 DOT
-    // pos4(♥3): 散牌 → 0
+    // pos4(♥3): baseline×1 → 3×1=3 HEAL
     // pos5(♥2): w0even overflow×3 → [3]→3 → 2×3=6 HEAL
     assert.strictEqual(result.attack, 16);
-    assert.strictEqual(result.hp, 12 + 6);
+    assert.strictEqual(result.hp, 12 + 6 + 3);
     assert.strictEqual(result.shield, 24);
     assert.strictEqual(result.dot, 24);
   });
@@ -115,10 +133,13 @@ describe('三条溢出 (odd)', () => {
     // pos0(♠7): w0key×4 + w1overflow×2 → [4,2]→4+1=5 → 7×5=35 ATK
     // pos1(♥7): w0key×4 + w1key×2 → [4,2]→5 → 7×5=35 HEAL
     // pos2(♦7): w0key×4 + w1key×2 → [4,2]→5 → 7×5=35 SHIELD
+    // pos3(♣5): baseline×1 → 5×1=5 DOT
+    // pos4(♥3): baseline×1 → 3×1=3 HEAL
     // pos5(♥9): w0 odd overflow×4 → [4]→4 → 9×4=36 HEAL
     assert.strictEqual(result.attack, 35);
-    assert.strictEqual(result.hp, 35 + 36);
+    assert.strictEqual(result.hp, 35 + 36 + 3);
     assert.strictEqual(result.shield, 35);
+    assert.strictEqual(result.dot, 5);
   });
 });
 
@@ -200,11 +221,15 @@ describe('多窗口倍率叠加', () => {
     // 窗口1=[♥3,♦8,♣5,♥7,♥8]→ONE_PAIR(8) key=pos2(idx1),pos5(idx4)
     const result = calculateGolem(board);
     // pos0(♠8): w0key×2 + w1overflow-left×2 → [2,2]→3 → 8×3=24 ATK
+    // pos1(♥3): baseline×1 → 3×1=3 HEAL
     // pos2(♦8): w0key×2 + w1key×2 → [2,2]→3 → 8×3=24 SHIELD
+    // pos3(♣5): baseline×1 → 5×1=5 DOT
+    // pos4(♥7): baseline×1 → 7×1=7 HEAL
     // pos5(♥8): w1key×2 + w0overflow×2 → [2,2]→3 → 8×3=24 HEAL
     assert.strictEqual(result.attack, 24);
     assert.strictEqual(result.shield, 24);
-    assert.strictEqual(result.hp, 24);
+    assert.strictEqual(result.hp, 24 + 3 + 7);
+    assert.strictEqual(result.dot, 5);
   });
 });
 

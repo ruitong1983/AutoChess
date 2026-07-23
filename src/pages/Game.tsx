@@ -27,6 +27,9 @@ import { useDragAndDrop } from '../hooks/useDragAndDrop.js';
 import { useVisibility } from '../hooks/useVisibility.js';
 import { useGameAction } from '../hooks/useGameAction.js';
 import { preloadCardImages } from '../services/asset-preloader.js';
+import { SoundManager } from '../services/sound/SoundManager.js';
+import { resolvePhaseBGM } from '../services/sound/SoundConfig.js';
+import { subscribeToStoreSounds } from '../services/sound/subscribeSound.js';
 import { useCardFlyAnimation, cleanupAllFlyCards } from '../hooks/useCardFlyAnimation.js';
 import { spawnGoldFloat } from '../hooks/useGoldFloatAnimation.js';
 import type { OwnedCardInfo, ShopType } from '../types/protocol.js';
@@ -113,11 +116,17 @@ export default function GamePage() {
     return () => { delete (window as any).__debug_game_state; };
   }, []);
 
-  // ─── 预加载卡牌素材 ─────────────────────────────
+  // ─── 预加载卡牌素材 + 初始化音效系统 ──────────
   useEffect(() => {
     preloadCardImages().catch(() => {
       // 静默失败：不影响游戏，卡牌渲染会回退到文本
     });
+    SoundManager.init();
+    // 根据当前阶段播放对应 BGM，而不是硬编码 menu
+    const initialPhase = useAutoChessStore.getState().phase;
+    const initialRemaining = useAutoChessStore.getState().eventsRemaining;
+    const initialTrack = resolvePhaseBGM(initialPhase, initialRemaining) ?? 'shop_am';
+    SoundManager.playBGM(initialTrack);
   }, []);
 
   // ─── 初始化 ─────────────────────────────────────
@@ -148,39 +157,281 @@ export default function GamePage() {
     return `/assets/images/cards/${numStr}_${suitMap[card.suit]}.png`;
   }, []);
 
-  /** 带飞行动画的购买 */
+  /**
+   * 合成升级动画（商店购买触发自动合成）
+   *
+   * 6 阶段 GSAP Timeline：
+   * ① 卡牌从商店飞向棋盘落点
+   * ② 两张卡牌辉光唤醒
+   * ③ 双卡汇聚 + 金色爆裂
+   * ④ 全屏闪白 + 粒子飞散
+   * ⑤ 新卡弹入 + "★升级" 文字弹出
+   * ⑥ 光晕渐隐
+   */
+  const playBuyMergeAnimation = useCallback((
+    fromRect: DOMRect,
+    matchRect: DOMRect,
+    mergedRect: DOMRect,
+    imgUrl: string,
+    mergedRank: number,
+    onComplete?: () => void,
+  ) => {
+    // 中心汇聚点（两张旧卡的中点）
+    const cx = (matchRect.left + matchRect.width / 2 + mergedRect.left + mergedRect.width / 2) / 2;
+    const cy = (matchRect.top + matchRect.height / 2 + mergedRect.top + mergedRect.height / 2) / 2;
+
+    // 商店到棋盘落点的位移
+    const dx = mergedRect.left - fromRect.left;
+    const dy = mergedRect.top - fromRect.top;
+    const arcHeight = -Math.max(60, Math.abs(dy) * 0.6 + Math.abs(dx) * 0.15);
+    const flyDuration = 0.35 + Math.abs(dx) / 1500;
+
+    const container = document.createElement('div');
+    container.className = 'ac-fly-container';
+    container.style.zIndex = '310';
+    document.body.appendChild(container);
+
+    // ── ① 飞行卡牌 ──────────────────────────────
+    const flyEl = document.createElement('div');
+    flyEl.className = 'ac-fly-card';
+    flyEl.innerHTML = `<img src="${imgUrl}" class="ac-fly-card__img" />`;
+    flyEl.style.cssText = `position:absolute; left:${fromRect.left}px; top:${fromRect.top}px; width:${fromRect.width}px; height:${fromRect.height}px; border-radius:10px; overflow:hidden; box-shadow:0 0 24px 8px rgba(255,215,0,0.3); will-change:transform,opacity;`;
+    container.appendChild(flyEl);
+
+    // 汇聚重影卡（两张旧卡位置的鬼影）
+    const ghostA = document.createElement('div');
+    ghostA.className = 'ac-fly-card';
+    ghostA.innerHTML = `<img src="${imgUrl}" class="ac-fly-card__img" />`;
+    ghostA.style.cssText = `position:absolute; left:${matchRect.left}px; top:${matchRect.top}px; width:${matchRect.width}px; height:${matchRect.height}px; border-radius:10px; overflow:hidden; box-shadow:0 0 20px 6px rgba(255,215,0,0.5); will-change:transform,opacity; opacity:0;`;
+    container.appendChild(ghostA);
+
+    const ghostB = document.createElement('div');
+    ghostB.className = 'ac-fly-card';
+    ghostB.innerHTML = `<img src="${imgUrl}" class="ac-fly-card__img" />`;
+    ghostB.style.cssText = `position:absolute; left:${mergedRect.left}px; top:${mergedRect.top}px; width:${mergedRect.width}px; height:${mergedRect.height}px; border-radius:10px; overflow:hidden; box-shadow:0 0 20px 6px rgba(255,215,0,0.5); will-change:transform,opacity; opacity:0;`;
+    container.appendChild(ghostB);
+
+    // ── ④ 粒子系统（金色散射）─────────────────
+    const particleCount = 16;
+    const particles: HTMLDivElement[] = [];
+    for (let i = 0; i < particleCount; i++) {
+      const p = document.createElement('div');
+      p.className = 'ac-merge-particle';
+      const size = 4 + Math.random() * 8;
+      const hue = 40 + Math.random() * 20; // gold-orange range
+      p.style.cssText = `left:${cx}px; top:${cy}px; width:${size}px; height:${size}px; background:hsl(${hue},100%,60%); opacity:0;`;
+      container.appendChild(p);
+      particles.push(p);
+    }
+
+    // ── ⑤ 屏幕闪白 ─────────────────────────────
+    const flash = document.createElement('div');
+    flash.className = 'ac-merge-screen-flash';
+    document.body.appendChild(flash);
+
+    // ── ⑥ 升级文字 ─────────────────────────────
+    const starText = document.createElement('div');
+    starText.className = 'ac-merge-star-text';
+    const rankEmoji = ['', '★', '★★', '★★★', '★★★★'][mergedRank === 1 ? 0 : mergedRank === 2 ? 1 : mergedRank === 4 ? 2 : 3];
+    starText.textContent = `${rankEmoji} 升级！`;
+    starText.style.opacity = '0';
+    container.appendChild(starText);
+
+    // 创建 GSAP Timeline
+    const tl = gsap.timeline({
+      onComplete: () => {
+        container.remove();
+        flash.remove();
+        onComplete?.();
+      },
+    });
+
+    // Phase ①: 飞行（0-400ms）
+    tl.to(flyEl, {
+      x: dx, y: dy,
+      duration: flyDuration,
+      ease: 'power2.in',
+      onUpdate: function () {
+        const p = this.progress();
+        const arcY = Math.sin(p * Math.PI) * (-arcHeight);
+        const scale = 1 - p * 0.12;
+        flyEl.style.transform = `translateY(${arcY}px) scale(${scale})`;
+      },
+    });
+
+    // Phase ②: 辉光唤醒（350-550ms）
+    tl.to(flyEl, { opacity: 0, duration: 0.1, ease: 'power2.out' });
+    tl.to([ghostA, ghostB], { opacity: 1, duration: 0.1, ease: 'power2.out' }, '-=0.05');
+
+    // Phase ③: 汇聚 + 爆裂（550-800ms）
+    const c1x = cx - (matchRect.left + matchRect.width / 2);
+    const c1y = cy - (matchRect.top + matchRect.height / 2);
+    const c2x = cx - (mergedRect.left + mergedRect.width / 2);
+    const c2y = cy - (mergedRect.top + mergedRect.height / 2);
+
+    tl.to([ghostA, ghostB], {
+      x: (i: number) => i === 0 ? c1x : c2x,
+      y: (i: number) => i === 0 ? c1y : c2y,
+      scale: 0.1,
+      opacity: 0.4,
+      duration: 0.22,
+      ease: 'power2.in',
+    });
+
+    // Phase ④: 粒子飞散 + 屏幕闪（800-950ms）
+    tl.to(flash, {
+      opacity: 0,
+      duration: 0.3,
+      ease: 'power2.out',
+    }, '-=0.15');
+
+    // 粒子从中心向外飞散
+    particles.forEach((p, i) => {
+      const angle = (i / particleCount) * Math.PI * 2;
+      const dist = 60 + Math.random() * 120;
+      const px = Math.cos(angle) * dist;
+      const py = Math.sin(angle) * dist;
+      tl.to(p, {
+        x: px, y: py,
+        opacity: 0,
+        scale: 0,
+        duration: 0.45 + Math.random() * 0.15,
+        ease: 'power2.out',
+      }, '-=0.1');
+    });
+
+    // Phase ⑤: 新卡弹入 + 升级文字（900-1150ms）
+    // 在新卡位置创建鬼影，做 bounce 动画
+    const revealCard = document.createElement('div');
+    revealCard.className = 'ac-fly-card';
+    revealCard.innerHTML = `<img src="${imgUrl}" class="ac-fly-card__img" />`;
+    revealCard.style.cssText = `position:absolute; left:${mergedRect.left}px; top:${mergedRect.top}px; width:${mergedRect.width}px; height:${mergedRect.height}px; border-radius:10px; overflow:hidden; box-shadow:0 0 30px 10px rgba(255,215,0,0.4); will-change:transform,opacity;`;
+    container.appendChild(revealCard);
+
+    tl.fromTo(revealCard,
+      { scale: 0, opacity: 0, rotation: -15 },
+      {
+        scale: 1.15, opacity: 1, rotation: 0,
+        duration: 0.3,
+        ease: 'back.out(2.5)',
+      },
+    );
+
+    // 升级文字
+    tl.to(starText, { opacity: 1, duration: 0.1, ease: 'power2.out' }, '-=0.15');
+
+    // Phase ⑥: 回落（1150-1300ms）
+    tl.to(revealCard, {
+      scale: 1.02,
+      duration: 0.15,
+      ease: 'power2.out',
+    });
+
+    // 粒子全部隐去
+    tl.to(particles, { opacity: 0, duration: 0.2, ease: 'power2.out' }, '-=0.05');
+  }, []);
+
+  /** 带飞行动画的购买（含自动合成检测） */
   const handleBuyCard = useCallback((itemIdx: number) => {
     const s = getState();
     const shopItem = s.shopItems?.[itemIdx];
     if (!shopItem) return;
-    if (s.gold < shopItem.price) return;
+    if (s.gold < shopItem.price) {
+      SoundManager.play('shop.cannotAfford');
+      return;
+    }
 
-    // 1. 捕获商店卡牌位置
+    // 捕获商店卡牌位置
     const shopCards = document.querySelectorAll<HTMLElement>('.ac-shop__card');
     const fromEl = shopCards[itemIdx];
     const fromRect = fromEl?.getBoundingClientRect();
 
-    // 2. 执行购买（状态同步更新）
+    // 0. 检测自动合成：检查是否已有同花色同数值同星级的卡牌
+    const newCard = shopItem.card;
+    const mergeIdx = s.handCards.findIndex(c =>
+      c !== null
+      && c.suit === newCard.suit
+      && c.number === newCard.number
+      && c.rank === newCard.rank
+      && c.rank < 8 // 彩虹不可再升
+    );
+
+    if (mergeIdx !== -1) {
+      // ★ 触发自动合成升级流程
+      SoundManager.play('shop.buy');
+
+      // 捕获匹配卡牌位置（注意：AcCardSlot 根元素同时有 .ac-card + data-index）
+      const slots = document.querySelectorAll<HTMLElement>('.ac-hand-board__grid [data-index]');
+      const matchSlot = slots[mergeIdx] as HTMLElement | undefined;
+      const matchRect = matchSlot?.getBoundingClientRect();
+
+      // 执行购买并自动合成
+      const result = s.buyAndAutoMerge(itemIdx);
+      if (!result.success || !result.merged || !result.mergedCard) {
+        // 合成失败，回退到普通飞行
+        if (result.success && fromRect) {
+          const imgUrl = getCardImageUrl(shopItem.card);
+          requestAnimationFrame(() => {
+            const acEl = document.querySelector<HTMLElement>('.ac-hand-board__grid .ac-card');
+            if (acEl && fromRect) {
+              flyCardFromTo(fromRect, acEl.getBoundingClientRect(), imgUrl);
+            }
+          });
+        }
+        return;
+      }
+
+      SoundManager.play('card.merge');
+      SoundManager.play('card.upgrade');
+
+      // 找到最终合成牌位置（data-index 元素本身就是 .ac-card）
+      requestAnimationFrame(() => {
+        const mergedSlots = document.querySelectorAll<HTMLElement>('.ac-hand-board__grid [data-index]');
+        const mergedSlotEl = mergedSlots[result.mergedIdx!] as HTMLElement | undefined;
+        const mergedRect = mergedSlotEl?.getBoundingClientRect();
+
+        if (fromRect && matchRect && mergedRect && mergedSlotEl?.classList.contains('ac-card')) {
+          const imgUrl = getCardImageUrl(shopItem.card);
+          playBuyMergeAnimation(fromRect, matchRect, mergedRect, imgUrl, result.mergedCard!.rank, () => {
+            // 在合成牌上添加呼吸光晕
+            mergedSlotEl.classList.add('ac-merged-card-glow');
+            setTimeout(() => mergedSlotEl.classList.remove('ac-merged-card-glow'), 4500);
+          });
+        } else if (fromRect) {
+          // 兜底：动画查询失败时至少播放普通飞入
+          const acEl = document.querySelector<HTMLElement>('.ac-hand-board__grid .ac-card');
+          if (acEl) {
+            flyCardFromTo(fromRect, acEl.getBoundingClientRect(), getCardImageUrl(shopItem.card));
+          }
+        }
+      });
+
+      // 金币飘字
+      if (fromRect) {
+        spawnGoldFloat(fromRect.left, fromRect.top - 10, shopItem.price, 'spend');
+      }
+      return;
+    }
+
+    // ── 普通购买（无合成）─────────────────────────
+    SoundManager.play('shop.buy');
+
     const success = s.buyCard(itemIdx);
     if (!success) return;
 
-    // 3. 金币飘字（从商店卡牌位置）
+    // 金币飘字
     if (fromRect) {
       spawnGoldFloat(fromRect.left, fromRect.top - 10, shopItem.price, 'spend');
     }
 
-    // 4. 浮动卡牌飞向目标
+    // 浮动卡牌飞向目标
     const imgUrl = getCardImageUrl(shopItem.card);
     requestAnimationFrame(() => {
-      // 目标：棋盘或仓库
-      const newCardInBoard = document.querySelector<HTMLElement>(
-        '.ac-hand-board__grid .ac-card'
-      );
+      const newCardInBoard = document.querySelector<HTMLElement>('.ac-hand-board__grid .ac-card');
       if (newCardInBoard && fromRect) {
         const boardRect = newCardInBoard.getBoundingClientRect();
         flyCardFromTo(fromRect, boardRect, imgUrl);
       } else {
-        // 可能进了仓库
         const warehouseCards = document.querySelectorAll<HTMLElement>(
           '.ac-warehouse .ac-card, .ac-warehouse-strip .ac-card'
         );
@@ -191,7 +442,7 @@ export default function GamePage() {
         }
       }
     });
-  }, [store, getCardImageUrl]);
+  }, [getCardImageUrl, playBuyMergeAnimation]);
 
   /** 在 from→to 之间飞行卡牌 */
   const flyCardFromTo = useCallback((
@@ -262,12 +513,18 @@ export default function GamePage() {
     const rect1 = cardEl1?.getBoundingClientRect();
     const rect2 = cardEl2?.getBoundingClientRect();
 
+    // 合成音效
+    SoundManager.play('card.merge');
+
     // 执行合成
     if (!s.mergeCards(s.selectedHandIdx, otherIdx)) {
       s.setError('合成失败：金币不足或已达最高星');
       return;
     }
     s.setSelectedHandIdx(null);
+
+    // 升星音效
+    SoundManager.play('card.upgrade');
 
     // GSAP 升星动画
     requestAnimationFrame(() => {
@@ -338,6 +595,15 @@ export default function GamePage() {
     return () => { cleanupFly(); cleanupAllFlyCards(); };
   }, [cleanupFly]);
 
+  // ─── 自动音效订阅（状态变化 → 音效）─────────
+  useEffect(() => {
+    const unsub = subscribeToStoreSounds(
+      () => useAutoChessStore.getState(),
+      useAutoChessStore.subscribe,
+    );
+    return unsub;
+  }, []);
+
   // battlePhase 改变时清理飞行卡牌
   useEffect(() => {
     cleanupFly();
@@ -356,8 +622,17 @@ export default function GamePage() {
     }
   }, []);
 
+  /** 重试获取商店选项（从 loading 卡死中恢复） */
+  const handleRetryShopOptions = useCallback(() => {
+    getState().setError(null);
+    handleFetchShopOptions(getState().currentDay);
+  }, [handleFetchShopOptions]);
+
   const handleSelectShop = useCallback(async (type: ShopType) => {
     const s = getState();
+    SoundManager.play('shop.select');
+    const track = resolvePhaseBGM('shop-choice', s.eventsRemaining);
+    if (track) SoundManager.playBGM(track);
     getState().setShopType(type);
     // 服务店（萃取/融合）不需要生成商品牌
     if (type === 'extract' || type === 'fuse') {
@@ -378,6 +653,7 @@ export default function GamePage() {
     const s = getState();
     if (s.gold < 2) return;
     if (s.hasRefreshedToday || !s.shopType) return;
+    SoundManager.play('shop.refresh');
     getState().setGold(s.gold - 2);
     getState().setHasRefreshedToday(true);
     try {
@@ -390,9 +666,16 @@ export default function GamePage() {
   }, []);
 
   const handleLeaveShop = useCallback(() => {
+    SoundManager.play('shop.leave');
     setExtractResult(null);
     setFuseResult(null);
-    getState().leaveShop();
+    const s = getState();
+    const nextPhase = s.eventsRemaining - 1 <= 0 ? 'preparation' : 'shop-choice';
+    s.leaveShop();
+    // 进入备战 → 不播 BGM（prepare 用 SFX 就行）
+    if (nextPhase === 'preparation') {
+      SoundManager.stopBGM();
+    }
   }, []);
 
   // ─── 萃取/融合 操作 ─────────────────────────────
@@ -439,6 +722,7 @@ export default function GamePage() {
   const handleExtract = useCallback(async (card: AcCard) => {
     const s = useAutoChessStore.getState();
     setIsTransforming(true);
+    SoundManager.play('shop.extract');
     try {
       const result = await fetchExtract({ card, ownedCards: getOwnedCards() });
       // 扣除金币
@@ -460,6 +744,7 @@ export default function GamePage() {
   const handleFuse = useCallback(async (cardA: AcCard, cardB: AcCard) => {
     const s = useAutoChessStore.getState();
     setIsTransforming(true);
+    SoundManager.play('shop.fuse');
     try {
       const result = await fetchFuse({ cardA, cardB, ownedCards: getOwnedCards() });
       // 扣除金币
@@ -483,6 +768,7 @@ export default function GamePage() {
     if (!extractResult) return;
     const card = extractResult[idx];
     if (addCardToPlayer(card)) {
+      SoundManager.play('shop.resultClaim');
       setExtractResult(null);
       getState().leaveShop();
     } else {
@@ -495,6 +781,7 @@ export default function GamePage() {
     if (!fuseResult) return;
     const card = fuseResult[idx];
     if (addCardToPlayer(card)) {
+      SoundManager.play('shop.resultClaim');
       setFuseResult(null);
       getState().leaveShop();
     } else {
@@ -541,6 +828,8 @@ export default function GamePage() {
     setBattleEvents(null);
     setBattleStates([]);
     setBattlePhase('loading');
+    SoundManager.crossfadeBGM('battle');
+    SoundManager.play('battle.start');
 
     const loadingStart = Date.now();
 
@@ -568,13 +857,18 @@ export default function GamePage() {
       );
       if (data.battleResult.winner === 'player') {
         getState().incrementWins();
+        SoundManager.play('battle.victory');
         // 累计 10 胜 → 通关（战斗回放照常播放，结算时展示通关画面）
         if (getState().totalWins >= 10) {
           useAutoChessStore.setState({ isVictory: true });
         }
       } else {
         const newHp = getState().playerHp - getState().currentDay;
-        if (newHp <= 0) { getState().setPhase('gameover'); setBattlePhase('idle'); return; }
+        if (newHp <= 0) {
+          SoundManager.play('phase.gameOver');
+          getState().setPhase('gameover'); setBattlePhase('idle'); return;
+        }
+        SoundManager.play('battle.defeat');
         useAutoChessStore.setState({ playerHp: newHp });
       }
       setBattleEvents(data.battleResult.events);
@@ -605,10 +899,13 @@ export default function GamePage() {
   const handleCardClick = useCallback((idx: number) => {
     const s = getState();
     if (s.selectedHandIdx === null) {
+      SoundManager.play('card.select');
       s.setSelectedHandIdx(idx);
     } else if (s.selectedHandIdx === idx) {
+      SoundManager.play('card.deselect');
       s.setSelectedHandIdx(null);
     } else {
+      SoundManager.play('card.swap');
       s.swapHandCards(s.selectedHandIdx, idx);
       s.setSelectedHandIdx(null);
     }
@@ -632,6 +929,7 @@ export default function GamePage() {
 
     // 执行出售（状态同步更新）
     s.sellCard(idx, fromWarehouse);
+    SoundManager.play('shop.sell');
 
     // 消散动画
     if (rect) {
@@ -656,6 +954,8 @@ export default function GamePage() {
     setBattlePhase('idle');
     setBattleEvents(null);
     setBattleStates([]);
+    SoundManager.play('phase.dayAdvance');
+    SoundManager.playBGM('shop_am');
     getState().advanceDay();
     try {
       await handleFetchShopOptions(getState().currentDay);
@@ -689,6 +989,15 @@ export default function GamePage() {
 
   // ─── 页面可见性 ─────────────────────────────────
   const pageVisible = useVisibility();
+
+  // 页面可见性变化音效
+  useEffect(() => {
+    if (pageVisible) {
+      SoundManager.play('ui.resume');
+    } else {
+      SoundManager.play('ui.pause');
+    }
+  }, [pageVisible]);
 
   // ─── 卡牌详情（右键打开） ─────────────────────────
 
@@ -733,14 +1042,6 @@ export default function GamePage() {
   return (
     <>
       <AcGameLayout
-        topBar={
-          <AcTopBar
-            day={store.currentDay}
-            hp={store.playerHp}
-            gold={store.gold}
-            totalWins={store.totalWins}
-          />
-        }
         leftPanel={
           battlePhase === 'settle' && store.battleWinner ? (
             <AcBattleSettlement
@@ -748,6 +1049,7 @@ export default function GamePage() {
               events={battleEvents ?? []}
               totalTime={store.battleRounds}
               playerCards={store.handCards}
+              opponentCards={store.opponent?.handCards}
               day={store.currentDay}
               totalWins={store.totalWins}
               isVictory={store.isVictory}
@@ -755,6 +1057,14 @@ export default function GamePage() {
             />
           ) : (
             <div className="ac-left__inner">
+              <div className="ac-left__topbar">
+                <AcTopBar
+                  day={store.currentDay}
+                  hp={store.playerHp}
+                  gold={store.gold}
+                  totalWins={store.totalWins}
+                />
+              </div>
               <div className="ac-left__spacer" />
               <button
                 className={`ac-btn ac-btn--primary ac-btn--lg ${showWarehouse ? 'is-active' : ''}`}
@@ -819,11 +1129,13 @@ export default function GamePage() {
                       gold={store.gold}
                       shopType={null}
                       shopOptions={store.shopOptions}
+                      shopError={store.error}
                       eventsRemaining={store.eventsRemaining}
                       onSelectShop={handleSelectShop}
                       onBuy={() => {}}
                       onRefresh={() => {}}
                       onLeaveShop={() => {}}
+                      onRetryOptions={handleRetryShopOptions}
                     />
                   )}
                   {store.phase === 'shop' && !showWarehouse && (

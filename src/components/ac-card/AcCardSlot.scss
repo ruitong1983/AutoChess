@@ -125,8 +125,11 @@
 
 /* ─── 星级边框 + 卡面光效 ──────────────────────────── */
 
-// ★ 铁：保留原有 glow-iron，无需额外样式
-// .ac-card--rank-iron 无需额外规则
+// ★ 铁：暗灰细框
+.ac-card--rank-iron {
+  outline: 1px solid rgba(150, 150, 150, 0.3);
+  outline-offset: -1px;
+}
 
 // ★★ 银：双层银框 + 高光线
 .ac-card--rank-silver {

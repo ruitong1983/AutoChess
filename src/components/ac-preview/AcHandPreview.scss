@@ -42,11 +42,16 @@
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.02);
   font-size: clamp(12px, 0.7vw, 14px);
-  @include spring-transition((background, border-color, box-shadow));
+  @include spring-transition((background, border-color, box-shadow, transform));
   border: 1px solid transparent;
 
   &:hover {
     background: rgba(255, 255, 255, 0.05);
+  }
+
+  // 倍率变化弹跳反馈
+  &.is-updated {
+    animation: mult-bump 0.35s var(--spring);
   }
 
   // 最佳牌型 — 金色高亮行
@@ -61,6 +66,13 @@
   }
 }
 
+@keyframes mult-bump {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.15); }
+  70%  { transform: scale(0.95); }
+  100% { transform: scale(1); }
+}
+
 .ac-preview__window-num {
   color: var(--color-text-dim);
   min-width: 28px;
@@ -72,9 +84,9 @@
   flex: 1;
   font-weight: 500;
   color: var(--color-text);
-  // 最佳牌型名称用像素显示字体
+  // 最佳牌型名称用像素等宽字体（VT323 比 Press Start 2P 在小字号下可读）
   &.is-best-type {
-    font-family: var(--font-pixel-heading);
+    font-family: var(--font-pixel-mono);
     font-size: clamp(11px, 0.65vw, 14px);
     letter-spacing: 0.04em;
   }
@@ -110,7 +122,7 @@
   margin-top: clamp(8px, 0.6vw, 12px);
   padding: clamp(8px, 0.5vw, 12px);
   text-align: center;
-  font-family: var(--font-pixel-heading);
+  font-family: var(--font-pixel-mono);
   font-size: clamp(13px, 0.85vw, 17px);
   font-weight: 400;
   background: var(--gradient-gold);

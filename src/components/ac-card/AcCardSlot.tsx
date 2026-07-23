@@ -54,7 +54,7 @@ const SUIT_COLOR: Record<string, string> = {
 };
 
 const RANK_CLASS: Record<AcRank, string> = {
-  [AcRank.IRON]: 'glow-iron',
+  [AcRank.IRON]: 'glow-iron ac-card--rank-iron',
   [AcRank.SILVER]: 'glow-silver ac-card--rank-silver',
   [AcRank.GOLD]: 'glow-gold ac-card--rank-gold',
   [AcRank.RAINBOW]: 'glow-rainbow ac-card--rank-rainbow',
@@ -118,7 +118,7 @@ export function AcCardSlot({
 
     rankParticleSystem.createParticles(el, card.rank);
     return () => { rankParticleSystem.destroyParticles(el); };
-  }, [card?.rank]);
+  }, [card.rank]);
 
   // ── 右键处理 ─────────────────────────────────────────
   // ── 图片加载失败 → 回退到 HD，再失败则走文本模式 ──

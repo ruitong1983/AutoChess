@@ -3,7 +3,8 @@
  *
  * 替代 window.confirm / alert，与游戏暗色主题风格一致。
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { SoundManager } from '../../services/sound/SoundManager.js';
 import './AcConfirmModal.scss';
 
 export interface AcConfirmModalProps {
@@ -33,10 +34,33 @@ export function AcConfirmModal({
   visible,
 }: AcConfirmModalProps) {
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const [isClosing, setIsClosing] = useState(false);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 自动聚焦确认按钮
+  const animateAndClose = useCallback((cb: () => void) => {
+    if (isClosing) return;
+    setIsClosing(true);
+    closeTimerRef.current = setTimeout(() => {
+      setIsClosing(false);
+      cb();
+    }, 200);
+  }, [isClosing]);
+
+  const handleConfirm = useCallback(() => {
+    SoundManager.play('ui.click');
+    animateAndClose(onConfirm);
+  }, [animateAndClose, onConfirm]);
+
+  const handleCancel = useCallback(() => {
+    SoundManager.play('ui.click');
+    animateAndClose(() => onCancel?.());
+  }, [animateAndClose, onCancel]);
+
+  // 自动聚焦确认按钮 + 面板音效
   useEffect(() => {
     if (visible) {
+      SoundManager.play('ui.panelOpen');
+      setIsClosing(false);
       // 延迟确保渲染完成
       requestAnimationFrame(() => confirmRef.current?.focus());
     }
@@ -48,20 +72,23 @@ export function AcConfirmModal({
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onCancel?.();
+        handleCancel();
       }
     };
     window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [visible, onCancel]);
+    return () => {
+      window.removeEventListener('keydown', handler);
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, [visible, handleCancel]);
 
   if (!visible) return null;
 
   return (
     <>
-      <div className="ac-confirm-overlay" onClick={onCancel} />
+      <div className={`ac-confirm-overlay ${isClosing ? 'is-closing' : ''}`} onClick={handleCancel} />
       <div
-        className="ac-confirm"
+        className={`ac-confirm ${isClosing ? 'is-closing' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="ac-confirm-title"
@@ -72,7 +99,7 @@ export function AcConfirmModal({
           {cancelText && (
             <button
               className="ac-btn"
-              onClick={onCancel}
+              onClick={handleCancel}
             >
               {cancelText}
             </button>
@@ -80,7 +107,7 @@ export function AcConfirmModal({
           <button
             ref={confirmRef}
             className="ac-btn ac-btn--primary"
-            onClick={onConfirm}
+            onClick={handleConfirm}
           >
             {confirmText}
           </button>

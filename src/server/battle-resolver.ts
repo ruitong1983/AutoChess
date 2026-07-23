@@ -38,9 +38,9 @@ export function calcStackedMultiplier(multipliers: number[]): number {
   return total;
 }
 
-/** 计算单张牌的效果值 */
+/** 计算单张牌的效果值（至少 ×1 基线，防止散牌贡献为 0） */
 function calcEffectValue(card: AcCard, allMultipliers: number[]): number {
-  const totalMult = calcStackedMultiplier(allMultipliers);
+  const totalMult = Math.max(1, calcStackedMultiplier(allMultipliers));
   return card.number * card.rank * totalMult;
 }
 
@@ -210,7 +210,7 @@ export function resolveBattle(
   const events: BattleEvent[] = [];
   const states: StateSnapshot[] = [];
   let time = 0;
-  const dt = 0.1; // 模拟精度 0.1s
+  const dt = 0.2; // 模拟精度 0.2s
 
   // 初始状态快照
   states.push({ time: 0, playerHp: player.hp, opponentHp: opponent.hp, playerShield: player.shield, opponentShield: opponent.shield });
@@ -267,17 +267,33 @@ export function resolveBattle(
     }
   }
 
-  // 超时 → 疲劳阶段：每秒递增真实伤害，至死方休
+  // 超时 → 疲劳阶段：每秒递增伤害，先扣护盾再扣血量
   let fatigueDmg = 5;
   while (player.hp > 0 && opponent.hp > 0) {
     time = Math.round((time + 1) * 10) / 10;
 
-    // 双方同时承受真实伤害（无视护盾）
-    player.hp = Math.max(0, player.hp - fatigueDmg);
-    opponent.hp = Math.max(0, opponent.hp - fatigueDmg);
+    // 玩家受疲劳伤害（先扣护盾）
+    let playerFatigue = fatigueDmg;
+    if (player.shield > 0) {
+      const absorbed = Math.min(player.shield, playerFatigue);
+      player.shield -= absorbed;
+      playerFatigue -= absorbed;
+    }
+    const playerActualDmg = playerFatigue;
+    player.hp = Math.max(0, player.hp - playerActualDmg);
+    events.push({ time, cardId: 'fatigue', effectType: AcEffectType.FATIGUE, effectValue: playerActualDmg, source: 'player' });
 
-    events.push({ time, cardId: 'fatigue', effectType: AcEffectType.FATIGUE, effectValue: fatigueDmg, source: 'player' });
-    events.push({ time, cardId: 'fatigue', effectType: AcEffectType.FATIGUE, effectValue: fatigueDmg, source: 'opponent' });
+    // 对手受疲劳伤害（先扣护盾）
+    let opponentFatigue = fatigueDmg;
+    if (opponent.shield > 0) {
+      const absorbed = Math.min(opponent.shield, opponentFatigue);
+      opponent.shield -= absorbed;
+      opponentFatigue -= absorbed;
+    }
+    const opponentActualDmg = opponentFatigue;
+    opponent.hp = Math.max(0, opponent.hp - opponentActualDmg);
+    events.push({ time, cardId: 'fatigue', effectType: AcEffectType.FATIGUE, effectValue: opponentActualDmg, source: 'opponent' });
+
     states.push({ time, playerHp: player.hp, opponentHp: opponent.hp, playerShield: player.shield, opponentShield: opponent.shield });
 
     fatigueDmg += 5;
@@ -347,21 +363,33 @@ function triggerCard(
 /** DoT 每秒跳伤害 */
 function applyDotTick(
   target: HeroBattleState,
-  _source: 'player' | 'opponent',
-  _time: number,
-  _events: BattleEvent[],
+  source: 'player' | 'opponent',
+  time: number,
+  events: BattleEvent[],
 ): void {
   let totalDmg = 0;
+  const dmgByCard = new Map<string, number>();
+
   for (const dot of target.dotStack) {
-    totalDmg += Math.max(0, dot.damagePerSecond);
+    const tickDmg = Math.max(0, dot.damagePerSecond);
+    totalDmg += tickDmg;
     dot.damagePerSecond -= 1;
     if (dot.damagePerSecond < 0) dot.damagePerSecond = 0;
     if (dot.remainingDuration !== Infinity) {
       dot.remainingDuration -= 1;
     }
+
+    if (tickDmg > 0) {
+      dmgByCard.set(dot.sourceCardId, (dmgByCard.get(dot.sourceCardId) ?? 0) + tickDmg);
+    }
   }
 
   target.dotStack = target.dotStack.filter(d => d.remainingDuration > 0 || d.remainingDuration === Infinity);
+
+  // 为每个产生伤害的 DoT 源卡牌记录 DOT_TICK 事件
+  for (const [cardId, dmg] of dmgByCard) {
+    events.push({ time, cardId, effectType: AcEffectType.DOT_TICK, effectValue: dmg, source });
+  }
 
   if (totalDmg > 0) {
     if (target.shield > 0) {
@@ -436,7 +464,8 @@ export function calculateGolem(cards: (AcCard | null)[]): { hp: number; attack: 
     const card = cards[i];
     if (!card) continue;
     const allMults = collectAllMultipliers(i, windows, overflow);
-    const effectValue = card.number * card.rank * calcStackedMultiplier(allMults);
+    const totalMult = Math.max(1, calcStackedMultiplier(allMults));
+    const effectValue = card.number * card.rank * totalMult;
 
     switch (getEffectType(card.suit)) {
       case AcEffectType.HEAL: totalHeal += effectValue; break;

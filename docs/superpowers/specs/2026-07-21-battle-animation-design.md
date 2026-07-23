@@ -2,8 +2,8 @@
 
 > **建立日期:** 2026-07-21
 > **最后更新:** 2026-07-23
-> **状态:** 已实现（含打击感增强 Phase 2）
-> **设计灵感:** 大巴扎（The Bazaar）CD 进度条 + 背包乱斗（Backpack Battles）特效 + 格斗游戏 Hit-Stop
+> **状态:** 已实现（含打击感增强 Phase 2 + 研究驱动 Phase 3 + StS/Hearthstone 分析驱动 Phase 4）
+> **设计灵感:** 大巴扎（The Bazaar）CD 进度条 + 背包乱斗（Backpack Battles）特效 + 格斗游戏 Hit-Stop + 杀戮尖塔（Slay the Spire）打击手感 + 炉石战棋错帧方案
 > **前置依赖:** 现有 `AcBattleAnimator` 组件（CD 圆环/浮字/HP条）将被全面改造
 
 ---
@@ -647,8 +647,166 @@ Phase 3 (0.25s): elastic.out(1, 0.3)         ← 弹性归位
 | 原有功能 | 兼容性 |
 |---------|--------|
 | CD 圆环 (CdRing) | ✅ 保留不变 |
-| 浮字 (FloatEffect) | ✅ 保留，大伤害时添加 `.is-critical` 修饰符 |
+| 浮字 (FloatEffect) | ✅ 保留，大伤害时添加 `.is-critical` 修饰符，合并时 `.is-batched` |
 | HP 条 | ✅ 保留，新增 Ghost 层（可选样式） |
 | 卡牌脉冲 | ✅ 保留，Hit-Stop 期间自然暂停 |
 | 屏幕震动 | ✅ 保留，大伤害时增强 |
 | 胜利/失败庆祝 | ✅ 保留，终结技优先触发 |
+
+---
+
+## 十二、Phase 3: 研究驱动反馈增强（2026-07-23）
+
+> 基于大巴扎/背包乱斗/自走棋行业研究，实施的 6 项反馈改进。
+
+### 12.1 改进清单
+
+| P | 改进 | 核心改动 | 文件 |
+|---|------|---------|------|
+| P0 | 战后逐卡统计面板 | `computePerCardStats()` + collapsible 面板显示每卡⚔❤🛡🔥 | `AcBattleSettlement.tsx` |
+| P1 | Wind-up 蓄力前摇 | CSS class `.is-winding-up` 脉冲辉光，`getWindUpThreshold()` 按星级变化 | `AcBattleAnimator.tsx` |
+| P1 | 星级视觉差异化 | `getPulseScale()`/`getProjectileScale()` 按星级缩放弹丸/粒子/风压 | `AcBattleAnimator.tsx` |
+| P2 | 花色差异化命中 | ♠扫切线/♥星尘/♦六边形碎片/♣火星升腾，形状全不同 | `AcBattleAnimator.tsx` + `.scss` |
+| P2 | 伤害数字合并 | `batchMapRef` 跟踪 0.4s 窗口，累加值输出 `.is-batched` 放大效果 | `AcBattleAnimator.tsx` |
+| P3 | 瀑布式错帧 | `slotIdx × stagger` GSAP delay，攻击/DoT 40ms，治疗/护盾 8ms，fireTrigger + fireProjectile 同步 | `AcBattleAnimator.tsx` |
+
+### 12.2 星级缩放系数
+
+| 星级 | Wind-up 阈值 | 脉冲峰值 | 弹丸尺寸 | 粒子系数 | 面板风压 |
+|------|-------------|---------|---------|---------|---------|
+| ★ 黑铁 | 90% CD | 1.10× | 1.075× | 1.05× | 3.5px |
+| ★★ 白银 | 86% CD | 1.13× | 1.15× | 1.10× | 4.5px |
+| ★★★ 黄金 | 80% CD | 1.17× | 1.30× | 1.20× | 5.5px |
+| ★★★★ 彩虹 | 72% CD | 1.26× | 1.60× | 1.40× | 7.0px |
+
+### 12.3 四色命中效果对比
+
+| 花色 | 基础效果 | 独有增强 | 形状标识 |
+|------|---------|---------|---------|
+| ♠ ATTACK | 菱形溅射环 | 方向性扫切线（±45° 随机） | 线/角 |
+| ♥ HEAL | 波形扩散 | 6 颗星尘光点飘升 | 点/飘升 |
+| ♦ SHIELD | ~~圆形环~~ → 六边形屏障展开 | 4 片六角碎片飞散 | 几何/碎片 |
+| ♣ DOT | 火焰爆燃 | 5 颗火星升腾飘散 | 火点/升腾 |
+
+### 12.4 设计要点
+
+1. **Wind-up**：蓄力动画是 CSS 驱动（`drop-shadow` + `brightness`），释放动画是 GSAP 驱动（scale 脉冲 + elastic 回弹）。两者分离，互不干扰。
+2. **星级差异化**：所有系数均为连续的线性函数 `f(rank) = base + (rank / 8) * range`，便于平衡调整。
+3. **数字合并**：修改 `BATCH_WINDOW = 0.4` 可控制合并灵敏度。`batchMapRef` 在 simTime 过期，自然消除无需手动清理。
+4. **错帧方案 B**：攻击/DoT 类用 40ms/slot，治疗/护盾类用 8ms/slot。方案 B 在保留辅助效果紧凑性的同时，给伤害类更多视觉间隔。延迟仅作用于视觉呈现（GSAP timeline delay），不影响游戏逻辑时间线。
+5. **无障碍**：所有动画受 `prefers-reduced-motion` 媒体查询控制。
+
+---
+
+## 十三、🎯 StS 打击手感增强（Phase 4 — 2026-07-23）
+
+> 基于杀戮尖塔（Slay the Spire）/ 炉石战棋（Hearthstone Battlegrounds）战斗动画研究，实施的 5 项 P0/P1 手感优化。
+
+### 13.1 设计目标
+
+在 Phase 2（打击感）+ Phase 3（研究驱动）基础上进一步优化**攻击方向感**、**护盾存在感**和**触发仪式感**：
+
+| 来源 | 借鉴点 | 本项目的适配 |
+|------|--------|------------|
+| **StS 卡牌触发的物理运动** | 卡牌从手牌飞出到桌中 | CD 满时卡牌**跃起冲锋**（y:-12）再弹性归位 |
+| **StS 伤害数字的径向冲击波** | 数字弹出时带微型扩散圆环 | 浮字 `::after` 径向渐变圆环 0.3s |
+| **StS 受击方向性** | 攻击方向决定受击方偏移方向 | 方向性 squash（上下布局/来自上方→向下歪）|
+| **炉石战棋错帧方案** | 重要 vs 次要动画不同延迟 | 攻 40ms / 辅 8ms 分离错帧 |
+| **Hearthstone 护盾格挡反馈** | 护盾受击时闪烁 + 数字变色 | 护盾条 `brightness(2.2)` 脉冲 + 浮字变蓝色系 |
+
+### 13.2 P0 优化清单
+
+| P | 优化 | 核心改动 | 文件 |
+|---|------|---------|------|
+| P0 | **触发冲锋动画** | GSAP timeline：`y: -12` + `scale: pulseScale` → 弹性归位，取代原地 scale 脉冲 | `AcBattleAnimator.tsx:815-830` |
+| P0 | **护盾吸收反馈** | 护盾条 `brightness(2.2)` 脉冲 50ms + 伤害浮字 `.is-shielded` 蓝色系 + `::before` 🛡️ 图标 | `AcBattleAnimator.tsx` + `.scss` |
+
+### 13.3 P1 优化清单
+
+| P | 优化 | 核心改动 | 文件 |
+|---|------|---------|------|
+| P1 | **错帧方案 B** | `getStaggerForSuit()` / `getStaggerForEffect()`: 攻击/DoT 40ms, 治疗/护盾 8ms | `AcBattleAnimator.tsx` |
+| P1 | **方向性受击形变** | `squashCard()` 新增 `fromAbove` 参数：对手攻击→卡牌向下歪，玩家攻击→卡牌向上歪 | `AcBattleAnimator.tsx` |
+| P1 | **浮字冲击波** | `.ac-animator__float::after` 径向渐变圆环 `anim-damage-shockwave` 0.3s 扩散 | `AcBattleAnimator.scss` |
+
+### 13.4 触发冲锋规格
+
+```
+┌────────────────────────────────────────────┐
+│  CD 满 → 卡牌触发脉冲                       │
+│                                            │
+│  Phase 1 (0.1s, power2.out):              │
+│    y: -12          ← 跃起 12px            │
+│    scale: 1.10×★    ← 星级缩放            │
+│    boxShadow: 辉光   ← 星级辉光半径          │
+│                                            │
+│  Phase 2 (0.5s, elastic.out):              │
+│    y: 0             ← 回弹归位              │
+│    scale: 1                                │
+│    boxShadow: none                          │
+└────────────────────────────────────────────┘
+```
+
+- 取代原方案：原地 `scale: pulseScale` → `scale: 1`（无位移）
+- 星级越高跃起辉光越强（`glowSize = 12 + rank/8 × 30`）
+- 兼容 Wind-up 蓄力、slot 错帧、面版震动
+
+### 13.5 护盾吸收反馈规格
+
+```
+命中判定：
+  事件类型为 ATTACK 或 DOT
+  AND 目标方 shield > 0
+  → 触发护盾吸收反馈
+
+视觉反馈链：
+  1. 护盾条 (`.ac-shield-fill`) brightness(2.2) saturate(1.8) 50ms → 0.25s 渐变恢复
+  2. 伤害浮字添加 `.is-shielded` class
+     → --float-color 覆盖为护盾蓝色 (#60a5fa)
+     → `::before` 添加 🛡️ 图标
+     → filter: saturate(0.6) 降低饱和度，表示"伤害被格挡"
+```
+
+### 13.6 方向性受击规格
+
+```
+布局：对手在上 → 玩家在下
+
+攻击来源 → 受击方向:
+  对手 (上方) 攻击玩家卡牌 → 玩家卡牌向下位移 (+y, dir=1)
+  玩家 (下方) 攻击对手卡牌 → 对手卡牌向上位移 (-y, dir=-1)
+
+形变序列 (与原有 squash 一致，增加 x 位移):
+  Phase 1 (0.08s): x: dir×8, scaleX: 1.2, scaleY: 0.8
+  Phase 2 (0.1s):  x: 0, scaleX: 1.05, scaleY: 0.95
+  Phase 3 (0.25s): elastic.out(1, 0.3) — 全归位
+```
+
+### 13.7 错帧方案 B 规格
+
+| 效果类型 | 每 slot 延迟 | 9 slot 总跨度 |
+|---------|-------------|--------------|
+| ♠ ATTACK | 40ms | 320ms (≈5帧) |
+| ♣ DOT | 40ms | 320ms |
+| ♥ HEAL | 8ms | 64ms (≈1帧) |
+| ♦ SHIELD | 8ms | 64ms |
+
+### 13.8 浮字冲击波规格
+
+```scss
+// 所有浮字出现时附带径向扩散圆环
+.ac-animator__float::after {
+  // 16px 圆形，中心定位
+  background: radial-gradient(circle, var(--float-color) 0%, transparent 70%);
+  animation: anim-damage-shockwave 0.3s ease-out forwards;
+  // scale: 0.3 → 5, opacity: 0.5 → 0
+}
+
+// 暴击/合并数字放大
+.ac-animator__float.is-critical::after,
+.ac-animator__float.is-batched::after {
+  width: 24px;
+  height: 24px;
+  opacity: 0.5;
+}
+```

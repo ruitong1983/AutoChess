@@ -22,6 +22,12 @@
   100% { opacity: 1; transform: scale(1); }
 }
 
+/* 逐卡统计面板 entrance */
+@keyframes card-stats-enter {
+  0%   { opacity: 0; max-height: 0; }
+  100% { opacity: 1; max-height: 600px; }
+}
+
 .ac-battle-settlement {
   display: flex;
   flex-direction: column;
@@ -69,7 +75,7 @@
   &__time {
     font-family: var(--font-pixel-mono);
     font-size: clamp(0.8rem, 0.9vw, 1rem);
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--color-text-dim);
     letter-spacing: 0.04em;
   }
 
@@ -80,7 +86,7 @@
     gap: clamp(4px, 0.3vh, 8px);
     width: 100%;
     padding: clamp(16px, 1.2vw, 22px);
-    border-radius: 16px; // concentric: outer 24px - padding ~8px, inner 16px works
+    border-radius: 16px;
     background: rgba(0, 0, 0, 0.2);
     backdrop-filter: blur(var(--glass-blur-light, 12px));
     -webkit-backdrop-filter: blur(var(--glass-blur-light, 12px));
@@ -127,6 +133,144 @@
       transparent
     );
     margin: clamp(4px, 0.3vh, 8px) 0;
+  }
+
+  // ─── 📊 逐卡统计面板 ──────────────────────────
+
+  &__card-stats {
+    width: 100%;
+    animation: settlement-enter 0.35s var(--spring) 120ms both;
+    overflow: hidden;
+  }
+
+  &__card-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: clamp(10px, 0.8vw, 14px) clamp(14px, 1vw, 18px);
+    background: rgba(0, 0, 0, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 12px;
+    color: rgba(255, 255, 255, 0.8);
+    font-size: clamp(0.8rem, 0.85vw, 0.95rem);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.25s var(--spring), border-color 0.25s var(--spring);
+
+    &:hover {
+      background: rgba(0, 0, 0, 0.25);
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+  }
+
+  &__toggle-arrow {
+    font-size: clamp(0.6rem, 0.65vw, 0.75rem);
+    color: var(--color-text-dim);
+    transition: transform 0.25s var(--spring);
+  }
+
+  &__card-body {
+    padding: clamp(8px, 0.6vw, 12px) 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    animation: card-stats-enter 0.3s var(--spring) both;
+    overflow: hidden;
+  }
+
+  /* 表头 */
+  &__card-header {
+    display: grid;
+    grid-template-columns: 1.8fr repeat(4, 0.55fr) 0.65fr;
+    gap: 4px;
+    align-items: center;
+    padding: clamp(4px, 0.3vh, 8px) clamp(6px, 0.5vw, 10px);
+    margin-bottom: 2px;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 8px;
+
+    .ac-settlement__card-stat--header {
+      font-size: clamp(0.7rem, 0.7vw, 0.8rem);
+      color: var(--color-text-dim);
+      text-align: center;
+      font-weight: 400;
+    }
+  }
+
+  /* 阵营标签 */
+  &__card-side-label {
+    font-size: clamp(0.65rem, 0.65vw, 0.75rem);
+    font-weight: 600;
+    color: var(--color-text-dim);
+    padding: clamp(3px, 0.2vh, 6px) clamp(6px, 0.5vw, 10px);
+    margin-top: 6px;
+    letter-spacing: 0.04em;
+  }
+
+  /* 单行 */
+  &__card-row {
+    display: grid;
+    grid-template-columns: 1.8fr repeat(4, 0.55fr) 0.65fr;
+    gap: 4px;
+    align-items: center;
+    padding: clamp(4px, 0.3vh, 8px) clamp(6px, 0.5vw, 10px);
+    border-radius: 6px;
+    transition: background 0.2s var(--spring);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+  }
+
+  &__card-name {
+    display: flex;
+    align-items: center;
+    gap: clamp(4px, 0.3vw, 8px);
+    font-size: clamp(0.75rem, 0.8vw, 0.9rem);
+    font-weight: 600;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  &__card-suit {
+    color: var(--suit-color, #fff);
+    min-width: 1.6em;
+  }
+
+  &__card-stars {
+    font-size: clamp(0.55rem, 0.55vw, 0.65rem);
+    color: var(--color-gold);
+    letter-spacing: 0.04em;
+  }
+
+  &__card-triggers {
+    font-size: clamp(0.6rem, 0.6vw, 0.7rem);
+    color: var(--color-text-dim);
+    margin-left: auto;
+  }
+
+  &__card-stat {
+    font-family: var(--font-pixel-mono);
+    font-size: clamp(0.75rem, 0.8vw, 0.9rem);
+    text-align: center;
+    color: var(--color-text-dim);
+    font-weight: 400;
+
+    &.is-damage { color: var(--color-error); }
+    &.is-heal   { color: var(--color-success); }
+    &.is-shield { color: var(--color-battle-shield); }
+    &.is-dot    { color: var(--color-club, #a78bfa); }
+  }
+
+  &__card-total {
+    font-family: var(--font-pixel-mono);
+    font-size: clamp(0.8rem, 0.85vw, 0.95rem);
+    text-align: center;
+    font-weight: 600;
+    color: #fff;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    padding-left: clamp(6px, 0.4vw, 10px);
   }
 
   // ─── 通关 / 按钮（stagger: 第 3 批）────────────

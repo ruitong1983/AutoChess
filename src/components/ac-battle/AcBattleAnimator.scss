@@ -30,6 +30,7 @@ $cl-error:   #f87171;   // --color-error
   padding: clamp(8px, 0.6vw, 14px);
   height: 100%;
   justify-content: center;
+  overflow: hidden; /* 防止 height:100% + padding 溢出网格行 */
 
   &__hero {
     display: flex;
@@ -67,6 +68,13 @@ $cl-error:   #f87171;   // --color-error
   100% { filter: brightness(1); }
 }
 
+/* 🎯 浮字冲击波 — 从中心扩散的径向圆环 */
+@keyframes anim-damage-shockwave {
+  0%   { transform: translate(-50%, -50%) scale(0.3); opacity: 0.5; }
+  60%  { transform: translate(-50%, -50%) scale(3); opacity: 0.2; }
+  100% { transform: translate(-50%, -50%) scale(5); opacity: 0; }
+}
+
 /* ─── 卡牌插槽（使用全局卡牌尺寸）────────────────── */
 
 .ac-animator__slot {
@@ -78,6 +86,31 @@ $cl-error:   #f87171;   // --color-error
   justify-content: center;
   border-radius: var(--radius-card);
   overflow: visible;
+  transition: filter 0.3s var(--spring);
+}
+
+/* 🆕 Wind-up 蓄力前摇 — CD 即将转满时卡牌脉冲发光 */
+@keyframes anim-wind-up-pulse {
+  0%   { filter: brightness(1) drop-shadow(0 0 0px var(--suit-color, #fff)); }
+  50%  { filter: brightness(1.15) drop-shadow(0 0 10px var(--suit-color, #fff)); }
+  100% { filter: brightness(1) drop-shadow(0 0 0px var(--suit-color, #fff)); }
+}
+
+/* 高星卡 wind-up 更强 */
+@keyframes anim-wind-up-pulse-strong {
+  0%   { filter: brightness(1) drop-shadow(0 0 0px var(--suit-color, #fff)); }
+  40%  { filter: brightness(1.25) drop-shadow(0 0 16px var(--suit-color, #fff)); }
+  100% { filter: brightness(1) drop-shadow(0 0 0px var(--suit-color, #fff)); }
+}
+
+.ac-animator__slot.is-winding-up {
+  animation: anim-wind-up-pulse 0.6s var(--spring) infinite;
+
+  /* ★★★ 以上使用更强蓄力动画 */
+  &[data-rank="4"],
+  &[data-rank="8"] {
+    animation: anim-wind-up-pulse-strong 0.5s var(--spring) infinite;
+  }
 }
 
 .ac-animator__card-img {
@@ -142,6 +175,43 @@ $cl-error:   #f87171;   // --color-error
   &.type-SHIELD { --float-color: var(--color-battle-shield); }
   &.type-ATTACK { --float-color: var(--color-battle-attack); }
   &.type-DOT { --float-color: var(--color-battle-dot); }
+
+  /* 🛡️ 护盾吸收 — 伤害打在有盾的目标上，数字变蓝灰色表示被格挡 */
+  &.is-shielded {
+    --float-color: var(--color-battle-shield, #60a5fa);
+    filter: saturate(0.6);
+    &::before {
+      content: '🛡️';
+      font-size: 0.65em;
+      margin-right: 2px;
+    }
+  }
+
+  /* 🎯 命中冲击波 — 浮字出现时扩散的径向圆环（StS 标志性手感） */
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0 -8px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--float-color, #fff) 0%, transparent 70%);
+    opacity: 0.35;
+    z-index: -1;
+    pointer-events: none;
+    animation: anim-damage-shockwave 0.3s ease-out forwards;
+  }
+
+  /* 暴击/合并数字的冲击波放大 */
+  &.is-critical::after,
+  &.is-batched::after {
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    opacity: 0.5;
+  }
 }
 
 .ac-animator__float-icon {
@@ -152,11 +222,33 @@ $cl-error:   #f87171;   // --color-error
   line-height: 1;
 }
 
+/* 🆕 伤害数字合并 — 累加后更大更炸裂 */
+@keyframes anim-batched-float {
+  0%   { opacity: 1; transform: translateX(-50%) translateY(0) scale(0.7); }
+  15%  { opacity: 1; transform: translateX(-50%) translateY(-5px) scale(1.35); }
+  40%  { opacity: 1; transform: translateX(-50%) translateY(-15px) scale(1.2); }
+  70%  { opacity: 0.9; transform: translateX(-50%) translateY(-35px) scale(1.0); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-60px) scale(0.7); }
+}
+
+.ac-animator__float.is-batched {
+  font-size: clamp(1rem, 1.4vw, 1.4rem);
+  font-weight: 900;
+  padding: 3px 10px;
+  z-index: 11;
+  background: rgba(0, 0, 0, 0.8);
+  border: 1px solid var(--float-color, #fff);
+  box-shadow:
+    0 0 16px var(--float-color, #fff),
+    0 2px 8px rgba(0, 0, 0, 0.5);
+  animation: anim-batched-float 0.9s var(--spring) forwards;
+}
+
 /* ─── VS 时间戳 ────────────────────────────────────── */
 
 .ac-animator__time {
   font-size: clamp(0.6rem, 0.9vw, 0.8rem);
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--color-text-dim);
   @include tabular-numbers;
 }
 
@@ -404,6 +496,31 @@ $cl-error:   #f87171;   // --color-error
   animation: anim-slash-ring 0.35s ease-out forwards;
 }
 
+/* ♠ ATTACK — 方向性扫切线（区别于其他三色的独有形状） */
+@keyframes anim-slash-trail {
+  0%   { width: 0; opacity: 0.8; }
+  30%  { width: 100px; opacity: 0.7; }
+  100% { width: 140px; opacity: 0; }
+}
+
+.ac-slash-trail {
+  position: absolute;
+  height: 3px;
+  pointer-events: none;
+  z-index: 22;
+  transform: translate(-50%, -50%) rotate(var(--trail-rotation, 45deg));
+  transform-origin: left center;
+  background: linear-gradient(to right, transparent, var(--color-battle-attack), rgba($cl-attack, 0.6), transparent);
+  box-shadow: 0 0 12px rgba($cl-attack, 0.3);
+  animation: anim-slash-trail 0.2s ease-out forwards;
+
+  &.is-critical {
+    height: 4px;
+    box-shadow: 0 0 20px rgba($cl-gold, 0.4);
+    background: linear-gradient(to right, transparent, var(--color-battle-attack), rgba($cl-gold, 0.6), transparent);
+  }
+}
+
 /* HEAL 命中 — 绿色波形扩散 */
 @keyframes anim-heal-wave {
   0%   { opacity: 0.7; transform: translate(-50%, -50%) scale(0.3); }
@@ -423,24 +540,70 @@ $cl-error:   #f87171;   // --color-error
   animation: anim-heal-wave 0.5s var(--spring) forwards;
 }
 
-/* SHIELD 命中 — 蓝光护盾环 */
-@keyframes anim-shield-ring {
-  0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.8); box-shadow: 0 0 0 0 rgba(66, 165, 245, 0.5); }
-  50%  { opacity: 1; transform: translate(-50%, -50%) scale(1.3); box-shadow: 0 0 20px 10px rgba(66, 165, 245, 0.2); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.8); box-shadow: 0 0 0 0 rgba(66, 165, 245, 0); }
+/* ♥ HEAL — 上升星尘（光点飘升） */
+@keyframes anim-sparkle-rise {
+  0%   { opacity: 1; transform: translateY(0) scale(1); }
+  60%  { opacity: 0.8; transform: translateY(-40px) scale(0.7) translateX(var(--spark-offset, 0)); }
+  100% { opacity: 0; transform: translateY(-60px) scale(0.2) translateX(var(--spark-offset, 0)); }
 }
 
-.ac-hit-shield {
+.ac-heal-sparkle {
   position: absolute;
-  width: 40px;
-  height: 40px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   pointer-events: none;
   z-index: 21;
   transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 35%, #a5d6a7, var(--color-battle-heal));
+  box-shadow: 0 0 8px rgba($cl-heal, 0.6);
+  animation: anim-sparkle-rise 0.7s ease-out forwards;
+
+  &.is-critical {
+    width: 8px;
+    height: 8px;
+    box-shadow: 0 0 12px rgba($cl-heal, 0.8);
+  }
+}
+
+/* SHIELD 命中 — 六边形屏障展开（非圆形，几何感） */
+@keyframes anim-shield-hex {
+  0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.3) rotate(0deg); }
+  40%  { opacity: 0.8; transform: translate(-50%, -50%) scale(1.15) rotate(15deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.6) rotate(30deg); }
+}
+
+.ac-hit-shield {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  pointer-events: none;
+  z-index: 21;
+  transform: translate(-50%, -50%);
+  background: rgba($cl-shield, 0.08);
   border: 3px solid var(--color-battle-shield);
-  box-shadow: 0 0 12px rgba(66, 165, 245, 0.3);
-  animation: anim-shield-ring 0.5s var(--spring) forwards;
+  box-shadow: 0 0 16px rgba($cl-shield, 0.2);
+  clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+  animation: anim-shield-hex 0.45s ease-out forwards;
+}
+
+/* SHIELD 碎裂飞片 */
+@keyframes anim-fragment-fly {
+  0%   { opacity: 0.8; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(180deg) translate(var(--frag-x, 30px), var(--frag-y, 30px)); }
+}
+
+.ac-shield-fragment {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  z-index: 21;
+  transform: translate(-50%, -50%);
+  background: var(--color-battle-shield);
+  border-radius: 2px;
+  box-shadow: 0 0 6px rgba($cl-shield, 0.4);
+  animation: anim-fragment-fly 0.5s ease-out forwards;
 }
 
 /* DOT 命中 — 火焰爆燃 */
@@ -464,6 +627,27 @@ $cl-error:   #f87171;   // --color-error
     transparent 70%);
   box-shadow: 0 0 20px rgba($cl-dot, 0.3);
   animation: anim-fire-burst 0.45s ease-out forwards;
+}
+
+/* ♣ DOT — 火星升腾（余烬飘散） */
+@keyframes anim-ember-lift {
+  0%   { opacity: 1; transform: translateY(0) scale(1); }
+  50%  { opacity: 0.7; transform: translateY(-25px) scale(0.7) translateX(var(--ember-drift, 0)); }
+  100% { opacity: 0; transform: translateY(-45px) scale(0.2) translateX(var(--ember-drift, 0)); }
+}
+
+.ac-dot-ember {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 21;
+  transform: translate(-50%, -50%);
+  background: var(--color-battle-dot);
+  filter: blur(0.5px);
+  box-shadow: 0 0 6px rgba($cl-dot, 0.5);
+  animation: anim-ember-lift 0.6s ease-out forwards;
 }
 
 // ─── 粒子系统 ─────────────────────────────────────

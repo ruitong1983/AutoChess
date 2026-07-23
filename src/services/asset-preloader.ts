@@ -26,19 +26,32 @@ const BACK_IMAGES = [
 
 // ─── 路径生成（模块级常量，只计算一次）────────────
 
-const BASE = '/assets/images/cards';
+const BASE_HD = '/assets/images/cards';
+const BASE_PIXEL = '/assets/images/cards_extracted';
 
+// HD 卡牌路径（52 张 + 6 张牌背）
 const ALL_CARD_PATHS: string[] = [];
 for (const num of NUM_KEYS) {
   for (const suit of SUIT_KEYS) {
-    ALL_CARD_PATHS.push(`${BASE}/${num}_${suit}.png`);
+    ALL_CARD_PATHS.push(`${BASE_HD}/${num}_${suit}.png`);
   }
 }
 for (const back of BACK_IMAGES) {
-  ALL_CARD_PATHS.push(`${BASE}/${back}.png`);
+  ALL_CARD_PATHS.push(`${BASE_HD}/${back}.png`);
 }
 
-// ─── 预加载 ───────────────────────────────────────
+// 像素卡牌路径（52 张，没有牌背）
+const PIXEL_CARD_PATHS: string[] = [];
+for (const num of NUM_KEYS) {
+  for (const suit of SUIT_KEYS) {
+    PIXEL_CARD_PATHS.push(`${BASE_PIXEL}/${num}_${suit}.png`);
+  }
+}
+
+/** 全部卡牌路径（HD + 像素） */
+const ALL_IMAGE_PATHS = [...ALL_CARD_PATHS, ...PIXEL_CARD_PATHS];
+
+// ─── 预加载（HD + 像素两套资源）───────────────────
 
 /**
  * 预加载所有卡牌图片到浏览器缓存。
@@ -55,14 +68,24 @@ export function preloadCardImages(): Promise<void> {
   // 浏览器通常限制 ~6 并发连接，分批加载避免抢占关键请求带宽
   const BATCH_SIZE = 6;
   const batches: Promise<void>[] = [];
-  for (let i = 0; i < ALL_CARD_PATHS.length; i += BATCH_SIZE) {
-    const batch = ALL_CARD_PATHS.slice(i, i + BATCH_SIZE);
+  for (let i = 0; i < ALL_IMAGE_PATHS.length; i += BATCH_SIZE) {
+    const batch = ALL_IMAGE_PATHS.slice(i, i + BATCH_SIZE);
     batches.push(Promise.all(batch.map(loadOne)).then(() => {}));
   }
   return Promise.all(batches).then(() => {});
 }
 
-/** 获取预加载的图片总数 */
+/** 获取预加载的图片总数（HD + 像素） */
 export function getCardImageCount(): number {
-  return ALL_CARD_PATHS.length;
+  return ALL_IMAGE_PATHS.length;
+}
+
+/** 获取像素卡牌 URL */
+export function getPixelCardUrl(num: string, suit: string): string {
+  return `${BASE_PIXEL}/${num}_${suit}.png`;
+}
+
+/** 获取 HD 卡牌 URL（fallback） */
+export function getHdCardUrl(num: string, suit: string): string {
+  return `${BASE_HD}/${num}_${suit}.png`;
 }

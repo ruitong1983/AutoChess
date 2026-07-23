@@ -81,7 +81,7 @@ src/
     ac-board/         # 9 格棋盘（固定 9 槽，每格独立处理拖放）
     ac-shop/          # 商店面板
     ac-warehouse/     # 仓库面板
-    ac-battle/        # 战斗加载/动画回放/结算（镜像对撑布局，含打击感增强）
+    ac-battle/        # 战斗加载/动画回放/结算（镜像对撑布局，含风压/Wind-up/星级缩放/花形特效/数字合并/瀑布错帧）
     ac-preview/       # 窗口牌型预览
     ac-header/        # 顶栏
     ac-layout/        # 三栏布局容器
@@ -95,6 +95,11 @@ src/
   services/           # 服务层
     api.ts            # 后端 API 调用封装
     asset-preloader.ts # 卡牌 PNG 预加载（52 张 + 6 张牌背）
+    sound/            # 音效系统（Howler.js，41 SFX）
+      SoundManager.ts   # 核心单例（init/play/stop/BGM crossfade/音量制/localStorage）
+      SoundConfig.ts    # 音效/BGM 类型定义及配置（音量/优先级/路径）
+      useSound.ts       # React Hook（useSound 返回 play/playRandom）
+      subscribeSound.ts # Zustand store 订阅器（auto-play on error/toast/phase）
   styles/             # 全局样式
     components/       # 局部样式片段（_buttons.scss 等）
     _fly-animations.scss  # 卡牌飞行/金币飘字动画（GSAP 浮动层 + CSS keyframes）

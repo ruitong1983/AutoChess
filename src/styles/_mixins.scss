@@ -24,12 +24,12 @@
   gap: $gap;
 }
 
-// === 空卡牌占位（暗色虚线框） ===
-@mixin empty-slot($border-color: rgba(255, 255, 255, 0.08)) {
+// === 空卡牌占位（浅色虚线框） ===
+@mixin empty-slot($border-color: rgba(120, 60, 60, 0.12)) {
   width: var(--card-width, clamp(64px, 5vw, 100px));
   height: var(--card-height, calc(clamp(64px, 5vw, 100px) * 1.4));
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(120, 60, 60, 0.04);
   border: 1.5px dashed $border-color;
   flex-shrink: 0;
 }
@@ -54,7 +54,7 @@
 // === 金色强调文字（牌型/标题/大数字） ===
 @mixin gold-accent {
   color: var(--color-gold);
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9), 0 0 20px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 2px 8px rgba(120, 60, 60, 0.3), 0 0 12px rgba(200, 100, 50, 0.15);
 }
 
 // === 动态数字（防止数字变化时布局偏移） ===

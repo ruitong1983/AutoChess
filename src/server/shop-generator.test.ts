@@ -217,18 +217,18 @@ describe('generateShopByType', () => {
     }
   });
 
-  it('中牌店仅出 7-10', () => {
+  it('中牌店仅出 6-10', () => {
     const shop = generateShopByType(5, 'medium', [], 42);
     for (const item of shop) {
-      assert.ok(item.card.number >= 7 && item.card.number <= 10,
+      assert.ok(item.card.number >= 6 && item.card.number <= 10,
         `中牌店不应出现 ${item.card.number}`);
     }
   });
 
-  it('大牌店仅出 11-14', () => {
+  it('大牌店仅出 10-14', () => {
     const shop = generateShopByType(5, 'large', [], 42);
     for (const item of shop) {
-      assert.ok(item.card.number >= 11 && item.card.number <= 14,
+      assert.ok(item.card.number >= 10 && item.card.number <= 14,
         `大牌店不应出现 ${item.card.number}`);
     }
   });

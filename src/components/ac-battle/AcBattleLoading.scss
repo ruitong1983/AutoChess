@@ -147,7 +147,7 @@
     align-items: center;
     gap: 2px;
     font-size: clamp(0.75rem, 0.9vw, 0.9rem);
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--color-text-dim);
     letter-spacing: 2px;
   }
 

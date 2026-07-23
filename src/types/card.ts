@@ -38,7 +38,8 @@ export enum AcEffectType {
   HEAL = 'heal',        // ♥ 治疗
   SHIELD = 'shield',    // ♦ 护盾
   ATTACK = 'attack',    // ♠ 攻击
-  DOT = 'dot',          // ♣ DoT
+  DOT = 'dot',          // ♣ DoT 触发（挂叠层）
+  DOT_TICK = 'dot_tick',// ♣ DoT 逐秒跳伤（由 applyDotTick 产生，不计入 trigger 次数）
   FATIGUE = 'fatigue',  // ⏰ 超时疲劳（真实伤害，每秒递增）
 }
 

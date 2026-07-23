@@ -19,8 +19,6 @@ function createParticleElement(color: string, size: number = 3): HTMLDivElement 
   el.className = 'ac-rank-particle';
   el.style.setProperty('--color', color);
   el.style.setProperty('--size', `${size}px`);
-  el.style.width = `var(--size, ${size}px)`;
-  el.style.height = `var(--size, ${size}px)`;
   el.style.background = color;
   return el;
 }
@@ -54,7 +52,11 @@ export class RankParticleSystem {
   private activeTimelines = new WeakMap<HTMLElement, gsap.core.Timeline>();
 
   constructor() {
-    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    try {
+      this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      this.reducedMotion = false; // 非浏览器环境回退
+    }
   }
 
   /** 是否为指定星级创建粒子效果 */

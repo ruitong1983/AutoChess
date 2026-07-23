@@ -6,6 +6,12 @@
   background: rgba(0, 0, 0, 0.5);
   z-index: 500;
   animation: fadeIn 0.2s;
+  transition: opacity 0.2s;
+
+  &.is-closing {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 .ac-confirm {
@@ -24,6 +30,13 @@
   z-index: 501;
   box-shadow: var(--elevation-4);
   animation: springIn 0.3s var(--spring);
+  transition: opacity 0.2s, transform 0.2s;
+
+  &.is-closing {
+    animation: none;
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.92);
+  }
 
   &__title {
     font-size: clamp(18px, 1.2vw, 22px);

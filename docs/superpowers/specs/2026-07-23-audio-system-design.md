@@ -2,7 +2,8 @@
 
 > **实现日期**: 2026-07-23
 > **技术栈**: Howler.js + Web Audio API
-> **策略**: 代码先行，素材后补
+> **状态**: ✅ SFX + BGM 全部完成
+> **素材来源**: Anime_Game_24bit 素材包（2866 个 WAV）中精选 41 个 SFX + Godot 素材库精选 1 个备战 SFX + 外部 BGM 素材 4 首
 
 ---
 
@@ -28,8 +29,8 @@
 ## 1. 概要
 
 为自走棋扑克模式添加完整的音效系统，涵盖：
-- **SFX**: ~35 个短音效覆盖 UI 交互、卡牌操作、商店行为、战斗事件
-- **BGM**: 7 首背景音乐随游戏阶段自动 crossfade 切换
+- **SFX**: 42 个短音效覆盖 UI 交互、卡牌操作、商店行为、战斗事件、阶段转场
+- **BGM**: 4 首循环背景音乐分时段自动切换（上午/下午/战斗），短事件走 SFX
 - **控制**: SFX/BGM 独立音量控制、全局静音、localStorage 持久化
 
 **核心原则**:
@@ -44,10 +45,10 @@
 
 | 层次 | 技术 | 说明 |
 |------|------|------|
-| 音频引擎 | Howler.js 2.x | Sprite 模式管理 SFX，独立 Howl 实例管理 BGM |
+| 音频引擎 | Howler.js 2.x | 独立 Howl 实例管理 SFX，独立 Howl 实例管理 BGM |
 | AudioContext | Web Audio API | 仅用于 autoplay 策略（resume/suspend） |
-| 音频格式 | .mp3（主）+ .ogg（回退） | Howler.js 自动选择浏览器支持格式 |
-| 打包策略 | SFX 按分类合并为 sprite | 减少 HTTP 请求数（4 个 sprite 文件） |
+| 音频格式 | .mp3（主） | Howler.js 自动选择浏览器支持格式 |
+| 打包策略 | 每个 SFX 独立 mp3 文件（按分类放子目录） | 备选方案：未来可 Sprite 合并 |
 | BGM 策略 | 独立文件，loop 模式 | crossfade 切换不自带，手动实现 |
 
 ### Why Howler.js
@@ -73,21 +74,59 @@ src/services/sound/
 └── subscribeSound.ts       # Zustand store 订阅器（状态→音效自动映射）
 
 public/assets/audio/
-├── sfx/
-│   ├── ui.mp3 / ui.ogg          # UI 交互音效 sprite
-│   ├── card.mp3 / card.ogg      # 卡牌操作音效 sprite
-│   └── shop.mp3 / shop.ogg      # 商店音效 sprite
-├── battle/
-│   ├── triggers.mp3 / .ogg      # 战斗触发/技能音效 sprite
-│   └── impacts.mp3 / .ogg       # 命中/暴击/终结音效 sprite
-└── bgm/
-    ├── menu.mp3 / .ogg
-    ├── shop.mp3 / .ogg
-    ├── preparation.mp3 / .ogg
-    ├── battle.mp3 / .ogg
-    ├── victory.mp3 / .ogg
-    ├── defeat.mp3 / .ogg
-    └── gameover.mp3 / .ogg
+├── sfx/                         # 41 个独立 mp3（64kbps, 共 216KB）
+│   ├── ui/                      # 8 个 UI 交互音效
+│   │   ├── click.mp3            #  2.6 KB — 短促点击
+│   │   ├── panelOpen.mp3        #  4.1 KB — 面板滑入
+│   │   ├── panelClose.mp3       #  3.4 KB — 面板关闭
+│   │   ├── toast.mp3            #  5.3 KB — 通知提示
+│   │   ├── error.mp3            #  6.1 KB — 错误警示
+│   │   ├── shortcut.mp3         #  2.2 KB — 键盘反馈
+│   │   ├── pause.mp3            #  3.8 KB — 暂停
+│   │   └── resume.mp3           #  3.8 KB — 恢复
+│   ├── card/                    # 8 个卡牌操作音效
+│   │   ├── select.mp3           #  2.6 KB — 选中
+│   │   ├── deselect.mp3         #  2.2 KB — 取消
+│   │   ├── pickup.mp3           #  3.0 KB — 拖拽拿起
+│   │   ├── place.mp3            #  2.8 KB — 放置
+│   │   ├── swap.mp3             #  3.4 KB — 换位
+│   │   ├── merge.mp3            #  5.3 KB — 合成启动
+│   │   ├── upgrade.mp3          #  7.9 KB — 升星
+│   │   └── hover.mp3            #  2.2 KB — 悬停(40% deselect)
+│   ├── shop/                    # 9 个商店操作音效
+│   │   ├── select.mp3           #  4.5 KB — 翻牌揭晓
+│   │   ├── buy.mp3              #  3.8 KB — 购买
+│   │   ├── sell.mp3             #  4.6 KB — 出售
+│   │   ├── refresh.mp3          #  4.9 KB — 洗牌
+│   │   ├── extract.mp3          #  5.3 KB — 萃取
+│   │   ├── fuse.mp3             #  6.1 KB — 融合
+│   │   ├── cannotAfford.mp3     #  3.8 KB — 拒绝
+│   │   ├── leave.mp3            #  3.8 KB — 离开
+│   │   └── resultClaim.mp3      #  4.2 KB — 领取奖励
+│   ├── battle/                  # 13 个战斗音效
+│   │   ├── start.mp3            #  7.0 KB — 开场
+│   │   ├── cdReady.mp3          #  2.2 KB — CD 满
+│   │   ├── cardTrigger.mp3      #  3.4 KB — 触发脉冲
+│   │   ├── attack.mp3           #  3.8 KB — ♠ 攻击
+│   │   ├── heal.mp3             #  4.6 KB — ♥ 治疗
+│   │   ├── shield.mp3           #  3.8 KB — ♦ 护盾
+│   │   ├── dot.mp3              #  3.4 KB — ♣ DoT
+│   │   ├── hit.mp3              #  3.8 KB — 命中
+│   │   ├── bigHit.mp3           #  6.1 KB — 大伤害
+│   │   ├── killShot.mp3         # 10.9 KB — 终结
+│   │   ├── fatigue.mp3          #  7.8 KB — 疲劳
+│   │   ├── victory.mp3          # 13.4 KB — 胜利
+│   │   └── defeat.mp3           # 10.9 KB — 失败
+│   └── phase/                   # 4 个阶段音效
+│       ├── dayAdvance.mp3       #  5.6 KB — 翻页(📖 Antique Books)
+│       ├── gameOver.mp3         # 15.7 KB — 游戏结束
+│       ├── achievement.mp3      # 17.4 KB — 通关
+│       └── prepare.mp3          # 26   KB — 备战（Power Up Dramatic Riser，3.2s）
+└── bgm/                         # 4 首循环 BGM（192kbps mp3，全部 loop: true）
+    ├── menu.mp3                 # 640 KB — 27s  初始加载
+    ├── shop_am.mp3              # 3.0 MB — 2m10s 🌅 上午商店
+    ├── shop_pm.mp3              # 2.5 MB — 1m45s 🌇 下午商店
+    └── battle.mp3               # 1.2 MB — 49s  ⚔️ 战斗
 ```
 
 ---
@@ -116,11 +155,10 @@ type SoundName =
   | 'battle.hit' | 'battle.bigHit' | 'battle.killShot'
   | 'battle.fatigue' | 'battle.victory' | 'battle.defeat'
 
-  | 'phase.dayAdvance' | 'phase.gameOver' | 'phase.achievement'
+  | 'phase.dayAdvance' | 'phase.gameOver' | 'phase.achievement' | 'phase.prepare'
 
 type BGMTrack =
-  | 'menu' | 'shop' | 'preparation' | 'battle'
-  | 'victory' | 'defeat' | 'gameover'
+  | 'menu' | 'shop_am' | 'shop_pm' | 'battle'
 ```
 
 ### 完整 API
@@ -289,7 +327,23 @@ play('ui.click');
 | `phase.gameOver` | ~1200ms | 0.6 | 下降(1.0→0.6) | 沉重的低沉长鸣，缓慢衰减到寂静，像生命烛火熄灭 | 大提琴/低频 | `game over` `death toll` `final bell` | phase=gameover | 终结感 |
 | `phase.achievement` | ~1500ms | 0.7 | 无 | 辉煌的凯旋号角+钟声齐鸣，10胜通关的荣耀时刻 | 管弦+钟 | `achievement unlocked` `victory fanfare` `triumph` | isVictory=true | 荣耀感 |
 
-### 5.7 音效引用关系图
+### 5.7 素材来源映射（从 Anime_Game_24bit 精选）
+
+实际使用的素材文件来自 `Anime_Game_24bit` 包的 5 大类子目录：
+
+| 素材目录 | 供给了哪些音效 | 文件数 |
+|---------|--------------|-------|
+| `UI/` | click, panelOpen, panelClose, shortcut, toast, error, select(card), deselect, cdReady | 10 |
+| `Effect/` | pause, resume, merge, upgrade, start, killShot, fatigue, fuse, leave, gameOver, achievement | 12 |
+| `Movement/` | pickup, place, swap, extract | 4 |
+| `Item/` | sell, resultClaim, shop.select, shop.select(选店) | 3 |
+| `Combat/` | attack, hit, dot, cardTrigger, shield, heal, bigHit, victory, defeat | 9 |
+| 独立来源 | shop.refresh (Casino Cards), dayAdvance (Antique Books) | 2 |
+
+> 素材包总文件数 ~2,866 个 WAV，筛选出 41 个最匹配音效。
+> 所有源 WAV 含内嵌专辑封面（video stream），ffmpeg 编码时用 `-vn` 去除。
+
+### 5.8 音效引用关系图
 
 ```
                     ┌──── ui.click ──── 所有按钮（基础反馈）
@@ -343,34 +397,30 @@ SFX 系统 ──┼── 卡牌 ─┼── card.place ── 放置（落桌
 
 ### 6.1 曲目表
 
-> **🎧 素材挑选指南：** 搜索 BGM 建议使用关键词格式 `"genre" + "background music" + "loop"`（如需循环版）。
-> 推荐平台：OpenGameArt.org / Incompetech.com / Pixabay Music / StreamBeats by Harris Heller
-> BGM 要求：.mp3 (192kbps+) + .ogg (q8+)，44100Hz，16bit，立体声。
+> BGM 均为循环曲目（loop: true），192kbps mp3，44100Hz，16bit，立体声。
 
-| 曲目名 | 风格参考 | 情绪 | 乐器配置 | BPM | 调式参考 | 段落结构 | 时长参考 | Loop | 参考曲目 |
-|--------|---------|------|---------|-----|---------|---------|---------|------|---------|
-| `menu` | 神秘/悬疑 | 期待、未知 | 合成器 pads、钢琴、低音 drone、环境音效 | 70-80 | C 小调 | Intro(4s) → Main(30s) → Outro(2s) → loop | ~60s | ✅ | 《巫师3》菜单音乐、《Hearthstone》主界面 |
-| `shop` | 轻快/爵士 | 放松、选择感 | 爵士钢琴/电钢琴、轻鼓刷、walking bass、偶尔 vibraphone | 90-110 | F 大调 | Intro(8s) → Section A(32s) → Section B(16s) → Section A(32s) → loop head | ~90s | ✅ | 《Persona 5》商店音乐、《动物森友会》白天主题 |
-| `preparation` | 紧张/电子 | 策略、蓄势待发 | 合成器 arp、电子鼓、sub bass、glitch 效果 | 100-120 | D 小调 | Build-up(8s) → Main(24s) → Drop(8s) → Main(24s) → loop | ~60s | ✅ | 《Into the Breach》备战、《XCOM》策略界面 |
-| `battle` | 激烈/节奏快 | 战斗、紧迫 | 电吉他/合成器 lead、重鼓、orc hit、pulsing bass | 130-150 | E 小调 | Intro(4s) → Main(32s) → Bridge(16s) → Main(32s) → loop | ~90s | ✅ | 《Slay the Spire》战斗、《节奏地牢》战斗 |
-| `victory` | 凯旋/管弦 | 辉煌、胜利 | 铜管合奏、定音鼓、弦乐、竖琴 glissando | 无固定 | C 大调 | Fanfare(6s) → Main(12s) → Coda(8s) → 渐弱结束 | ~30s | ❌(单次) | 《最终幻想》胜利曲、《Hearthstone》胜利 |
-| `defeat` | 低沉/钢琴 | 反思、低沉 | 独奏钢琴、大提琴、环境混响、微弱弦乐 pad | 无固定 | A 小调 | 长音 decay(4s) → Melancholy theme(12s) → fade out(8s) | ~30s | ❌(单次) | 《黑暗之魂》死亡、《巫师3》失败 |
-| `gameover` | 悲壮/合成 | 终结、失落 | 低频合成器 drone、钢琴和弦、钟声 toll、风声 | 50-60 | C# 小调 | Bell toll(4s) → Drone(16s) → Theme(16s) → fade loop | ~45s | ✅ | 《Hades》死亡界面、《以撒的结合》game over |
+| 曲目名 | 时长 | 情绪 | 适用场景 |
+|--------|------|------|---------|
+| `menu` | 27s | 期待、未知 | 初始加载 |
+| `shop_am` | 2m10s | 🌅 轻快、放松 | 上午事件商店 |
+| `shop_pm` | 1m45s | 🌇 舒缓、沉淀 | 下午事件商店 |
+| `battle` | 49s | ⚔️ 激烈、紧迫 | 战斗中 |
 
-### 6.2 阶段 → BGM 映射
+> 短事件（备战/胜利/失败/Game Over）不使用 BGM，而是通过 SFX 播放对应音效。
 
-| 游戏阶段 | BGM | 切换方式 | 特殊逻辑 |
-|---------|-----|---------|---------|
-| 登录/注册页 | `menu` | playBGM | — |
-| `phase: 'shop-choice'` | `shop` | crossfadeBGM(shop) | 从其他阶段进入时 crossfade |
-| `phase: 'shop'` | `shop` | **不切换**（延续 shop-choice） | 同轨跳过 |
-| `phase: 'preparation'` | `preparation` | crossfadeBGM(preparation) | 备战阶段 BGM |
-| `battlePhase: 'loading'` | → `battle` | crossfadeBGM(battle) | VS 画面时渐入 battle BGM |
-| `battlePhase: 'replaying'` | `battle` | **不切换**（延续 loading） | — |
-| `battlePhase: 'settle'` + win | `victory` | crossfadeBGM(victory) | 胜利曲播放完后 → shop |
-| `battlePhase: 'settle'` + lose | `defeat` | crossfadeBGM(defeat) | 失败曲播放完后 → shop |
-| `phase: 'gameover'` | `gameover` | crossfadeBGM(gameover) | 终结音乐循环 |
-| `isVictory = true` | `victory` | crossfadeBGM(victory) | 通关特别变奏 |
+### 6.2 阶段 → BGM 映射（分时自动切换）
+
+| 游戏阶段 | BGM | 切换方式 | 说明 |
+|---------|-----|---------|------|
+| 初始加载 | `menu` | playBGM | 页面加载后立即播放 |
+| `phase: 'shop-choice'` + eventsRemaining≥2 | `shop_am` | crossfadeBGM | 🌅 上午第一次事件 |
+| `phase: 'shop-choice'` + eventsRemaining=1 | `shop_pm` | crossfadeBGM | 🌇 下午第二次事件 |
+| `phase: 'shop'` | **延续 shop-choice** | 同轨跳过 | 不切换 |
+| `phase: 'preparation'` | **无 BGM** | 播 SFX `phase.prepare` | 备战短暂，用音效代替 |
+| `battlePhase: 'loading'` | `battle` | crossfadeBGM | VS 画面时渐入 battle BGM |
+| `battlePhase: 'replaying'` | `battle` | 不切换 | 延续 loading |
+| `battlePhase: 'settle'` | **无 BGM** | 播 SFX `battle.victory` / `battle.defeat` | 结算短促，用音效代替 |
+| `phase: 'gameover'` | **无 BGM** | 播 SFX `phase.gameOver` | 维持当前 BGM 不变 |
 
 ### 6.3 BGM 切换实现规则
 
@@ -385,11 +435,15 @@ crossfadeBGM(track, fadeOutMs=500, fadeInMs=1000):
   同 playBGM，但 fadeOut/fadeIn 时长可自定义
 ```
 
-### 6.4 胜利/失败曲播放完毕回调
+### 6.4 分时 BGM 解析函数
+
+通过 `resolvePhaseBGM(phase, eventsRemaining)` 自动选择：
 
 ```
-victory 和 defeat 播放完毕后 → 自动回到 shop BGM
-实现：Howler onend 回调 → crossfadeBGM('shop', 500, 1000)
+eventsRemaining ≥ 2  + shop-choice/shop → shop_am  🌅
+eventsRemaining = 1  + shop-choice/shop → shop_pm  🌇
+preparation                              → null（播 SFX）
+其他阶段                                 → PHASE_BGM_MAP[phase]
 ```
 
 ---
@@ -404,7 +458,7 @@ victory 和 defeat 播放完毕后 → 自动回到 shop BGM
 
 | 优先级 | 层级 | 允许的同时播放数 | 包含音效 | 说明 |
 |--------|------|----------------|---------|------|
-| 🥇 **最高** | 游戏关键事件 | 1（独占） | `battle.killShot` `phase.achievement` `phase.gameOver` | 关键事件打断下层，上层播完下层继续 |
+| 🥇 **最高** | 游戏关键事件 | 1（独占） | `battle.killShot` `phase.achievement` `phase.gameOver` `phase.prepare` | 关键事件打断下层，上层播完下层继续 |
 | 🥈 **高** | 战斗核心 | 2 | `battle.start` `battle.bigHit` `battle.victory` `battle.defeat` `battle.fatigue` | 可同时存在 2 个，互不打断 |
 | 🥉 **中** | 操作反馈 | 3 | `shop.*` `card.*` `battle.hit` `battle.{attack,heal,shield,dot}` | 快速触发/释放，新音效可短暂重叠 |
 | 📢 **低** | UI 基础 | 4 | `ui.*` `battle.cdReady` `battle.cardTrigger` | 背景级，被高层音效自动 duck（侧链压缩感） |
@@ -438,6 +492,9 @@ BattleAnimator 中每帧可能触发多个 `battle.cardTrigger` + `battle.attack
 ---
 
 ## 8. Sprite 合成指南（给音频编辑者）
+
+> ✅ **当前实现已使用独立文件模式**（每个 SFX 一个 mp3），无需 Sprite 合并。
+> 本节保留供未来需要合并 HTTP 请求时参考。
 
 ### 8.1 Sprite 文件的时间线布局
 
@@ -489,7 +546,9 @@ ui.mp3 时间线布局（总长约 2.5s）:
 
 ## 9. 代码插入点地图
 
-### 7.1 新文件
+> ✅ **全部实现完成**（10 个文件，~37 处插入点）
+
+### 9.1 新文件
 
 | 文件 | 行数估计 | 说明 |
 |------|---------|------|
@@ -520,15 +579,16 @@ ui.mp3 时间线布局（总长约 2.5s）:
 
 | 行参考 | 插入内容 | 位置 |
 |--------|---------|------|
-| 导入区 | `import { SoundManager } from '../services/sound/SoundManager.js';` | 文件顶部 |
-| ~317 | `SoundManager.crossfadeBGM('shop');` | 存档检测 useEffect 初始化后 |
-| ~150 | `SoundManager.play('shop.select');` → `SoundManager.crossfadeBGM('shop');` | handleSelectShop |
-| ~329 | `SoundManager.crossfadeBGM('battle');` → `SoundManager.play('battle.start');` | handleStartBattle 第一行 |
-| ~395 | 根据 select/deselect/swap 分别 `SoundManager.play('card.*')` | handleCardClick |
-| ~407 | `SoundManager.play('card.merge');` | handleMerge 成功时 |
-| ~420 | `SoundManager.play('phase.dayAdvance');` → `SoundManager.crossfadeBGM('shop');` | handleNextDay |
-| 新增 useEffect | 监听 `battlePhase: 'settle'` 触发 victory/defeat 音效 | 战斗结算检测 |
-| 新增 useEffect | 监听 `isVictory` 触发 achievement | 通关检测 |
+| 导入区 | `import { SoundManager } from '../services/sound/SoundManager.js';` + `resolvePhaseBGM` | 文件顶部 |
+| ~124 | `SoundManager.init();` → `SoundManager.playBGM('menu');` | 初始加载 useEffect |
+| ~393 | `SoundManager.play('shop.select');` → `resolvePhaseBGM('shop-choice', eventsRemaining)` → `playBGM()` | handleSelectShop |
+| ~575 | `SoundManager.crossfadeBGM('battle');` → `play('battle.start');` | handleStartBattle |
+| ~612 | `SoundManager.play('battle.victory');` | 战斗胜 |
+| ~620 | `SoundManager.play('phase.gameOver');` | 战斗败→Game Over |
+| ~623 | `SoundManager.play('battle.defeat');` | 战斗败 |
+| ~646-652 | 根据 select/deselect/swap 分别 `SoundManager.play('card.*')` | handleCardClick |
+| ~709-710 | `SoundManager.play('phase.dayAdvance');` → `playBGM('shop_am');` | handleNextDay |
+| subscribeSound | 监听 phase 变化 → 自动切换 BGM + 备战播 `phase.prepare` | subscribeToStoreSounds |
 
 #### `src/components/ac-battle/AcBattleAnimator.tsx`
 
@@ -664,57 +724,25 @@ else SoundManager.muteAll();
 
 ---
 
-## 12. 实现阶段划分
+## 12. 实现状态
 
-### Phase 0: 基础设施（~2h）
+| Phase | 状态 | 说明 |
+|-------|------|------|
+| Phase 0: 基础设施 | ✅ **已完成** | Howler.js 安装，SoundManager/Config/useSound/subscribeSound 已创建 |
+| Phase 1: BGM 系统 | ✅ **已完成** | 4 首循环 BGM 入库（menu/shop_am/shop_pm/battle），分时自动切换（AM/PM），crossfade |
+| Phase 2: UI/卡牌/商店音效 | ✅ **已完成** | 42 个 SFX 全部插入 ~37 处调用点 |
+| Phase 3: 战斗音效 | ✅ **已完成** | 花色映射 + 随机变调 + 命中/终结/疲劳/胜负/备战音效 |
+| Phase 4: 设置面板 | ✅ **已完成** | SFX/BGM 滑块 + 静音开关 + localStorage 持久化 |
+| Phase 5: 素材替换 | ✅ **已完成** | SFX 从 Anime_Game_24bit（2866 WAV）精选 42 个；BGM 外部素材 4 首 |
 
-| 任务 | 产出 | 验收标准 |
-|------|------|---------|
-| 安装 Howler.js | `npm install howler @types/howler` | package.json 有 howler |
-| 创建 SoundConfig.ts | 所有 SoundName/BGMTrack 类型 + sprite 配置 | 类型定义完整 |
-| 创建 SoundManager.ts | init/play/stop + BGM API + 音量控制 | 单元测试通过 |
-| 创建 useSound.ts | React hook 包装 | 组件内可调用 |
+### 设计变更记录
 
-### Phase 1: BGM 系统（~1.5h）
-
-| 任务 | 产出 | 验收标准 |
-|------|------|---------|
-| crossfade 实现 | playBGM/crossfadeBGM/stopBGM | BGM 切换无卡顿 |
-| 阶段映射 | subscribeSound.ts 中 phase→BGM 映射 | 阶段切换自动切歌 |
-| 胜利/失败回调 | victory/defeat 播完→回 shop BGM | 自动回落 |
-
-### Phase 2: UI/卡牌/商店音效（~3h）
-
-| 任务 | 产出 | 验收标准 |
-|------|------|---------|
-| Game.tsx 插入 | 9 处音效调用 | 操作有反馈 |
-| ShopPanel 插入 | 8 处音效调用 | 购买/出售/萃取/融合有音效 |
-| CardSlot 插入 | 4 处音效调用 | 选取/拖拽有音效 |
-| ConfirmModal/CardDetail 插入 | 4 处音效调用 | 面板打开有关闭感 |
-| subscribeSound.ts | error/toast/state 自动音效 | 错误/通知有音效 |
-
-### Phase 3: 战斗音效（~3h）
-
-| 任务 | 产出 | 验收标准 |
-|------|------|---------|
-| BattleAnimator 插入 | 6 处音效调用 | 命中/触发/终结有音效 |
-| 花色音效映射 | suit→sound 映射表 | ♠♥♦♣音效不同 |
-| 变调系统 | rate 随机化 | 同音效重复不单调 |
-
-### Phase 4: 设置面板（~1h）
-
-| 任务 | 产出 | 验收标准 |
-|------|------|---------|
-| 音量滑块 | SFX/BGM 各一个 range input | 拖动改变音量 |
-| 静音开关 | 按钮切换所有音效 | 静音/取消静音有效 |
-| localStorage 持久化 | 刷新保留设置 | 音量设置持久化 |
-
-### Phase 5: 占位音效与素材替换（~2h + 素材时间）
-
-| 任务 | 产出 | 验收标准 |
-|------|------|---------|
-| 生成占位音效 | 使用 Web Audio API 生成简单哔哔/噪声代替 | 所有音效点可听到 |
-| 素材替换指南 | 文档说明每首音效的预期效果和时长 | 素材方可按文档制作 |
+| 变更 | 旧方案 | 新方案 | 原因 |
+|------|--------|--------|------|
+| BGM 精简 | 7 首（含 victory/defeat/gameover/preparation） | 4 首循环曲（短事件改用 SFX） | 短事件不需 BGM，改用 SFX 更干脆 |
+| 分时 BGM | `shop` 单一曲目 | `shop_am` / `shop_pm` 双曲目 | 上午/下午不同氛围区分 |
+| 备战音效 | `preparation` BGM 循环 | `phase.prepare` SFX 单次播放（3.2s） | 备战时间短，BGM 不合适 |
+| 胜利/失败 | BGM 非循环曲 + onend 回调回 shop | `battle.victory` / `battle.defeat` SFX | 短事件叠在 battle BGM 上更自然 |
 
 ---
 
