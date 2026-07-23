@@ -1,53 +1,483 @@
 /* ─── 商店面板（Apple 毛玻璃风格）────────────────── */
 
+@use '../../styles/mixins' as *;
+
 .ac-shop {
-  transition: outline 0.25s var(--spring), background 0.25s var(--spring);
+  padding: clamp(8px, 0.6vw, 14px);
+  @include spring-transition((outline, background));
+  position: relative;
 
   &.is-drag-over {
-    outline: 2px solid rgba(255, 215, 0, 0.3);
-    outline-offset: -2px;
-    background: rgba(255, 215, 0, 0.06);
+    @include drag-hover-glow;
   }
 }
 
 .ac-shop__gold {
   font-size: clamp(13px, 0.9vw, 16px);
   color: var(--color-gold);
+  @include tabular-numbers;
 }
+
+/* ─── 标题栏 ────────────────────────────────────── */
+
+.ac-shop__title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: clamp(8px, 0.6vw, 12px);
+}
+
+.ac-shop__title-text {
+  @include section-title;
+}
+
+// 购物模式下，标题行加金色强调
+.ac-shop__title-row {
+  .ac-shop__title-text {
+    color: var(--color-text);
+  }
+}
+
+// 选店模式标题
+.ac-shop--choose .ac-shop__title-text {
+  color: var(--color-gold);
+  font-size: var(--font-lg);
+}
+
+.ac-shop__hint {
+  font-size: clamp(10px, 0.5vw, 12px);
+  color: rgba(255, 255, 255, 0.4);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.ac-shop__spacer {
+  flex: 1;
+}
+
+.ac-shop__event-count {
+  font-size: 0.7em;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.5);
+  margin-left: 6px;
+}
+
+/* ─── 商品列表 ───────────────────────────────────── */
 
 .ac-shop__items {
   display: flex;
-  gap: clamp(6px, 0.5vw, 10px);
+  gap: clamp(8px, 0.8vw, 16px);
   justify-content: center;
-  flex-wrap: wrap;
+  align-items: flex-start; // top-align for price labels
+  min-height: calc(var(--card-height) * 1.1);
 }
 
 .ac-shop__item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  animation: springIn 0.35s var(--spring) both;
 }
 
+/* ─── 卡牌容器（hover 上浮 · 购买提示）────────────── */
+
 .ac-shop__card {
-  cursor: grab;
+  cursor: pointer;
   user-select: none;
+  border-radius: 10px; // concentric with card's ~10px
+  padding: 0;
+  @include spring-transition((transform, box-shadow));
+  position: relative;
+
+  // 可购买态 hover：上浮 + 金色光晕暗示可点击
+  &:hover {
+    transform: translateY(-6px);
+    box-shadow: var(--elevation-3), 0 0 20px rgba(139, 26, 26, 0.15);
+  }
 
   &:active {
-    cursor: grabbing;
+    transform: scale(0.96);
   }
 }
 
+/* ─── 价格标签 ───────────────────────────────────── */
+
 .ac-shop__price {
-  font-size: clamp(11px, 0.6vw, 13px);
+  font-size: clamp(12px, 0.7vw, 14px);
+  font-weight: 700;
   color: var(--color-gold);
+  @include tabular-numbers;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  min-height: 1.4em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  @include spring-transition((color), 0.2s);
 }
 
+/* ─── 空位 ───────────────────────────────────────── */
+
 .ac-shop__card--empty {
-  width: var(--card-width, clamp(64px, 5vw, 100px));
-  height: var(--card-height, calc(clamp(64px, 5vw, 100px) * 1.4));
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1.5px dashed rgba(255, 255, 255, 0.08);
-  flex-shrink: 0;
+  @include empty-slot;
+  cursor: default;
 }
+
+/* ─── 拖拽出售提示区 ─────────────────────────────── */
+
+.ac-shop__sell-zone {
+  margin-top: clamp(10px, 0.8vw, 16px);
+  padding: clamp(6px, 0.4vw, 10px) clamp(10px, 0.8vw, 16px);
+  border-radius: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.02);
+  text-align: center;
+  font-size: clamp(11px, 0.6vw, 13px);
+  color: rgba(255, 255, 255, 0.25);
+  letter-spacing: 0.3px;
+  @include spring-transition((background, border-color, color));
+  pointer-events: none;
+
+  // 有拖拽悬停时高亮
+  .is-drag-over & {
+    border-color: rgba(255, 215, 0, 0.2);
+    background: rgba(255, 215, 0, 0.04);
+    color: var(--color-gold);
+  }
+}
+
+/* ─── 备战匹配按钮区 ────────────────────────────── */
+
+.ac-shop__prep-actions {
+  margin-top: clamp(14px, 1.2vw, 20px);
+  display: flex;
+  justify-content: center;
+
+  .ac-btn--lg {
+    padding: clamp(12px, 0.9vw, 18px) clamp(32px, 3vw, 56px);
+    font-size: clamp(15px, 1.1vw, 20px);
+    font-weight: 700;
+    border-radius: var(--radius-btn-lg);
+    @include appear-spring(0.4s);
+  }
+
+  .ac-btn--primary {
+    box-shadow: 0 4px 20px rgba(139, 26, 26, 0.25);
+    &:hover {
+      box-shadow: 0 6px 28px rgba(139, 26, 26, 0.35), var(--elevation-2);
+    }
+  }
+}
+
+/* ─── 选店模式（shop-choice）──────────────────────── */
+
+.ac-shop--choose {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+
+  .ac-shop__options {
+    display: flex;
+    flex-direction: row;
+    gap: 16px;
+    flex: 1;
+    justify-content: center;
+    align-items: stretch;
+    padding: 4px 0 8px;
+  }
+
+  .ac-shop__option-card {
+    @include glass-panel;
+    border-radius: 20px;
+    padding: 0; // flipper fills interior
+    cursor: pointer;
+    flex: 1;
+    min-width: 0;
+    @include appear-spring;
+    color: var(--color-text);
+    perspective: 1000px; // 3D perspective container
+    @include spring-transition((background, border-color, box-shadow));
+
+    &:hover {
+      box-shadow: var(--elevation-3);
+      border-color: var(--color-primary);
+      background: var(--glass-bg-hover);
+    }
+
+    // 按下时缩放整个卡牌
+    &:active .ac-shop__option-flipper {
+      transform: rotateY(180deg) scale(0.97);
+    }
+  }
+
+  // ── 3D 翻转容器 ────────────────────────────────
+
+  .ac-shop__option-flipper {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: clamp(140px, 14vw, 220px);
+    transition: transform 0.5s var(--spring);
+    transform-style: preserve-3d;
+    border-radius: 20px;
+  }
+
+  // hover 时翻转 180°
+  .ac-shop__option-card:hover .ac-shop__option-flipper {
+    transform: rotateY(180deg);
+  }
+
+  // ── 通用正/背面样式 ────────────────────────────
+
+  .ac-shop__option-front,
+  .ac-shop__option-back {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: clamp(20px, 2.5vw, 36px) clamp(24px, 3vw, 48px);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    border-radius: 20px;
+  }
+
+  // ── 背面（牌背 · 默认可见）────────────────────
+
+  .ac-shop__option-front {
+    background: linear-gradient(135deg, rgba(60, 30, 80, 0.6), rgba(20, 20, 50, 0.8));
+    border: 1px solid rgba(255, 255, 255, 0.06);
+
+    // 蔷薇暗纹（casino 风格）
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 20px;
+      background:
+        repeating-linear-gradient(
+          45deg,
+          transparent,
+          transparent 20px,
+          rgba(255, 255, 255, 0.015) 20px,
+          rgba(255, 255, 255, 0.015) 21px
+        );
+      pointer-events: none;
+    }
+  }
+
+  .ac-shop__option-back-icon {
+    font-size: clamp(36px, 3.5vw, 64px);
+    opacity: 0.7;
+    filter: saturate(0.5);
+  }
+
+  .ac-shop__option-back-text {
+    font-size: clamp(13px, 0.9vw, 17px);
+    color: rgba(255, 255, 255, 0.4);
+    letter-spacing: 0.06em;
+    font-weight: 500;
+  }
+
+  // ── 正面（内容 · 翻转后可见）───────────────────
+
+  .ac-shop__option-back {
+    transform: rotateY(180deg);
+    background: linear-gradient(135deg, rgba(40, 40, 70, 0.8), rgba(20, 20, 45, 0.9));
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .ac-shop__option-icon {
+    font-size: clamp(36px, 3.5vw, 64px);
+  }
+
+  .ac-shop__option-name {
+    font-size: clamp(18px, 1.4vw, 26px);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .ac-shop__option-desc {
+    font-size: clamp(13px, 0.8vw, 16px);
+    color: rgba(255, 255, 255, 0.55);
+    text-align: center;
+    max-width: 28ch;
+  }
+}
+
+/* ─── 萃取/融合 操作界面 ───────────────────────── */
+
+.ac-shop--operation {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 0.8vw, 16px);
+  min-height: 200px;
+}
+
+/* 操作提示 */
+.ac-shop__op-hint {
+  text-align: center;
+  font-size: clamp(12px, 0.7vw, 14px);
+  color: rgba(255, 255, 255, 0.5);
+  letter-spacing: 0.3px;
+  padding: 4px 0;
+
+  strong {
+    color: var(--color-gold);
+  }
+}
+
+/* 槽位容器 */
+.ac-shop__op-slots {
+  display: flex;
+  justify-content: center;
+  gap: clamp(12px, 1vw, 20px);
+  padding: 8px 0;
+}
+
+.ac-shop__op-slots--double {
+  .ac-shop__op-slot {
+    width: clamp(80px, 7vw, 110px);
+    height: clamp(110px, 9.5vw, 150px);
+  }
+}
+
+/* 单个槽位 */
+.ac-shop__op-slot {
+  width: clamp(80px, 7vw, 110px);
+  height: clamp(110px, 9.5vw, 150px);
+  border: 2px dashed rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  @include spring-transition((border-color, background, box-shadow));
+  position: relative;
+  overflow: visible;
+
+  &.is-filled {
+    border-color: var(--color-primary);
+    background: rgba(139, 26, 26, 0.04);
+    box-shadow: 0 0 12px rgba(139, 26, 26, 0.08);
+  }
+}
+
+/* 槽位空状态提示 */
+.ac-shop__op-slot-empty {
+  font-size: clamp(20px, 1.8vw, 28px);
+  color: rgba(255, 255, 255, 0.2);
+  user-select: none;
+  pointer-events: none;
+}
+
+/* 槽位中卡牌容器 */
+.ac-shop__op-slot-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  .ac-card-slot {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+/* 移除按钮 */
+.ac-shop__op-slot-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  @include spring-transition((background, color));
+  z-index: 2;
+
+  &:hover {
+    background: rgba(154, 32, 32, 0.6);
+    color: #fff;
+  }
+}
+
+/* 操作按钮区域 */
+.ac-shop__op-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+/* 费用提示 */
+.ac-shop__op-fee {
+  font-size: clamp(11px, 0.6vw, 13px);
+  color: var(--color-gold);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* 结果预览（融合用） */
+.ac-shop__op-preview {
+  margin-left: 8px;
+  color: rgba(255, 255, 255, 0.4);
+  font-weight: 400;
+}
+
+/* 不可操作提示 */
+.ac-shop__op-reason {
+  font-size: clamp(10px, 0.5vw, 12px);
+  color: var(--color-error);
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+
+/* 萃取/融合结果卡（特殊 hover） */
+.ac-shop__card--result {
+  cursor: pointer;
+
+  &:hover {
+    transform: translateY(-6px) scale(1.02);
+    box-shadow: 0 0 24px rgba(139, 26, 26, 0.2), var(--elevation-3);
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+}
+
+/* 转场动效中 */
+.ac-shop--operation.is-transforming {
+  pointer-events: none;
+  opacity: 0.7;
+
+  .ac-shop__op-slot.is-filled {
+    animation: magicTransform 0.6s var(--spring) infinite alternate;
+  }
+}
+
+@keyframes magicTransform {
+  0% {
+    box-shadow: 0 0 8px rgba(139, 26, 26, 0.3);
+    border-color: var(--color-primary);
+  }
+  100% {
+    box-shadow: 0 0 28px rgba(139, 26, 26, 0.6), 0 0 60px rgba(139, 26, 26, 0.15);
+    border-color: rgba(139, 26, 26, 0.6);
+    transform: scale(1.03);
+  }
+}
+
