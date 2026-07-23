@@ -48,7 +48,7 @@ const GOLD = '#fbbf24';
 // ─── 主类 ──────────────────────────────────────────────
 
 export class RankParticleSystem {
-  private particleCount = 0;
+  private particleSet = new Set<HTMLElement>();
   private readonly MAX_PARTICLES = 120;
   private reducedMotion = false;
   private activeTimelines = new WeakMap<HTMLElement, gsap.core.Timeline>();
@@ -91,17 +91,18 @@ export class RankParticleSystem {
       this.activeTimelines.delete(cardEl);
     }
 
-    // 清理 DOM 粒子
-    const particles = cardEl.querySelectorAll('.ac-rank-particle, .ac-rank-sweep, .ac-rank-scan');
-    particles.forEach(p => p.remove());
-
-    // 重新计数
-    this.particleCount = Math.max(0, this.particleCount - particles.length);
+    // 清理 DOM 粒子 + 从 Set 移除
+    const selectors = '.ac-rank-particle, .ac-rank-sweep, .ac-rank-scan';
+    const particles = cardEl.querySelectorAll<HTMLElement>(selectors);
+    particles.forEach(p => {
+      this.particleSet.delete(p);
+      p.remove();
+    });
   }
 
   /** 检查粒子池是否还有容量 */
   private canSpawn(count: number = 1): boolean {
-    return this.particleCount + count <= this.MAX_PARTICLES;
+    return this.particleSet.size + count <= this.MAX_PARTICLES;
   }
 
   // ── ★★ 光晕缓扫 ──────────────────────────────────────
@@ -109,12 +110,12 @@ export class RankParticleSystem {
   private createLightSweep(cardEl: HTMLElement): gsap.core.Timeline {
     const sweep = createSweepElement();
     cardEl.appendChild(sweep);
-    this.particleCount++;
+    this.particleSet.add(sweep);
 
     const tl = gsap.timeline({ repeat: -1, repeatDelay: 2.0 });
     tl.set(sweep, { x: '-120%', opacity: 0 });
-    tl.to(sweep, { opacity: 0.4, duration: 0.1, ease: 'none' }, 0);
-    tl.to(sweep, { opacity: 0, duration: 0.1, ease: 'none' }, 0.7);
+    tl.to(sweep, { opacity: 0.4, duration: 0.27, ease: 'none' }, 0);
+    tl.to(sweep, { opacity: 0, duration: 0.26, ease: 'none' }, 0.54);
     tl.to(sweep, {
       x: '220%',
       duration: 0.8,
@@ -135,7 +136,7 @@ export class RankParticleSystem {
       p.style.left = `${15 + Math.random() * 70}%`;
       p.style.bottom = '4px';
       cardEl.appendChild(p);
-      this.particleCount++;
+      this.particleSet.add(p);
 
       const driftX = (Math.random() - 0.5) * 24; // ±12px
       const riseY = 30 + Math.random() * 20;     // 30-50px
@@ -168,7 +169,7 @@ export class RankParticleSystem {
       p.style.left = `${10 + Math.random() * 80}%`;
       p.style.bottom = '2px';
       cardEl.appendChild(p);
-      this.particleCount++;
+      this.particleSet.add(p);
 
       const driftX = (Math.random() - 0.5) * 36; // ±18px
       const riseY = 35 + Math.random() * 25;
@@ -188,7 +189,7 @@ export class RankParticleSystem {
     // 光谱扫描线
     const scan = createScanElement();
     cardEl.appendChild(scan);
-    this.particleCount++;
+    this.particleSet.add(scan);
 
     tl.to(scan, {
       y: '110%',
