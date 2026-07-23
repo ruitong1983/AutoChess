@@ -29,14 +29,14 @@
 
 ## 1. Colors
 
-### 1.1 Background & Surface
+### 1.1 Background & Surface (🌸 Sakura Pink)
 
 | Token | Value | Usage |
 |-------|-------|-------|
-| `--color-bg` | `#0f0714` | Page background (deep purple-black) |
-| `--color-surface` | `#1e1028` | Dark purple surface panels |
-| `--color-surface-alt` | `#281635` | Medium purple variant |
-| `--color-surface-raised` | `#382045` | Lighter purple for elevated elements |
+| `--color-bg` | `#fdf0f5` | Page background (cherry blossom pink) |
+| `--color-surface` | `rgba(255,245,240,0.85)` | Warm pink-white panels |
+| `--color-surface-alt` | `rgba(245,235,235,0.80)` | Warmer variant |
+| `--color-surface-raised` | `#fff8fa` | Near-white elevated elements |
 
 ### 1.2 Brand & Accent
 
@@ -45,9 +45,9 @@
 | `--color-primary` | `#ff7a8a` | 🎀 Coral pink — primary actions, main accent |
 | `--color-primary-hover` | `#ff95a3` | Primary hover state |
 | `--color-candy-pink` | `#ff7a8a` | Coral pink (alias for primary) |
-| `--color-candy-pink-glow` | `rgba(255,122,138,0.35)` | Pink glow for selection states |
-| `--color-secondary` | `#c084fc` | 💜 Soft purple |
-| `--color-secondary-hover` | `#d8b4fe` | Purple hover state |
+| `--color-candy-pink-glow` | `rgba(255,122,138,0.25)` | Pink glow (lighter on light bg) |
+| `--color-secondary` | `#d4a0f0` | 💜 Soft lavender (light bg adjusted) |
+| `--color-secondary-hover` | `#e0b8f8` | Lavender hover state |
 | `--color-accent` | `#fbbf24` | 🌟 Warm yellow — links, highlights |
 
 ### 1.3 Semantic Colors
@@ -56,7 +56,7 @@
 |-------|-------|--------|-------|
 | `--color-success` | `#34d399` | Mint green | Success, HP healed |
 | `--color-warning` | `#fbbf24` | Warm yellow | Warnings, mid-HP |
-| `--color-error` | `#f87171` | Soft red | Errors, damage taken |
+| `--color-error` | `#e86868` | Warm red | Errors, damage taken (adjusted for light bg) |
 | `--color-gold` | `#fbbf24` | ⭐ Star yellow | General gold accent, stars |
 | `--color-gold-light` | `#fcd34d` | — | Bright gold (VS/stars/premium) |
 | `--color-gold-glow` | `rgba(251,191,36,0.35)` | — | Gold glow effect |
@@ -71,35 +71,40 @@
 | ♠ Spade | `--color-spade` | `#818cf8` | Periwinkle blue |
 | ♣ Club | `--color-club` | `#34d399` | Mint green |
 
-### 1.5 Pixel Candy Tokens
+### 1.5 Pixel Candy Tokens (🌸 Sakura Pink)
 
 | Token | Value | Usage |
 |-------|-------|-------|
 | `--color-candy-pink` | `#ff7a8a` | Coral pink (primary alias) |
 | `--color-candy-pink-hover` | `#ff95a3` | Pink hover |
-| `--color-candy-pink-glow` | `rgba(255,122,138,0.35)` | Pink selection glow |
-| `--color-candy-purple` | `#c084fc` | Soft purple accent |
+| `--color-candy-pink-glow` | `rgba(255,122,138,0.25)` | Pink selection glow (lighter on light bg) |
+| `--color-candy-purple` | `#d4a0f0` | Soft lavender (light bg adjusted) |
 | `--color-candy-yellow` | `#fbbf24` | Warm yellow |
 | `--color-candy-mint` | `#34d399` | Mint green |
-| `--color-felt` | `#1a2a3a` | Dark teal felt (board overlay) |
-| `--color-felt-light` | `#2d4a5a` | Felt highlight |
-| `--color-felt-glow` | `rgba(26,42,58,0.25)` | Felt glow |
+| `--color-felt` | `rgba(200,100,100,0.08)` | Warm pink felt (board overlay) |
+| `--color-felt-light` | `rgba(200,100,100,0.04)` | Felt highlight |
+| `--color-felt-glow` | `rgba(200,100,100,0.15)` | Felt glow |
 
-### 1.6 Text
+### 1.6 Text (🌸 Sakura Pink)
 
 | Token | Value | Usage |
 |-------|-------|-------|
-| `--color-text` | `#eee6f5` | Primary text (lavender white) |
-| `--color-text-dim` | `#9a8aaa` | Secondary text, hints, labels |
+| `--color-text` | `#4a3548` | Primary text (deep warm purple-gray) |
+| `--color-text-dim` | `#b098a0` | Secondary text, hints, labels (warm gray) |
 
-### 1.7 Star Rank Glow Effects
+### 1.7 Star Rank Visual Differentiation
 
-| Rank | CSS Class | Effect |
-|------|-----------|--------|
-| ★ Iron | `.glow-iron` | `0 0 6px rgba(150, 150, 150, 0.3)` |
-| ★★ Silver | `.glow-silver` | `0 0 8px rgba(192, 192, 192, 0.5)` |
-| ★★★ Gold | `.glow-gold` | `0 0 12px rgba(251, 191, 36, 0.6)` |
-| ★★★★ Rainbow | `.glow-rainbow` | `0 0 16px rgba(255, 122, 138, 0.5), 0 0 24px rgba(192, 132, 252, 0.5)` |
+| Rank | Glow Effect | Border | Overlay | GSAP Effect |
+|------|-------------|--------|---------|-------------|
+| ★ Iron | `.glow-iron`: `0 0 6px rgba(150, 150, 150, 0.3)` | `outline: 1px solid rgba(150,150,150,0.3)` (inherited) | None | None |
+| ★★ Silver | `.glow-silver`: `0 0 8px rgba(192, 192, 192, 0.5)` | `outline: 1px solid rgba(200,200,200,0.5)` + metallic top `linear-gradient` | `::before` 40% white gradient overlay | Light sweep 0.8s, repeatDelay 2s |
+| ★★★ Gold | `.glow-gold`: `0 0 12px rgba(251, 191, 36, 0.6)` | `outline: 2px solid rgba(251,191,36,0.5)` + gold `box-shadow` + inset glow | `::after` radial gold gradient at bottom | 7 gold dust particles floating upward, 0.8-1.4s |
+| ★★★★ Rainbow | `.glow-rainbow`: `0 0 16px rgba(255, 122, 138, 0.5), 0 0 24px rgba(192, 132, 252, 0.5)` | `conic-gradient` border via CSS mask, `@property --angle`, hue-rotate 3s | `::after` breathing radial glow, `animation: pulse 2s` | 14 colored particles + spectral scan line + glow pulse |
+
+Design tokens:
+- `--color-gold`: `#fbbf24` (gold border / particle color)
+- `--color-silver`: `#c0c0c0` (silver border)
+- `--angle`: CSS `@property` for rainbow hue rotation
 
 ---
 
@@ -191,15 +196,15 @@ font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
 
 ## 4. Glass & Elevation
 
-### 4.1 Glass Morphism (visionOS style)
+### 4.1 Glass Morphism (🌸 Sakura Pink — visionOS style light)
 
 | Token | Value | Usage |
 |-------|-------|-------|
-| `--glass-bg` | `rgba(30, 12, 12, 0.68)` | Default panel background (warm tint) |
-| `--glass-bg-alt` | `rgba(18, 10, 10, 0.6)` | Alternative panel (sidebars, darker) |
-| `--glass-bg-hover` | `rgba(255, 255, 255, 0.06)` | Hover highlight |
-| `--glass-border` | `rgba(255, 255, 255, 0.08)` | Panel borders |
-| `--glass-border-hover` | `rgba(255, 255, 255, 0.15)` | Hover border |
+| `--glass-bg` | `rgba(255,245,240,0.78)` | Default panel (warm pink-white glass) |
+| `--glass-bg-alt` | `rgba(245,235,230,0.72)` | Alternative panel (sidebars, warmer) |
+| `--glass-bg-hover` | `rgba(255,122,138,0.06)` | Hover highlight |
+| `--glass-border` | `rgba(180,100,120,0.15)` | Panel borders (warm pink-brown) |
+| `--glass-border-hover` | `rgba(180,100,120,0.28)` | Hover border |
 | `--glass-blur` | `24px` | Standard backdrop blur |
 | `--glass-blur-heavy` | `40px` | Modal/dialog blur |
 | `--glass-blur-light` | `12px` | Subtle blur |
@@ -214,15 +219,15 @@ font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
 }
 ```
 
-### 4.2 Elevation System
+### 4.2 Elevation System (🌸 warm shadows)
 
 | Token | Value | Usage |
 |-------|-------|-------|
 | `--elevation-0` | `none` | Flat elements |
-| `--elevation-1` | `0 1px 3px rgba(0,0,0,0.3)` | Cards, subtle depth |
-| `--elevation-2` | `0 4px 12px rgba(0,0,0,0.4)` | Hovered elements |
-| `--elevation-3` | `0 8px 28px rgba(0,0,0,0.5)` | Dropdowns, toasts |
-| `--elevation-4` | `0 16px 48px rgba(0,0,0,0.6)` | Modals, highest layer |
+| `--elevation-1` | `0 1px 3px rgba(120,60,60,0.08)` | Cards, subtle depth |
+| `--elevation-2` | `0 4px 12px rgba(120,60,60,0.12)` | Hovered elements |
+| `--elevation-3` | `0 8px 28px rgba(120,60,60,0.18)` | Dropdowns, toasts |
+| `--elevation-4` | `0 16px 48px rgba(120,60,60,0.25)` | Modals, highest layer |
 
 - Elevation follows Apple HIG Depth principle: higher elements cast deeper shadows
 
@@ -485,22 +490,22 @@ box-shadow: var(--elevation-1);
 
 ### 11.1 Theme Concept
 
-The game's visual identity blends **Apple HIG dark mode** with **cute pixel-art charm + candy colors**:
+The game's visual identity blends **Apple HIG light mode** with **sakura pink warmth + cute pixel-art charm**:
 
 | Element | Inspiration | Implementation |
 |---------|------------|---------------|
-| Background | Deep purple-black `#0f0714` | `--color-bg` + subtle pixel grid overlay |
-| Board | Dark teal felt table | `rgba(26, 42, 58, 0.12)` overlay on `.ac-hand-board` |
+| Background | Cherry blossom pink `#fdf0f5` | `--color-bg` + subtle warm pink grid overlay |
+| Board | Warm pink felt table | `rgba(200, 100, 100, 0.08)` overlay on `.ac-hand-board` |
 | Shop | Candy shop window | Subtle `rgba(255, 122, 138, 0.06)` radial gradient |
 | VS | Sparkle sign | `--gradient-primary` text + glow |
 | Titles | Candy wrapper | `--gradient-primary` text on `.ac-preview__best` |
 | Scoreboard | Game score display | Tabular numbers, pink accents, compact rows |
-| Cards | Cute Bear poker deck | PNG pixel-art assets, rank glow, image outline |
+| Cards | Pixel cute bear deck | 33×43 pixel art (`cards_extracted/`), rank glow, pixelated rendering |
 
 ### 11.2 Primary Gradient
 
 ```css
---gradient-primary: linear-gradient(135deg, #ff7a8a 0%, #c084fc 100%);
+--gradient-primary: linear-gradient(135deg, #ff7a8a 0%, #d4a0f0 100%);
 ```
 
 Used on: VS text, best hand preview, premium titles.
@@ -625,7 +630,7 @@ Pixel Candy 采用 **"Apple HIG 骨架 + 像素调味"** 策略。核心交互�
 
 | 层面 | 策略 | 说明 |
 |------|------|------|
-| 🅰 字体 | **像素显示字体** | 游戏内标题/星级/牌型/结算用 Press Start 2P；数字用 VT323 |
+| 🅰 字体 | **像素显示字体** | 游戏内大标题/结算用 Press Start 2P（仅≥18px）；数字/标签/小字用 VT323 |
 | 🅱 动画 | **选择性步进** | 翻牌/升级/弹数字 4 帧步进；核心交互保持 Spring |
 | 🅲 边框 | **像素边缘（规划中）** | 星级徽章阶梯式像素圆角，卡牌双层像素边框 |
 
@@ -634,9 +639,9 @@ Pixel Candy 采用 **"Apple HIG 骨架 + 像素调味"** 策略。核心交互�
 | 组件 | 像素字体 | 步进动画 | 备注 |
 |------|---------|---------|------|
 | AcTopBar HP/金币 | ✅ VT323 | — | 数字改为像素等宽 |
-| AcHandPreview 牌型 | ✅ Press Start 2P | — | 仅最佳牌型名称 |
-| AcCardSlot 星级 | ✅ Press Start 2P | — | 星级徽标 |
-| AcBattleSettlement 胜负 | ✅ Press Start 2P | ✅ steps(4) | 标题 + 步进入场 |
+| AcHandPreview 牌型 | ✅ **VT323** | — | 小字号(11-14px)不用 Press Start 2P |
+| AcCardSlot 星级 | ✅ **VT323** | ✅ steps(3) | 小字号(7-10px)用 VT323 |
+| AcBattleSettlement 胜负 | ✅ **Press Start 2P** (≥22px) | ✅ steps(4) | 大标题保留 |
 | AcBattleSettlement 统计 | ✅ VT323 | — | 数值列 |
 | AcShopPanel 商品 | ✅ VT323 | ✅ steps(4) | 价格 + 翻牌出现 |
 | 按钮/面板/菜单 | ❌ 系统字体 | ❌ Spring | 保持可读性 |
