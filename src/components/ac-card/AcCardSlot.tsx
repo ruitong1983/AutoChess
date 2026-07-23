@@ -4,27 +4,40 @@
  * 支持：PNG 图片渲染（回退文本）、hover 放大、选中态、星级光泽、
  * 拖拽、右键详情、窗口高亮。
  */
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import type { AcCard } from '../../types/card.js';
 import { AcRank, AC_NUMBER_NAMES, AC_RANK_NAMES } from '../../types/card.js';
+import { SoundManager } from '../../services/sound/SoundManager.js';
+import { getPixelCardUrl, getHdCardUrl } from '../../services/asset-preloader.js';
+import { rankParticleSystem } from '../../services/rank-particle-system.js';
 import './AcCardSlot.scss';
 
 // ─── 图片映射 ────────────────────────────────────────
 
-/** 获取卡牌图片文件名（匹配 public/assets/images/cards/ 下的素材） */
-function getCardImageName(card: AcCard): string {
-  const numMap: Record<number, string> = {
-    11: 'J', 12: 'Q', 13: 'K', 14: 'A',
-  };
-  const numStr = numMap[card.number] ?? String(card.number);
-  const suitMap: Record<string, string> = {
-    heart: 'hearts', diamond: 'diamonds', spade: 'spades', club: 'clubs',
-  };
-  return `${numStr}_${suitMap[card.suit]}`;
+/** 数值 → 文件名中的数字字符串 */
+function numToStr(n: number): string {
+  const map: Record<number, string> = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+  return map[n] ?? String(n);
 }
 
-function getCardImageUrl(card: AcCard): string {
-  return `/assets/images/cards/${getCardImageName(card)}.png`;
+/** 花色枚举值 → 复数形式文件名片段 */
+function suitToPlural(suit: string): string {
+  const map: Record<string, string> = {
+    heart: 'hearts', diamond: 'diamonds', spade: 'spades', club: 'clubs',
+  };
+  return map[suit] ?? suit;
+}
+
+/** 先尝试像素卡 URL，失败后回退到 HD */
+function useCardImageUrl(card: AcCard): [string | null, () => void] {
+  const [usePixel, setUsePixel] = useState(true);
+  const numStr = numToStr(card.number);
+  const suitStr = suitToPlural(card.suit);
+  const url = usePixel
+    ? getPixelCardUrl(numStr, suitStr)
+    : getHdCardUrl(numStr, suitStr);
+  const fallback = () => setUsePixel(false);
+  return [url, fallback];
 }
 
 // ─── 常量 ────────────────────────────────────────────
@@ -42,9 +55,9 @@ const SUIT_COLOR: Record<string, string> = {
 
 const RANK_CLASS: Record<AcRank, string> = {
   [AcRank.IRON]: 'glow-iron',
-  [AcRank.SILVER]: 'glow-silver',
-  [AcRank.GOLD]: 'glow-gold',
-  [AcRank.RAINBOW]: 'glow-rainbow',
+  [AcRank.SILVER]: 'glow-silver ac-card--rank-silver',
+  [AcRank.GOLD]: 'glow-gold ac-card--rank-gold',
+  [AcRank.RAINBOW]: 'glow-rainbow ac-card--rank-rainbow',
 };
 
 // ─── Props ────────────────────────────────────────────
@@ -68,6 +81,14 @@ export interface AcCardSlotProps {
   isHighlighted?: boolean;
   /** 窗口暗淡态：该牌不在当前悬停所激活的窗口中 */
   isDimmed?: boolean;
+  /** 出售中动画态 */
+  selling?: boolean;
+  /** 着陆动画态（放上棋盘） */
+  landing?: boolean;
+  /** 融合材料动画态 */
+  fusionMaterial?: boolean;
+  /** 融合结果动画态 */
+  fusionResult?: boolean;
 }
 
 // ─── 组件 ────────────────────────────────────────────
@@ -77,15 +98,37 @@ export function AcCardSlot({
   onDragStart, onDragOver, onDrop,
   selected, size = 'normal', dataIndex,
   isHighlighted, isDimmed,
+  selling, landing, fusionMaterial, fusionResult,
 }: AcCardSlotProps) {
   const [imgLoaded, setImgLoaded] = useState(true);
   const [imgError, setImgError] = useState(false);
+  const [cardImageUrl, fallbackToHd] = useCardImageUrl(card);
 
   const suitSymbol = SUIT_SYMBOL[card.suit] ?? '?';
   const numStr = AC_NUMBER_NAMES[card.number] ?? String(card.number);
   const color = SUIT_COLOR[card.suit] ?? '#fff';
   const starCount = card.rank >= 8 ? 4 : card.rank >= 4 ? 3 : card.rank >= 2 ? 2 : 1;
   const showImg = imgLoaded && !imgError;
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // ── 星级粒子效果 ─────────────────────────────────────
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || !card) return;
+
+    rankParticleSystem.createParticles(el, card.rank);
+    return () => { rankParticleSystem.destroyParticles(el); };
+  }, [card?.rank]);
+
+  // ── 右键处理 ─────────────────────────────────────────
+  // ── 图片加载失败 → 回退到 HD，再失败则走文本模式 ──
+  const handleImgError = useCallback(() => {
+    if (cardImageUrl?.includes('cards_extracted')) {
+      fallbackToHd();
+    } else {
+      setImgError(true);
+    }
+  }, [cardImageUrl, fallbackToHd]);
 
   // ── 右键处理 ─────────────────────────────────────────
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
@@ -97,6 +140,7 @@ export function AcCardSlot({
   // ── 悬停处理 ─────────────────────────────────────────
   const handleMouseEnter = useCallback(() => {
     onHover?.();
+    SoundManager.play('card.hover');
   }, [onHover]);
 
   const handleMouseLeave = useCallback(() => {
@@ -110,12 +154,18 @@ export function AcCardSlot({
     selected ? 'is-selected' : '',
     isHighlighted ? 'is-window-highlight' : '',
     isDimmed ? 'is-window-dim' : '',
+    selling ? 'is-selling' : '',
+    landing ? 'is-landing' : '',
+    fusionMaterial ? 'is-fusion-material' : '',
+    fusionResult ? 'is-fusion-result' : '',
     `size-${size}`,
+    cardImageUrl?.includes('cards_extracted') ? 'is-pixel' : '',
   ];
   const className = classParts.filter(Boolean).join(' ');
 
   return (
     <div
+      ref={cardRef}
       className={className}
       onClick={onClick}
       onContextMenu={handleContextMenu}
@@ -126,16 +176,15 @@ export function AcCardSlot({
       onDragOver={onDragOver}
       onDrop={onDrop}
       data-index={dataIndex}
-      style={{ borderColor: color }}
     >
-      {showImg ? (
+      {showImg && cardImageUrl ? (
         <>
           <img
-            src={getCardImageUrl(card)}
+            src={cardImageUrl}
             alt={`${numStr}${suitSymbol}`}
             className="ac-card__image"
             onLoad={() => setImgLoaded(true)}
-            onError={() => setImgError(true)}
+            onError={handleImgError}
             draggable={false}
           />
           <div className="ac-card__rank-overlay">
