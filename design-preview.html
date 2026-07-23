@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoChess Design System — Preview</title>
+<style>
+  :root {
+    --color-bg: #0c0808;
+    --color-surface: #1a0e0e;
+    --color-surface-alt: #120a0a;
+    --color-primary: #8b1a1a;
+    --color-primary-hover: #c0392b;
+    --color-secondary: #2a1a1a;
+    --color-secondary-hover: #3a2020;
+    --color-text: #e8e8e8;
+    --color-text-dim: #8899aa;
+    --color-gold: #c8922a;
+    --color-silver: #9a9a9a;
+    --color-success: #2e7d32;
+    --color-warning: #b8860a;
+    --color-error: #9a2020;
+    --color-accent: #c8922a;
+    --color-heart: #c41e3a;
+    --color-diamond: #c8760a;
+    --color-spade: #1c1c2a;
+    --color-club: #2a6e3a;
+    --color-crimson: #8b1a1a;
+    --color-crimson-hover: #c0392b;
+    --color-crimson-glow: rgba(139,26,26,0.35);
+    --color-felt: #1a5c2a;
+    --color-felt-light: #2d7a3e;
+    --color-felt-glow: rgba(26,92,42,0.25);
+    --color-gold-strong: #c8922a;
+    --color-gold-light: #dbb042;
+    --color-gold-glow: rgba(200,146,42,0.35);
+    --color-navy: #1a2a4a;
+    --color-navy-light: #2a4a7a;
+    --glass-bg: rgba(30, 12, 12, 0.68);
+    --glass-bg-alt: rgba(18, 10, 10, 0.6);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --glass-blur: 24px;
+    --elevation-1: 0 1px 3px rgba(0,0,0,0.3);
+    --elevation-2: 0 4px 12px rgba(0,0,0,0.4);
+    --elevation-3: 0 8px 28px rgba(0,0,0,0.5);
+    --elevation-4: 0 16px 48px rgba(0,0,0,0.6);
+    --spring: cubic-bezier(0.32, 0.72, 0, 1);
+    --font-mini: clamp(11px, 0.6vw, 13px);
+    --font-small: clamp(12px, 0.7vw, 14px);
+    --font-body: clamp(14px, 0.9vw, 17px);
+    --font-lg: clamp(18px, 1.3vw, 24px);
+    --font-xl: clamp(24px, 1.8vw, 36px);
+    --card-width: clamp(90px, 7.2vw, 155px);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+      'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--color-bg);
+    color: var(--color-text);
+    padding: 32px 48px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1 {
+    font-size: 32px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 4px;
+    letter-spacing: -0.02em;
+  }
+  .subtitle {
+    color: var(--color-text-dim);
+    font-size: 15px;
+    margin-bottom: 32px;
+    letter-spacing: 0.01em;
+  }
+
+  h2 {
+    font-size: 20px;
+    font-weight: 600;
+    color: #fff;
+    margin-top: 40px;
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--glass-border);
+  }
+
+  h3 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-text-dim);
+    margin-bottom: 10px;
+    margin-top: 20px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  /* ---- Color Swatches ---- */
+  .swatch-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .swatch-card {
+    flex: 0 0 160px;
+  }
+  .swatch {
+    width: 100%;
+    height: 64px;
+    border-radius: 10px;
+    margin-bottom: 6px;
+    box-shadow: var(--elevation-2);
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .swatch-label {
+    font-size: 12px;
+    color: var(--color-text-dim);
+    line-height: 1.4;
+  }
+  .swatch-label strong {
+    color: var(--color-text);
+    display: block;
+    font-weight: 500;
+  }
+
+  /* ---- Glass Panel Demo ---- */
+  .glass-row {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .glass-panel {
+    flex: 1;
+    min-width: 200px;
+    padding: 24px;
+    border-radius: 14px;
+    border: 1px solid var(--glass-border);
+  }
+  .glass-panel p {
+    font-size: 14px;
+    margin-top: 6px;
+    color: var(--color-text-dim);
+  }
+  .glass-panel .title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+  }
+  .glass-default {
+    background: var(--glass-bg);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+  .glass-alt {
+    background: var(--glass-bg-alt);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  /* ---- Elevation Demo ---- */
+  .elevation-demo {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .elevation-box {
+    width: 140px;
+    height: 80px;
+    background: var(--glass-bg);
+    border-radius: 10px;
+    border: 1px solid var(--glass-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    color: var(--color-text-dim);
+  }
+  .e0 { box-shadow: var(--elevation-0); }
+  .e1 { box-shadow: var(--elevation-1); }
+  .e2 { box-shadow: var(--elevation-2); }
+  .e3 { box-shadow: var(--elevation-3); }
+  .e4 { box-shadow: var(--elevation-4); }
+
+  /* ---- Typography Demo ---- */
+  .type-row {
+    margin-bottom: 12px;
+  }
+  .type-label {
+    font-size: 11px;
+    color: var(--color-text-dim);
+    margin-bottom: 2px;
+  }
+  .type-sample {
+    color: #fff;
+    font-weight: 400;
+  }
+  .sample-700 { font-weight: 700; }
+  .sample-600 { font-weight: 600; }
+  .sample-500 { font-weight: 500; }
+
+  /* ---- Button Demo ---- */
+  .btn-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .btn-demo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 10px 22px;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    font-family: inherit;
+    color: #fff;
+    cursor: pointer;
+    letter-spacing: 0.02em;
+    transition: all 0.25s cubic-bezier(0.32, 0.72, 0, 1);
+    background: var(--color-secondary);
+  }
+  .btn-demo:hover {
+    background: var(--color-secondary-hover);
+    transform: translateY(-2px);
+    box-shadow: var(--elevation-2);
+  }
+  .btn-demo-primary {
+    background: var(--color-primary);
+  }
+  .btn-demo-primary:hover {
+    background: var(--color-primary-hover);
+    box-shadow: 0 4px 16px rgba(233, 69, 96, 0.3);
+  }
+  .btn-demo-lg {
+    padding: 14px 32px;
+    font-size: 18px;
+    border-radius: 14px;
+  }
+  .btn-demo-sm {
+    padding: 6px 12px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
+
+  /* ---- Card Simulation ---- */
+  .card-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .card-sample {
+    width: var(--card-width);
+    aspect-ratio: 1 / 1.4;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    border: 1px solid var(--glass-border);
+    position: relative;
+    transition: transform 0.25s var(--spring), box-shadow 0.25s var(--spring);
+  }
+  .card-sample:hover {
+    transform: scale(1.05);
+    box-shadow: var(--elevation-3);
+  }
+  .card-heart {
+    background: linear-gradient(145deg, #2a0a15, #1a0a0e);
+    color: var(--color-heart);
+  }
+  .card-diamond {
+    background: linear-gradient(145deg, #2a1a0a, #1a1008);
+    color: var(--color-diamond);
+  }
+  .card-spade {
+    background: linear-gradient(145deg, #1a0e0e, #0c0808);
+    color: #ccc;
+  }
+  .card-club {
+    background: linear-gradient(145deg, #0a2a15, #081a0e);
+    color: var(--color-club);
+  }
+  .card-number {
+    font-size: clamp(20px, 1.5vw, 32px);
+    line-height: 1;
+    margin-bottom: 2px;
+  }
+  .card-suit {
+    font-size: clamp(18px, 1.2vw, 24px);
+    line-height: 1;
+  }
+  .card-stars {
+    position: absolute;
+    bottom: 6px;
+    font-size: clamp(10px, 0.6vw, 14px);
+  }
+  .card-glow-gold {
+    box-shadow: 0 0 12px rgba(255, 215, 0, 0.4);
+  }
+  .card-glow-rainbow {
+    box-shadow: 0 0 16px rgba(255, 0, 255, 0.5), 0 0 24px rgba(0, 255, 255, 0.3);
+  }
+
+  /* ---- Semantic Color Bar ---- */
+  .semantic-row {
+    display: flex;
+    gap: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    height: 40px;
+    box-shadow: var(--elevation-2);
+  }
+  .semantic-seg {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+  }
+
+  /* ---- Section ---- */
+  .section {
+    margin-bottom: 40px;
+  }
+
+  /* ---- Footer ---- */
+  .footer {
+    margin-top: 60px;
+    padding-top: 20px;
+    border-top: 1px solid var(--glass-border);
+    font-size: 13px;
+    color: var(--color-text-dim);
+  }
+
+  /* ---- Badge Demo ---- */
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 4px;
+    color: var(--color-text-dim);
+  }
+
+  /* ---- Spring animation demo ---- */
+  @keyframes springIn {
+    0%   { transform: scale(0.9); opacity: 0; }
+    70%  { transform: scale(1.03); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  .animate-in {
+    animation: springIn 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .hp-bar-demo {
+    width: 100%;
+    max-width: 500px;
+    height: 22px;
+    background: rgba(0,0,0,0.4);
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  .hp-fill-demo {
+    position: absolute;
+    inset: 0;
+    width: 67%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #ef5350, #ffa726 50%, #66bb6a);
+  }
+  .hp-text-demo {
+    position: relative;
+    z-index: 1;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+  }
+</style>
+</head>
+<body>
+
+<h1>♟️ AutoChess Design System</h1>
+<p class="subtitle">Apple HIG · visionOS Glass · Dark Mode · Poker AutoChess</p>
+
+<!-- ─── Palette ─── -->
+<div class="section animate-in">
+<h2>🎨 Color Palette</h2>
+
+<h3>Background &amp; Surface</h3>
+<div class="swatch-grid">
+  <div class="swatch-card"><div class="swatch" style="background:#0c0808"></div><div class="swatch-label"><strong>--color-bg</strong>#0c0808 — 暖黑</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#1a0e0e"></div><div class="swatch-label"><strong>--color-surface</strong>#1a0e0e — 深酒红</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#120a0a"></div><div class="swatch-label"><strong>--color-surface-alt</strong>#120a0a</div></div>
+</div>
+
+<h3>Brand &amp; Accent</h3>
+<div class="swatch-grid">
+  <div class="swatch-card"><div class="swatch" style="background:#8b1a1a"></div><div class="swatch-label"><strong>--color-primary</strong>#8b1a1a — 深酒红</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#c0392b"></div><div class="swatch-label"><strong>--color-primary-hover</strong>#c0392b</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#2a1a1a"></div><div class="swatch-label"><strong>--color-secondary</strong>#2a1a1a</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#3a2020"></div><div class="swatch-label"><strong>--color-secondary-hover</strong>#3a2020</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#c8922a"></div><div class="swatch-label"><strong>--color-accent</strong>#c8922a — 暗金</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#dbb042"></div><div class="swatch-label"><strong>--color-gold-light</strong>#dbb042 — 亮金</div></div>
+</div>
+
+<h3>Semantic Colors</h3>
+<div class="semantic-row" style="margin-bottom:12px">
+  <div class="semantic-seg" style="background:#2e7d32">Success</div>
+  <div class="semantic-seg" style="background:#b8860a">Warning</div>
+  <div class="semantic-seg" style="background:#9a2020">Error</div>
+  <div class="semantic-seg" style="background:#c8922a;color:#eee">Gold</div>
+  <div class="semantic-seg" style="background:#9a9a9a;color:#eee">Silver</div>
+  <div class="semantic-seg" style="background:#1a5c2a;color:#eee">Felt</div>
+</div>
+<div class="swatch-grid" style="margin-bottom:12px">
+  <div class="swatch-card"><div class="swatch" style="background:#2e7d32"></div><div class="swatch-label"><strong>--color-success</strong>#2e7d32 — 深绿</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#b8860a"></div><div class="swatch-label"><strong>--color-warning</strong>#b8860a — 暗金橙</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#9a2020"></div><div class="swatch-label"><strong>--color-error</strong>#9a2020 — 深红</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#c8922a"></div><div class="swatch-label"><strong>--color-gold</strong>#c8922a — 暗金</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#9a9a9a"></div><div class="swatch-label"><strong>--color-silver</strong>#9a9a9a — 淡银</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#1a5c2a"></div><div class="swatch-label"><strong>--color-felt</strong>#1a5c2a — 毛毡</div></div>
+</div>
+
+<h3>Card Suits</h3>
+<div class="swatch-grid">
+  <div class="swatch-card"><div class="swatch" style="background:#c41e3a"></div><div class="swatch-label"><strong>--color-heart ♥</strong>#c41e3a — 深红丝绒</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#c8760a"></div><div class="swatch-label"><strong>--color-diamond ♦</strong>#c8760a — 琥珀金</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#1c1c2a"></div><div class="swatch-label"><strong>--color-spade ♠</strong>#1c1c2a — 黑檀木</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#2a6e3a"></div><div class="swatch-label"><strong>--color-club ♣</strong>#2a6e3a — 墨绿筹码</div></div>
+</div>
+
+<h3>Text</h3>
+<div class="swatch-grid">
+  <div class="swatch-card"><div class="swatch" style="background:#e8e8e8"></div><div class="swatch-label"><strong>--color-text</strong>#e8e8e8</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#8899aa"></div><div class="swatch-label"><strong>--color-text-dim</strong>#8899aa</div></div>
+</div>
+</div>
+
+<!-- ─── Glass ─── -->
+<div class="section animate-in">
+<h2>🪟 Glass Morphism</h2>
+<div class="glass-row">
+  <div class="glass-panel glass-default">
+    <div class="title">Default Glass</div>
+    <p><code>--glass-bg</code> · blur 24px<br>Standard panel background</p>
+  </div>
+  <div class="glass-panel glass-alt">
+    <div class="title">Alt Glass</div>
+    <p><code>--glass-bg-alt</code> · blur 24px<br>Sidebar / alternative panel</p>
+  </div>
+  <div class="glass-panel glass-default" style="backdrop-filter:blur(40px);-webkit-backdrop-filter:blur(40px)">
+    <div class="title">Heavy Glass</div>
+    <p><code>--glass-bg</code> · blur 40px<br>Modal / dialog</p>
+  </div>
+</div>
+</div>
+
+<!-- ─── Elevation ─── -->
+<div class="section animate-in">
+<h2>📐 Elevation System</h2>
+<div class="elevation-demo">
+  <div class="elevation-box e0">elevation-0<br><code>none</code></div>
+  <div class="elevation-box e1">elevation-1<br>3px blur</div>
+  <div class="elevation-box e2">elevation-2<br>12px blur</div>
+  <div class="elevation-box e3">elevation-3<br>28px blur</div>
+  <div class="elevation-box e4">elevation-4<br>48px blur</div>
+</div>
+</div>
+
+<!-- ─── Typography ─── -->
+<div class="section animate-in">
+<h2>🔤 Typography</h2>
+<p style="font-size:13px;color:var(--color-text-dim);margin-bottom:16px">
+  Font stack: <code>-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC'</code>
+</p>
+<div class="type-row"><div class="type-label">--font-mini · clamp(11px, 0.6vw, 13px)</div><div class="type-sample" style="font-size:var(--font-mini)">The quick brown fox jumps over the lazy dog · 敏捷的棕色狐狸跃过懒狗</div></div>
+<div class="type-row"><div class="type-label">--font-small · clamp(12px, 0.7vw, 14px)</div><div class="type-sample" style="font-size:var(--font-small)">The quick brown fox jumps over the lazy dog</div></div>
+<div class="type-row"><div class="type-label">--font-body · clamp(14px, 0.9vw, 17px) — Base</div><div class="type-sample" style="font-size:var(--font-body)">The quick brown fox jumps over the lazy dog</div></div>
+<div class="type-row"><div class="type-label">--font-lg · clamp(18px, 1.3vw, 24px) — Weight 600 (bold)</div><div class="type-sample sample-600" style="font-size:var(--font-lg)">Section Title</div></div>
+<div class="type-row"><div class="type-label">--font-xl · clamp(24px, 1.8vw, 36px) — Weight 700 (heavy)</div><div class="type-sample sample-700" style="font-size:var(--font-xl)">♥ A</div></div>
+</div>
+
+<!-- ─── Buttons ─── -->
+<div class="section animate-in">
+<h2>🔘 Buttons</h2>
+<div class="btn-row">
+  <button class="btn-demo">Default</button>
+  <button class="btn-demo btn-demo-primary">Primary</button>
+  <button class="btn-demo btn-demo-lg">Large btn</button>
+  <button class="btn-demo btn-demo-sm">Small btn</button>
+  <button class="btn-demo" style="opacity:0.35;cursor:not-allowed">Disabled</button>
+</div>
+<div style="display:flex;gap:4px;margin-top:8px;font-size:12px;color:var(--color-text-dim)">
+  <span class="badge">10px radius</span>
+  <span class="badge">14px large</span>
+  <span class="badge">8px small</span>
+  <span class="badge">Spring transition</span>
+  <span class="badge">Hover: translateY(-2px)</span>
+</div>
+</div>
+
+<!-- ─── Cards ─── -->
+<div class="section animate-in">
+<h2>🃏 Card Samples</h2>
+<div class="card-row">
+  <div class="card-sample card-heart">
+    <div class="card-number">A</div>
+    <div class="card-suit">♥</div>
+    <div class="card-stars">★★★★</div>
+  </div>
+  <div class="card-sample card-heart card-glow-gold">
+    <div class="card-number">7</div>
+    <div class="card-suit">♥</div>
+    <div class="card-stars">★★★</div>
+  </div>
+  <div class="card-sample card-diamond">
+    <div class="card-number">K</div>
+    <div class="card-suit">♦</div>
+    <div class="card-stars">★★</div>
+  </div>
+  <div class="card-sample card-spade">
+    <div class="card-number">10</div>
+    <div class="card-suit">♠</div>
+    <div class="card-stars">★</div>
+  </div>
+  <div class="card-sample card-spade card-glow-rainbow">
+    <div class="card-number">A</div>
+    <div class="card-suit">♠</div>
+    <div class="card-stars">★★★★</div>
+  </div>
+  <div class="card-sample card-club">
+    <div class="card-number">5</div>
+    <div class="card-suit">♣</div>
+    <div class="card-stars">★★</div>
+  </div>
+  <div class="card-sample card-diamond card-glow-gold">
+    <div class="card-number">Q</div>
+    <div class="card-suit">♦</div>
+    <div class="card-stars">★★★</div>
+  </div>
+</div>
+</div>
+
+<!-- ─── HP Bar ─── -->
+<div class="section animate-in">
+<h2>❤️ HP Bar</h2>
+<div class="hp-bar-demo">
+  <div class="hp-fill-demo"></div>
+  <span class="hp-text-demo">67 / 100 <span style="color:#64b5f6;font-size:13px;">🛡️ 12</span></span>
+</div>
+<div style="display:flex;gap:4px;margin-top:8px;font-size:12px;color:var(--color-text-dim)">
+  <span class="badge">999px pill radius</span>
+  <span class="badge">Green → yellow → red gradient</span>
+  <span class="badge">0.6s spring transition</span>
+</div>
+</div>
+
+<!-- ─── Footer ─── -->
+<div class="footer">
+  <p>AutoChess Design System · Apple HIG · awesome-design-md format</p>
+  <p>Source: <code>DESIGN.md</code> · <code>src/styles/global.scss</code> · <code>.claude/rules/apple-hig-design.md</code></p>
+  <p>Generated 2026-07-23 · Open in browser to verify color palette and design tokens.</p>
+</div>
+
+</body>
+</html>
