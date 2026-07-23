@@ -38,6 +38,7 @@
   @include spring-transition((transform, box-shadow, opacity, border-color), 0.35s);
 
   position: relative;
+  border: 2px solid transparent;
   flex-shrink: 0;
   gap: 2px;
   overflow: hidden;
@@ -52,6 +53,7 @@
   // 选中态：Pixel Candy 粉色辉光 + 白边补偿
   &.is-selected {
     transform: translateY(-14px) scale(1.04);
+    border-color: var(--color-crimson) !important;
     box-shadow: var(--elevation-3),
                 0 0 40px rgba(139, 26, 26, 0.2),
                 inset 0 0 20px rgba(139, 26, 26, 0.06);
@@ -78,6 +80,7 @@
   // 窗口高亮：悬停激活时，被激活窗口内的卡牌
   &.is-window-highlight {
     box-shadow: 0 0 20px rgba(139, 26, 26, 0.3), inset 0 0 15px rgba(139, 26, 26, 0.08);
+    border-color: var(--color-crimson) !important;
     transform: translateY(-3px) scale(1.03);
     @include spring-transition((transform, box-shadow, opacity), 0.35s);
   }
@@ -273,7 +276,9 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  // 卡牌图片无外框
+  // 暗色主题卡牌边缘轮廓（提升图片深度感）
+  outline: 1px solid rgba(255, 255, 255, 0.08);
+  outline-offset: -1px;
 }
 
 /* 像素模式：整数倍缩放，清晰像素边缘 */
