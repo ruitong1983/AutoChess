@@ -128,7 +128,6 @@ export class RankParticleSystem {
   private createGoldParticles(cardEl: HTMLElement): gsap.core.Timeline {
     const COUNT = 7;
     const tl = gsap.timeline({ repeat: -1 });
-    const cardW = cardEl.offsetWidth || 100;
 
     for (let i = 0; i < COUNT; i++) {
       if (!this.canSpawn()) break;
