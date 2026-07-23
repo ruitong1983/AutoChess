@@ -2,6 +2,23 @@
 
 @use '../../styles/mixins' as *;
 
+/* ─── 星级边框专用 @property ──────────────────────── */
+@property --angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+/* ─── 星级光效关键帧 ───────────────────────────────── */
+@keyframes rainbow-angle {
+  to { --angle: 360deg; }
+}
+
+@keyframes rank-pulse {
+  0%, 100% { opacity: 0.06; }
+  50% { opacity: 0.15; }
+}
+
 .ac-card {
   // 使用 clamp 实现视口自适应尺寸（PC 1920×1080 基准）
   --card-width: clamp(90px, 7.2vw, 155px);
@@ -21,7 +38,6 @@
   @include spring-transition((transform, box-shadow, opacity, border-color), 0.35s);
 
   position: relative;
-  border: 2px solid transparent;
   flex-shrink: 0;
   gap: 2px;
   overflow: hidden;
@@ -36,7 +52,6 @@
   // 选中态：Pixel Candy 粉色辉光 + 白边补偿
   &.is-selected {
     transform: translateY(-14px) scale(1.04);
-    border-color: var(--color-crimson) !important;
     box-shadow: var(--elevation-3),
                 0 0 40px rgba(139, 26, 26, 0.2),
                 inset 0 0 20px rgba(139, 26, 26, 0.06);
@@ -63,7 +78,6 @@
   // 窗口高亮：悬停激活时，被激活窗口内的卡牌
   &.is-window-highlight {
     box-shadow: 0 0 20px rgba(139, 26, 26, 0.3), inset 0 0 15px rgba(139, 26, 26, 0.08);
-    border-color: var(--color-crimson) !important;
     transform: translateY(-3px) scale(1.03);
     @include spring-transition((transform, box-shadow, opacity), 0.35s);
   }
@@ -74,6 +88,179 @@
     filter: saturate(0.3) brightness(0.6);
     @include spring-transition((opacity, filter), 0.35s);
   }
+
+  // 出售中：缩小消散 + 金色辉光
+  &.is-selling {
+    animation: card-sell-vanish 0.35s var(--spring) forwards;
+    pointer-events: none;
+  }
+
+  // 合成材料：闪烁后消散
+  &.is-fusion-material {
+    animation: fusion-material 0.35s var(--spring) forwards;
+    pointer-events: none;
+  }
+
+  // 合成结果：爆发弹出
+  &.is-fusion-result {
+    animation: fusion-appear 0.5s var(--spring);
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: inherit;
+      animation: fusion-ring 0.4s var(--spring) 0.2s forwards;
+      pointer-events: none;
+    }
+  }
+
+  // 着陆：卡牌放入棋盘
+  &.is-landing {
+    animation: card-land 0.35s var(--spring-bounce);
+  }
+}
+
+/* ─── 星级边框 + 卡面光效 ──────────────────────────── */
+
+// ★ 铁：保留原有 glow-iron，无需额外样式
+// .ac-card--rank-iron 无需额外规则
+
+// ★★ 银：双层银框 + 高光线
+.ac-card--rank-silver {
+  outline: 1px solid rgba(200, 200, 200, 0.5);
+  outline-offset: -1px;
+  box-shadow: 0 0 6px rgba(192, 192, 192, 0.4), 0 0 12px rgba(192, 192, 192, 0.1);
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 40%;
+    background: linear-gradient(180deg,
+      rgba(255, 255, 255, 0.12),
+      transparent);
+    pointer-events: none;
+    border-radius: inherit;
+    z-index: 2;
+  }
+}
+
+// ★★★ 金：金色浮雕框 + 底部辉光层
+.ac-card--rank-gold {
+  outline: 2px solid rgba(251, 191, 36, 0.5);
+  outline-offset: -1px;
+  box-shadow:
+    0 0 8px rgba(251, 191, 36, 0.4),
+    inset 0 0 12px rgba(251, 191, 36, 0.06);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 85%,
+      rgba(251, 191, 36, 0.08) 0%,
+      transparent 70%);
+    pointer-events: none;
+    z-index: 2;
+    border-radius: inherit;
+  }
+}
+
+// ★★★★ 虹：彩虹渐变边框 + 色相流转 + 呼吸辉光
+.ac-card--rank-rainbow {
+  outline: 2px solid transparent;
+  position: relative;
+  box-shadow:
+    0 0 12px rgba(255, 122, 138, 0.3),
+    0 0 24px rgba(192, 132, 252, 0.15);
+
+  // 彩虹渐变边框（通过 mask 实现）
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    background: conic-gradient(
+      from var(--angle, 0deg),
+      #ff7a8a, #fbbf24, #34d399, #818cf8, #ff7a8a
+    );
+    z-index: -1;
+    padding: 2px;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    -webkit-mask-composite: xor;
+    animation: rainbow-angle 3s linear infinite;
+    pointer-events: none;
+  }
+
+  // 呼吸辉光
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 50%,
+      rgba(255, 122, 138, 0.06) 0%,
+      rgba(192, 132, 252, 0.03) 40%,
+      transparent 70%);
+    animation: rank-pulse 2s ease-in-out infinite;
+    pointer-events: none;
+    z-index: 2;
+    border-radius: inherit;
+  }
+}
+
+/* ─── GSAP 粒子/光效 DOM 元素样式 ─────────────────── */
+
+.ac-rank-particle {
+  position: absolute;
+  width: var(--size, 3px);
+  height: var(--size, 3px);
+  border-radius: 50%;
+  background: var(--color, #fbbf24);
+  pointer-events: none;
+  z-index: 5;
+  will-change: transform, opacity;
+  bottom: 0;
+  left: 50%;
+}
+
+.ac-rank-sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.05) 30%,
+    rgba(255, 255, 255, 0.12) 45%,
+    rgba(255, 255, 255, 0.05) 60%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 4;
+  border-radius: inherit;
+  will-change: transform, opacity;
+}
+
+.ac-rank-scan {
+  position: absolute;
+  left: 0; right: 0;
+  height: 3px;
+  top: -3px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #ff7a8a,
+    #fbbf24,
+    #34d399,
+    #818cf8,
+    transparent
+  );
+  pointer-events: none;
+  z-index: 4;
+  will-change: transform, opacity;
+  box-shadow: 0 0 8px rgba(255, 122, 138, 0.3);
 }
 
 /* ─── 图片模式 ──────────────────────────────────── */
@@ -86,9 +273,13 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  // 暗色主题卡牌边缘轮廓（提升图片深度感）
-  outline: 1px solid rgba(255, 255, 255, 0.08);
-  outline-offset: -1px;
+  // 卡牌图片无外框
+}
+
+/* 像素模式：整数倍缩放，清晰像素边缘 */
+.ac-card.is-pixel .ac-card__image {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 .ac-card__rank-overlay {
@@ -103,7 +294,7 @@
   z-index: 1;
 
   .ac-card__stars {
-    font-family: var(--font-pixel-heading);
+    font-family: var(--font-pixel-mono);
     font-size: clamp(7px, 0.45vw, 10px);
     color: var(--color-gold-light, #fcd34d);
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
@@ -159,6 +350,40 @@
   font-size: clamp(9px, 0.6vw, 12px);
   color: #999;
   line-height: 1;
+}
+
+/* ─── 非战斗动效关键帧 ──────────────────────────── */
+
+@keyframes card-sell-vanish {
+  0%   { transform: scale(1); opacity: 1; filter: blur(0); }
+  40%  { transform: scale(1.08); opacity: 0.9; filter: blur(0);
+         box-shadow: 0 0 24px var(--color-gold); }
+  100% { transform: scale(0.3) translateY(-24px); opacity: 0; filter: blur(4px); }
+}
+
+@keyframes fusion-material {
+  0%   { transform: scale(1); opacity: 1; box-shadow: 0 0 0 transparent; }
+  50%  { transform: scale(1.06); opacity: 0.8; box-shadow: 0 0 20px var(--color-gold); }
+  100% { transform: scale(0.4); opacity: 0; filter: blur(3px); }
+}
+
+@keyframes fusion-appear {
+  0%   { transform: scale(0) rotate(-12deg); opacity: 0; }
+  55%  { transform: scale(1.10) rotate(2deg); opacity: 1; }
+  75%  { transform: scale(0.97); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes fusion-ring {
+  0%   { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.5); }
+  100% { box-shadow: 0 0 0 14px rgba(251, 191, 36, 0); }
+}
+
+@keyframes card-land {
+  0%   { transform: translateY(-20px) scale(0.9); opacity: 0.5; }
+  50%  { transform: translateY(4px) scale(1.04); opacity: 1; }
+  75%  { transform: translateY(-2px) scale(0.98); }
+  100% { transform: translateY(0) scale(1); }
 }
 
 /* ─── Tooltip ────────────────────────────────────── */
