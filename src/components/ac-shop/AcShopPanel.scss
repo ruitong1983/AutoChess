@@ -141,9 +141,9 @@
 
   // 有拖拽悬停时高亮
   .is-drag-over & {
-    border-color: rgba(255, 215, 0, 0.2);
-    background: rgba(255, 215, 0, 0.04);
-    color: var(--color-gold);
+    border-color: rgba(139, 26, 26, 0.2);
+    background: rgba(139, 26, 26, 0.04);
+    color: var(--color-crimson);
   }
 }
 
