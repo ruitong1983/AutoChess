@@ -1,0 +1,80 @@
+/* ─── 共用 SCSS Mixins（消除样式冗余 · 统一规范）─── */
+
+// === 毛玻璃面板 ===
+@mixin glass-panel($blur: var(--glass-blur), $bg: var(--glass-bg)) {
+  background: $bg;
+  backdrop-filter: blur($blur);
+  -webkit-backdrop-filter: blur($blur);
+  border: 1px solid var(--glass-border);
+}
+
+@mixin glass-panel-hover {
+  &:hover {
+    background: var(--glass-bg-hover);
+    border-color: var(--glass-border-hover);
+  }
+}
+
+// === 卡片行布局（横向均匀排列，棋盘/商店/战场共用） ===
+@mixin card-row($gap: clamp(6px, 0.5vw, 12px)) {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: $gap;
+}
+
+// === 空卡牌占位（暗色虚线框） ===
+@mixin empty-slot($border-color: rgba(255, 255, 255, 0.08)) {
+  width: var(--card-width, clamp(64px, 5vw, 100px));
+  height: var(--card-height, calc(clamp(64px, 5vw, 100px) * 1.4));
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1.5px dashed $border-color;
+  flex-shrink: 0;
+}
+
+// === Spring 弹性过渡 ===
+@mixin spring-transition($properties: all, $duration: 0.25s) {
+  transition: $properties $duration var(--spring);
+}
+
+// === 出现动画（spring 弹性出现） ===
+@mixin appear-spring($duration: 0.35s) {
+  animation: springIn $duration var(--spring);
+}
+
+// === 拖拽悬停高亮（酒红光晕 · Casino Luxe） ===
+@mixin drag-hover-glow {
+  outline: 2px solid rgba(139, 26, 26, 0.3);
+  outline-offset: -2px;
+  background: rgba(139, 26, 26, 0.06);
+}
+
+// === 金色强调文字（牌型/标题/大数字） ===
+@mixin gold-accent {
+  color: var(--color-gold);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9), 0 0 20px rgba(0, 0, 0, 0.6);
+}
+
+// === 动态数字（防止数字变化时布局偏移） ===
+@mixin tabular-numbers {
+  font-variant-numeric: tabular-nums;
+}
+
+// === 区块标题 ===
+@mixin section-title {
+  font-size: var(--font-md);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-text-dim);
+  text-wrap: balance;
+}
+
+// === 区块面板（标题 + 毛玻璃容器） ===
+@mixin section-panel($radius: var(--radius-section)) {
+  @include glass-panel(var(--glass-blur-light));
+  border-radius: $radius;
+  padding: clamp(12px, 1vw, 20px);
+  @include spring-transition((background, border-color, box-shadow));
+}
