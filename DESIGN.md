@@ -18,6 +18,11 @@
 8. [Buttons](#8-buttons)
 9. [Layout](#9-layout)
 10. [Interactive States](#10-interactive-states)
+11. [Visual Identity](#11-visual-identity--暗色赌场--扑克牌桌)
+12. [SCSS Mixin System](#12-scss-mixin-system)
+13. [ACSS Utility Classes](#13-acss-utility-classes)
+14. [GSAP Animation System](#14-gsap-animation-system)
+15. [Battle Color Semantics](#15-battle-color-semantics)
 
 ---
 
@@ -160,8 +165,8 @@ font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
 
 | Token | Value | Usage |
 |-------|-------|-------|
-| `--glass-bg` | `rgba(26, 26, 46, 0.65)` | Default panel background |
-| `--glass-bg-alt` | `rgba(22, 33, 62, 0.55)` | Alternative panel (sidebars) |
+| `--glass-bg` | `rgba(30, 12, 12, 0.68)` | Default panel background (warm tint) |
+| `--glass-bg-alt` | `rgba(18, 10, 10, 0.6)` | Alternative panel (sidebars, darker) |
 | `--glass-bg-hover` | `rgba(255, 255, 255, 0.06)` | Hover highlight |
 | `--glass-border` | `rgba(255, 255, 255, 0.08)` | Panel borders |
 | `--glass-border-hover` | `rgba(255, 255, 255, 0.15)` | Hover border |
@@ -284,8 +289,8 @@ animation: springIn 0.35s var(--spring);
 
 | Variant | Class | Background | Text |
 |---------|-------|------------|------|
-| Default | `.ac-btn` | `--color-secondary` (#0f3460) | White |
-| Primary | `.ac-btn--primary` | `--color-primary` (#e94560) | White |
+| Default | `.ac-btn` | `--color-secondary` (#2a1a1a) | White |
+| Primary | `.ac-btn--primary` | `--color-primary` (#8b1a1a) | White |
 | Small | `.ac-btn--small` | Same as base + 8px radius | — |
 | Large | `.ac-btn--lg` | Same as base + 14px radius | Larger font |
 
@@ -297,7 +302,7 @@ animation: springIn 0.35s var(--spring);
 | Hover | `translateY(-2px)` | `--elevation-2` | hover variant |
 | Active | `scale(0.96)` | `--elevation-1` | base color |
 | Disabled | none | none | 35% opacity |
-| Primary hover | `translateY(-2px)` | `0 4px 16px rgba(233,69,96,0.3)` | `--color-primary-hover` |
+| Primary hover | `translateY(-2px)` | `0 4px 16px rgba(139,26,26,0.3)` | `--color-primary-hover` |
 
 ---
 
@@ -356,7 +361,7 @@ animation: springIn 0.35s var(--spring);
 
 ```css
 :focus-visible {
-  outline: 2px solid var(--color-gold, #ffd700);
+  outline: 2px solid var(--color-gold-light, #dbb042);
   outline-offset: 2px;
 }
 ```
@@ -380,7 +385,7 @@ box-shadow: var(--elevation-1);
 ### 10.4 Drag & Drop
 
 - HTML5 native drag-and-drop
-- Drag-over targets: gold outline `rgba(255, 215, 0, 0.3)` + gold tint background
+- Drag-over targets: crimson outline `rgba(139, 26, 26, 0.3)` + crimson tint background
 - Drag source: reduced opacity (0.5)
 
 ### 10.5 Scrollbar (Apple slim style)
@@ -420,9 +425,9 @@ The game's visual identity blends **Apple HIG dark mode** with **casino luxury +
 
 | Element | Inspiration | Implementation |
 |---------|------------|---------------|
-| Background | Deep space `#0f0f1a` | `--color-bg` + checkerboard pattern overlay |
-| Board | Green felt poker table | `rgba(27, 94, 32, 0.06)` gradient overlay on `.ac-hand-board` |
-| Shop | Casino carpet | Subtle `rgba(139, 0, 0, 0.04)` radial gradient |
+| Background | Warm black `#0c0808` | `--color-bg` + checkerboard pattern overlay |
+| Board | Green felt poker table | `rgba(26, 92, 42, 0.12)` gradient overlay on `.ac-hand-board` |
+| Shop | Casino carpet | Subtle `rgba(139, 26, 26, 0.08)` radial gradient on left panel |
 | VS | Neon casino sign | `--gradient-gold` text + glow |
 | Titles | Gold foil | `--gradient-gold` text on `.ac-preview__best` |
 | Scoreboard | Sports/casino score display | Tabular numbers, gold accents, compact rows |
@@ -443,7 +448,7 @@ Usage pattern:
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
-  filter: drop-shadow(0 0 12px rgba(255, 215, 0, 0.4));
+  filter: drop-shadow(0 0 12px rgba(200, 146, 42, 0.4));
 }
 ```
 
@@ -460,7 +465,7 @@ Located in `src/styles/_mixins.scss`. All 11 component SCSS files import via `@u
 | `empty-slot($border-color)` | border-color (default `rgba(255,255,255,0.08)`) | Dashed empty card placeholder | Board, shop, battlefield |
 | `spring-transition($properties, $duration)` | properties list, duration (default `0.25s`) | Apple spring transition | All interactive elements |
 | `appear-spring($duration)` | duration (default `0.35s`) | `springIn` animation | Panels, buttons, items |
-| `drag-hover-glow` | — | Gold outline + tint for drag targets | Board, warehouse |
+| `drag-hover-glow` | — | Crimson outline + tint for drag targets | Board, warehouse, shop |
 | `gold-accent` | — | Gold color + deep shadow | Type labels, titles |
 | `tabular-numbers` | — | `font-variant-numeric: tabular-nums` | All dynamic numbers |
 | `section-title` | — | Standard section heading | Shop title, section titles |
