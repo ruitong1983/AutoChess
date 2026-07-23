@@ -1,13 +1,15 @@
 /* ─── 卡牌渲染（PC 优先 · Apple Spring 动画）────── */
 
+@use '../../styles/mixins' as *;
+
 .ac-card {
   // 使用 clamp 实现视口自适应尺寸（PC 1920×1080 基准）
-  --card-width: clamp(64px, 5vw, 100px);
+  --card-width: clamp(90px, 7.2vw, 155px);
   --card-height: calc(var(--card-width) * 1.4);
 
   width: var(--card-width);
   height: var(--card-height);
-  border-radius: clamp(6px, 0.5vw, 10px);
+  border-radius: var(--radius-card);
   background: #fff;
   display: flex;
   flex-direction: column;
@@ -16,10 +18,7 @@
   cursor: pointer;
 
   // Apple Spring 动画：弹性自然过渡
-  transition: transform 0.35s var(--spring),
-              box-shadow 0.35s var(--spring),
-              opacity 0.25s var(--spring),
-              border-color 0.25s var(--spring);
+  @include spring-transition((transform, box-shadow, opacity, border-color), 0.35s);
 
   position: relative;
   border: 2px solid transparent;
@@ -34,14 +33,15 @@
     box-shadow: var(--elevation-3), 0 0 20px rgba(255, 255, 255, 0.08);
   }
 
-  // 选中态：visionOS 风格金色光晕
+  // 选中态：Casino Luxe 酒红光晕 + 白边补偿
   &.is-selected {
     transform: translateY(-14px) scale(1.04);
-    border-color: var(--color-gold) !important;
-    // 深度阴影用 elevation 变量，金色辉光保持手写（彩色 shadow 不应替换）
+    border-color: var(--color-crimson) !important;
     box-shadow: var(--elevation-3),
-                0 0 40px rgba(255, 215, 0, 0.15),
-                inset 0 0 20px rgba(255, 215, 0, 0.05);
+                0 0 40px rgba(139, 26, 26, 0.2),
+                inset 0 0 20px rgba(139, 26, 26, 0.06);
+    outline: 2px solid rgba(255, 255, 255, 0.25);
+    outline-offset: 1px;
   }
 
   // 尺寸变体
@@ -50,7 +50,7 @@
   }
 
   &.size-large {
-    --card-width: clamp(80px, 6vw, 120px);
+    --card-width: clamp(120px, 9vw, 190px);
   }
 
   // 拖拽中：半透明 + 轻微旋转
@@ -58,6 +58,21 @@
     opacity: 0.4;
     cursor: grabbing;
     transform: scale(0.95) rotate(-2deg);
+  }
+
+  // 窗口高亮：悬停激活时，被激活窗口内的卡牌
+  &.is-window-highlight {
+    box-shadow: 0 0 20px rgba(139, 26, 26, 0.3), inset 0 0 15px rgba(139, 26, 26, 0.08);
+    border-color: var(--color-crimson) !important;
+    transform: translateY(-3px) scale(1.03);
+    @include spring-transition((transform, box-shadow, opacity), 0.35s);
+  }
+
+  // 窗口暗淡：悬停激活时，不在被激活窗口内的卡牌
+  &.is-window-dim {
+    opacity: 0.4;
+    filter: saturate(0.3) brightness(0.6);
+    @include spring-transition((opacity, filter), 0.35s);
   }
 }
 
@@ -71,6 +86,9 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+  // 暗色主题卡牌边缘轮廓（提升图片深度感）
+  outline: 1px solid rgba(255, 255, 255, 0.08);
+  outline-offset: -1px;
 }
 
 .ac-card__rank-overlay {
@@ -83,15 +101,6 @@
   font-size: clamp(8px, 0.5vw, 11px);
   pointer-events: none;
   z-index: 1;
-
-  .ac-card__cost {
-    color: #fff;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-    font-weight: bold;
-    background: rgba(0, 0, 0, 0.5);
-    padding: 0 4px;
-    border-radius: 3px;
-  }
 
   .ac-card__stars {
     color: #ffd700;
@@ -111,11 +120,6 @@
   font-size: clamp(9px, 0.6vw, 13px);
   width: 100%;
   padding: 0 clamp(4px, 0.3vw, 8px);
-}
-
-.ac-card__cost {
-  color: #999;
-  font-weight: bold;
 }
 
 .ac-card__stars {
@@ -150,10 +154,7 @@
 /* ─── Tooltip ────────────────────────────────────── */
 
 .ac-card-tooltip {
-  background: var(--glass-bg);
-  backdrop-filter: blur(var(--glass-blur-heavy));
-  -webkit-backdrop-filter: blur(var(--glass-blur-heavy));
-  border: 1px solid var(--glass-border);
+  @include glass-panel(var(--glass-blur-heavy));
   border-radius: 10px;
   padding: 10px 14px;
   font-size: clamp(12px, 0.7vw, 14px);
@@ -177,7 +178,7 @@
   &__special {
     margin-top: 8px;
     padding: 6px 8px;
-    background: linear-gradient(135deg, rgba(233, 69, 96, 0.2), rgba(255, 215, 0, 0.2));
+    background: linear-gradient(135deg, rgba(139, 26, 26, 0.2), rgba(200, 146, 42, 0.2));
     border-radius: 6px;
     font-weight: bold;
     font-size: clamp(11px, 0.6vw, 13px);

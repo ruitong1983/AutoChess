@@ -1,0 +1,208 @@
+/* ─── 卡牌详情弹出面板（Apple 毛玻璃风格）─────────── */
+
+.ac-card-detail {
+  position: fixed;
+  z-index: 100;
+  width: 300px;
+  background: rgba(22, 26, 38, 0.92);
+  backdrop-filter: blur(var(--glass-blur-heavy, 40px));
+  -webkit-backdrop-filter: blur(var(--glass-blur-heavy, 40px));
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: var(--elevation-4, 0 24px 48px rgba(0, 0, 0, 0.6));
+  animation: springIn 0.3s var(--spring, cubic-bezier(0.32, 0.72, 0, 1));
+  user-select: none;
+}
+
+/* ─── 标题行 ─────────────────────────────────────── */
+
+.ac-card-detail__header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* 第一行：卡牌身份 */
+.ac-card-detail__identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ac-card-detail__suit {
+  font-size: clamp(18px, 1.2vw, 24px);
+  line-height: 1;
+
+  &.suit-heart { color: #c41e3a; }
+  &.suit-diamond { color: #c8760a; }
+  &.suit-spade { color: #1c1c2a; }
+  &.suit-club { color: #2a6e3a; }
+}
+
+.ac-card-detail__number {
+  font-size: clamp(16px, 1.1vw, 22px);
+  font-weight: 700;
+}
+
+.ac-card-detail__rank {
+  font-size: clamp(12px, 0.75vw, 14px);
+  color: var(--color-text-dim, #999);
+}
+
+.ac-card-detail__stars {
+  font-size: clamp(12px, 0.75vw, 14px);
+  color: var(--color-gold, #ffd700);
+}
+
+/* 第二行：最终数值 + CD（大字突出） */
+.ac-card-detail__final {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0 2px;
+}
+
+.ac-card-detail__effect-value {
+  font-size: clamp(20px, 1.4vw, 28px);
+  font-weight: 900;
+  padding: 4px 12px;
+  border-radius: 8px;
+  letter-spacing: 0.02em;
+
+  &.effect-heal {
+    color: #2e7d32;
+    background: rgba(46, 125, 50, 0.12);
+  }
+
+  &.effect-shield {
+    color: #1a4a7a;
+    background: rgba(26, 74, 122, 0.12);
+  }
+
+  &.effect-attack {
+    color: #9a2020;
+    background: rgba(154, 32, 32, 0.12);
+  }
+
+  &.effect-dot {
+    color: #b8860a;
+    background: rgba(184, 134, 10, 0.12);
+  }
+}
+
+.ac-card-detail__cd {
+  font-size: clamp(16px, 1.1vw, 22px);
+  font-weight: 800;
+  color: var(--color-text-dim, #ccc);
+  font-family: monospace;
+}
+
+/* ─── 区块 ────────────────────────────────────────── */
+
+.ac-card-detail__section {
+  margin-bottom: 10px;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.ac-card-detail__section-title {
+  font-size: clamp(12px, 0.7vw, 14px);
+  font-weight: 600;
+  color: var(--color-text-dim, #999);
+  margin-bottom: 6px;
+  letter-spacing: 0.02em;
+}
+
+/* ─── 窗口牌型（横向一行） ──────────────────────────── */
+
+.ac-card-detail__windows {
+  display: flex;
+  flex-direction: row;
+  gap: 5px;
+}
+
+.ac-card-detail__window {
+  display: flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.04);
+  transition: background 0.2s var(--spring, cubic-bezier(0.32, 0.72, 0, 1)),
+              border-color 0.2s var(--spring),
+              box-shadow 0.2s var(--spring);
+
+  &.is-centered {
+    background: rgba(139, 26, 26, 0.12);
+    border: 1px solid rgba(139, 26, 26, 0.25);
+    box-shadow: 0 0 8px rgba(139, 26, 26, 0.1);
+  }
+}
+
+.ac-card-detail__window-type {
+  font-size: clamp(12px, 0.7vw, 14px);
+  font-weight: 600;
+  color: var(--color-text, #eee);
+}
+
+/* ─── 战斗数值 ──────────────────────────────────────── */
+
+.ac-card-detail__stats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 计算公式行：数值 × 星级 × 倍率 = 结果 */
+.ac-card-detail__formula {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 0;
+  font-size: clamp(14px, 0.9vw, 18px);
+  font-weight: 700;
+}
+
+.ac-card-detail__formula-op {
+  color: var(--color-text-dim, #666);
+  font-weight: 400;
+}
+
+.ac-card-detail__formula-base {
+  color: var(--color-text, #eee);
+}
+
+.ac-card-detail__formula-mult {
+  font-family: monospace;
+  color: var(--color-gold, #ffd700);
+}
+
+.ac-card-detail__formula-result {
+  font-size: clamp(20px, 1.3vw, 26px);
+  font-weight: 900;
+  padding: 0 8px;
+
+  &.effect-heal { color: #2e7d32; }
+  &.effect-shield { color: #1a4a7a; }
+  &.effect-attack { color: #9a2020; }
+  &.effect-dot { color: #b8860a; }
+}
+
+/* 元信息行：CD */
+.ac-card-detail__stats-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+.ac-card-detail__stats-meta .ac-card-detail__cd {
+  font-size: clamp(14px, 0.9vw, 18px);
+}
+
