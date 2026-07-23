@@ -60,6 +60,14 @@ const RANK_CLASS: Record<AcRank, string> = {
   [AcRank.RAINBOW]: 'glow-rainbow ac-card--rank-rainbow',
 };
 
+/** 星级 → 星星颜色 */
+const STAR_COLOR: Record<AcRank, string> = {
+  [AcRank.IRON]: '#888',
+  [AcRank.SILVER]: '#e0e0e0',
+  [AcRank.GOLD]: '#fbbf24',
+  [AcRank.RAINBOW]: '#fbbf24', // 彩虹星级通过 CSS animation 变色
+};
+
 // ─── Props ────────────────────────────────────────────
 
 export interface AcCardSlotProps {
@@ -108,6 +116,8 @@ export function AcCardSlot({
   const numStr = AC_NUMBER_NAMES[card.number] ?? String(card.number);
   const color = SUIT_COLOR[card.suit] ?? '#fff';
   const starCount = card.rank >= 8 ? 4 : card.rank >= 4 ? 3 : card.rank >= 2 ? 2 : 1;
+  const starColor = STAR_COLOR[card.rank] ?? '#fbbf24';
+  const isRainbow = card.rank >= AcRank.RAINBOW;
   const showImg = imgLoaded && !imgError;
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -188,13 +198,13 @@ export function AcCardSlot({
             draggable={false}
           />
           <div className="ac-card__rank-overlay">
-            <span className="ac-card__stars">{'★'.repeat(starCount)}</span>
+            <span className={`ac-card__stars${isRainbow ? ' ac-card__stars--rainbow' : ''}`} style={{ color: starColor }}>{'★'.repeat(starCount)}</span>
           </div>
         </>
       ) : (
         <>
           <div className="ac-card__top">
-            <span className="ac-card__stars">{'★'.repeat(starCount)}</span>
+            <span className={`ac-card__stars${isRainbow ? ' ac-card__stars--rainbow' : ''}`} style={{ color: starColor }}>{'★'.repeat(starCount)}</span>
           </div>
           <div className="ac-card__center">
             <div className="ac-card__number" style={{ color }}>{numStr}</div>
