@@ -1,8 +1,9 @@
 # ⚔️ 自走棋扑克模式 — 战斗动画画面设计
 
 > **建立日期:** 2026-07-21
-> **状态:** 已批准
-> **设计灵感:** 大巴扎（The Bazaar）CD 进度条 + 背包乱斗（Backpack Battles）特效
+> **最后更新:** 2026-07-23
+> **状态:** 已实现（含打击感增强 Phase 2）
+> **设计灵感:** 大巴扎（The Bazaar）CD 进度条 + 背包乱斗（Backpack Battles）特效 + 格斗游戏 Hit-Stop
 > **前置依赖:** 现有 `AcBattleAnimator` 组件（CD 圆环/浮字/HP条）将被全面改造
 
 ---
@@ -486,3 +487,168 @@ AcBattleAnimator (重构)
 | **Phase 4** | 英雄 HUD（HP/护盾/DoT 一体化） | 2 文件 |
 | **Phase 5** | 事件日志 + 时间显示 | 2 文件 |
 | **Phase 6** | 删除旧组件（BattleReplay），整体调优 | 3 文件 |
+
+---
+
+## 十一、🎯 打击感增强（Phase 2 — 2026-07-23 实现）
+
+### 11.1 设计目标
+
+在 Phase 1（CD 圆环 + 浮字 + HP 条）基础上增强**打击感（Hit Feel）**，让每次攻击/治疗/护盾/DoT 都有清晰的物理反馈。
+
+**核心原则：** 参考格斗游戏 Hit-Stop + 动作游戏 Squash & Stretch + 传统自走棋伤害残留，三者结合。
+
+### 11.2 打击链总览
+
+```
+卡牌 CD = 100% → 卡牌脉冲放大（已有）
+  → 投射物飞弹 → 命中 → ⏸️ Hit-Stop 停钟！
+  → 冲击覆盖层闪光 → 目标卡牌 Squash
+  → HP 即时跳变 + Ghost 残留条收缩
+  → 伤害数字爆裂弹射 → 粒子喷射
+  → 屏幕震动 → [若致命一击] 慢动作 + 金色横幅
+```
+
+### 11.3 Hit-Stop 打击停顿
+
+| 属性 | 值 |
+|------|-----|
+| **机制** | RAF 循环 `pauseTotalRef` 累加暂停 ms，`simTime` 冻结不推进 |
+| **普通攻击** | 100ms |
+| **大伤害 (≥80)** | 120ms |
+| **致命一击** | 160ms |
+| **视觉覆盖** | `.ac-impact-flash` 全屏径向渐变，受击方红色调，攻击方白色调 |
+
+### 11.4 投射物抛物线
+
+GSAP `timeline.onUpdate` 实时计算弧线：
+
+```ts
+const arc = Math.sin(p * Math.PI) * (-arcHeight);
+el.style.transform = `translateY(${arc}px) rotate(${rot}deg) scale(${scale})`;
+```
+
+| 效果 | 造型 | 自转 |
+|------|------|------|
+| ATTACK | 菱形刀光 `clip-path` | 0.5 圈 |
+| HEAL | 光球 + `::after` 彗尾 | 1 圈 |
+| SHIELD | 六边形 `clip-path` + 内嵌白六边 | 0.8 圈 |
+| DOT | 火焰弹 `blur(0.5px)` + 闪烁 | 1.5 圈 |
+| FATIGUE | 闪电箭 `clip-path` 锯齿 | 0.2 圈 |
+
+### 11.5 命中粒子 + 爆炸
+
+三阶段命中反馈：
+
+1. **白色闪光** — `ac-hit-flash` 圆形径向渐变
+2. **星爆** — `ac-hit-starburst` 五角星形 clip-path
+3. **类型专属** — slash/heal-wave/shield-ring/fire-burst
+4. **粒子群** — 沿圆周飞散，GSAP `power2.out` 缓出
+
+粒子数量上限 60，按效果类型区分造型（攻击菱形、治疗圆点、护盾方块、DoT 火星）。
+
+### 11.6 卡牌受击 Squash
+
+GSAP 三阶段形变模拟物理受击：
+
+```
+Phase 1 (0.08s): scaleX: 1.2  scaleY: 0.8   ← 压扁
+Phase 2 (0.1s):  scaleX: 1.05 scaleY: 0.95  ← 反弹过冲
+Phase 3 (0.25s): elastic.out(1, 0.3)         ← 弹性归位
+```
+
+同时亮度脉冲：`brightness(1) → 1.8 → 1`
+
+### 11.7 HP Ghost 残留条
+
+双层 HP 条设计：
+
+| 层 | 行为 | 视觉 |
+|----|------|------|
+| 即时层 `.ac-hp-fill` | 伤害/治疗瞬间跳变 | 绿→黄→红渐变（已有） |
+| Ghost 层 `.ac-hp-ghost` | 伤害后 0.5s 缓慢收缩追赶 | 暗红渐变 `rgba(183,28,28,0.8)` |
+
+实现：GSAP `tween` 跟踪 `ghostPlayerRef.current`，`onUpdate` 中 `setGhostPlayerHp()` 触发 React 重渲染。治疗效果时 ghost 立即跟随。
+
+### 11.8 终结技慢动作 + 金色横幅
+
+当攻击/DoT 使对方 HP ≤ 0：
+
+1. **慢动作降速** — `slowMoRef.factor = 0.2`，只推进正常 20% 的时间
+2. **金色横幅** — "⚡ 致命一击!" 弹入，`animation: banner-glow 0.8s` 辉光呼吸
+3. **赢家辉光** — 胜方卡牌 `brightness(1.3) + drop-shadow(0 0 16px gold)`
+4. **输家下坠** — 败方 `opacity: 0.3 + grayscale(0.8) + translateY(20px)` stagger 0.05s
+
+### 11.9 大伤害增强
+
+当单次伤害 ≥ 80 时所有特效升级：
+
+| 维度 | 普通 | 大伤害 | 致命一击 |
+|------|------|--------|---------|
+| Hit-Stop | 100ms | 120ms | 160ms |
+| 粒子数量 | 8-10 | 16-20 | 20+ |
+| 粒子距离 | 25-45px | 40-70px | 40-70px |
+| 屏幕震动 | repeat 5 | repeat 10 | repeat 10 |
+| 飞行速度 | 0.3-0.4s | — | 0.6s |
+| 数字尺寸 | 正常 2x | 3x + 金色边框 | 3x + 金色边框 |
+| 边缘红框 | 无 | `box-shadow` 0.5s | `box-shadow` 0.5s |
+
+### 11.10 DoT 燃烧环
+
+被施加 DoT 的卡牌显示持续旋转燃烧环：
+
+```scss
+.ac-burn-ring {
+  border: 2px solid rgba(255, 145, 0, 0.3);
+  animation: anim-burn-ring-spin 3s linear infinite;
+  &::after { border: 1px dashed rgba(255, 145, 0, 0.15); }
+}
+```
+
+通过 `BurnRingEntry[]` 状态追踪 + `Set<cardId>` 去重，首次 DoT 触发时添加，后续不再重复添加。
+
+### 11.11 屏幕边缘红框
+
+大伤害时战斗容器添加 `.ac-edge-danger` 类：
+
+```scss
+@keyframes anim-edge-danger {
+  20%  { box-shadow: inset 0 0 80px 20px rgba(255,0,0,0.25); }
+  100% { box-shadow: inset 0 0 0px rgba(255,0,0,0); }
+}
+```
+
+400ms 后自动清除，`screenEdgeTimeoutRef` 管理。
+
+### 11.12 高星级辉光
+
+战斗中加入卡牌星级视觉效果：
+
+| 星级 | rank | 效果 |
+|------|------|------|
+| ★ 黑铁 | 1 | 无 |
+| ★★ 白银 | 2 | 无 |
+| ★★★ 黄金 | 4 | 金色渐变轮廓 + `anim-glow-pulse` |
+| ★★★★ 彩虹 | 8 | 彩虹渐变 + `anim-rainbow-shift` 色相循环 |
+
+### 11.13 技术架构
+
+所有特效通过以下机制协同：
+
+1. **特效容器** — `.ac-animator__fx-container` 绝对定位覆盖全战场，`z-index: 15`，所有投射物/粒子/命中特效在此创建
+2. **RAF 时间线** — `currentTime` 驱动一切，Hit-Stop 通过 `pauseTotalRef` 冻结 `simTime`
+3. **GSAP 动效** — 投射物飞行/粒子喷射/卡牌形变均由 GSAP 驱动，独立于 React 渲染循环
+4. **React 状态** — 浮字/燃烧环/冲击覆盖层/终结技横幅等通过 `useState` 管理，`useRef` 跟踪防重复
+5. **CSS 关键帧** — 燃烧环旋转/冲击覆盖层淡出/数字爆裂等由纯 CSS 驱动，零 JS 开销
+6. **性能控制** — `prefersReducedMotion` 检测跳过所有 GSAP 动画，`MAX_PARTICLES = 60` 粒子上限，`setTimeout` 兜底清理 DOM
+
+### 11.14 与原有系统的兼容
+
+| 原有功能 | 兼容性 |
+|---------|--------|
+| CD 圆环 (CdRing) | ✅ 保留不变 |
+| 浮字 (FloatEffect) | ✅ 保留，大伤害时添加 `.is-critical` 修饰符 |
+| HP 条 | ✅ 保留，新增 Ghost 层（可选样式） |
+| 卡牌脉冲 | ✅ 保留，Hit-Stop 期间自然暂停 |
+| 屏幕震动 | ✅ 保留，大伤害时增强 |
+| 胜利/失败庆祝 | ✅ 保留，终结技优先触发 |

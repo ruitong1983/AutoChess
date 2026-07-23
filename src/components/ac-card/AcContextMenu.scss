@@ -48,7 +48,7 @@
     transition: background 0.2s var(--spring);
 
     &:hover {
-      background: rgba(233, 69, 96, 0.2);
+      background: var(--color-crimson-glow);
     }
   }
 }

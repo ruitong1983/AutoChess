@@ -1,4 +1,8 @@
-# Casino Luxe 配色方案 — 赌场奢华风视觉改造
+# [已废弃] Casino Luxe 配色方案 — 赌场奢华风视觉改造
+
+> ⛔ **此方案已废弃。** 2026-07-23 已切换为 **Pixel Candy** 可爱像素风主题。
+> 详见 `DESIGN.md` 和 `.claude/rules/apple-hig-design.md` 中的 Pixel Candy 色板。
+> 保留此文件仅作为历史参考。
 
 > **改造目标**：解决当前 Apple HIG 深色模式配色同质化问题，建立 AutoChess 专属的赌场奢华视觉身份
 

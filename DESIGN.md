@@ -1,7 +1,7 @@
 # AutoChess Design System
 
-> Poker AutoChess — 扑克自走棋 Apple HIG 风格设计规范 · Casino Luxe 赌场奢华配色
-> Based on Apple Human Interface Guidelines · visionOS Glass aesthetic · Dark Mode · Casino Luxe
+> Poker AutoChess — 扑克自走棋 Apple HIG 风格设计规范 · Pixel Candy 可爱像素配色
+> Based on Apple Human Interface Guidelines · visionOS Glass aesthetic · Dark Mode · Pixel Candy
 >
 > **Design Tokens:** `src/styles/global.scss` (CSS variables) · **Design Rules:** `.claude/rules/apple-hig-design.md`
 > **Visual Preview:** Open `design-preview.html` in browser to see color palette and tokens.
@@ -18,11 +18,12 @@
 8. [Buttons](#8-buttons)
 9. [Layout](#9-layout)
 10. [Interactive States](#10-interactive-states)
-11. [Visual Identity](#11-visual-identity--暗色赌场--扑克牌桌)
+11. [Visual Identity](#11-visual-identity--可爱像素--卡牌世界)
 12. [SCSS Mixin System](#12-scss-mixin-system)
 13. [ACSS Utility Classes](#13-acss-utility-classes)
 14. [GSAP Animation System](#14-gsap-animation-system)
 15. [Battle Color Semantics](#15-battle-color-semantics)
+16. [Pixel Accents](#16-pixel-accents)
 
 ---
 
@@ -32,61 +33,64 @@
 
 | Token | Value | Usage |
 |-------|-------|-------|
-| `--color-bg` | `#0c0808` | Page background (warm black) |
-| `--color-surface` | `#1a0e0e` | Deep wine surface panels |
-| `--color-surface-alt` | `#120a0a` | Darker surface variant |
+| `--color-bg` | `#0f0714` | Page background (deep purple-black) |
+| `--color-surface` | `#1e1028` | Dark purple surface panels |
+| `--color-surface-alt` | `#281635` | Medium purple variant |
+| `--color-surface-raised` | `#382045` | Lighter purple for elevated elements |
 
 ### 1.2 Brand & Accent
 
 | Token | Value | Usage |
 |-------|-------|-------|
-| `--color-primary` | `#8b1a1a` | Deep crimson — primary actions, main accent |
-| `--color-primary-hover` | `#c0392b` | Primary hover state |
-| `--color-crimson` | `#8b1a1a` | Brand wine red (alias for primary) |
-| `--color-crimson-hover` | `#c0392b` | Crimson hover |
-| `--color-crimson-glow` | `rgba(139,26,26,0.35)` | Crimson glow for selection states |
-| `--color-secondary` | `#2a1a1a` | Secondary surfaces |
-| `--color-secondary-hover` | `#3a2020` | Secondary hover state |
-| `--color-accent` | `#c8922a` | Dark gold — links, highlights |
+| `--color-primary` | `#ff7a8a` | 🎀 Coral pink — primary actions, main accent |
+| `--color-primary-hover` | `#ff95a3` | Primary hover state |
+| `--color-candy-pink` | `#ff7a8a` | Coral pink (alias for primary) |
+| `--color-candy-pink-glow` | `rgba(255,122,138,0.35)` | Pink glow for selection states |
+| `--color-secondary` | `#c084fc` | 💜 Soft purple |
+| `--color-secondary-hover` | `#d8b4fe` | Purple hover state |
+| `--color-accent` | `#fbbf24` | 🌟 Warm yellow — links, highlights |
 
 ### 1.3 Semantic Colors
 
 | Token | Value | Source | Usage |
 |-------|-------|--------|-------|
-| `--color-success` | `#2e7d32` | Dark green | Success, HP healed |
-| `--color-warning` | `#b8860a` | Dark gold-orange | Warnings, mid-HP |
-| `--color-error` | `#9a2020` | Deep red | Errors, damage taken |
-| `--color-gold` | `#c8922a` | — | General gold accent |
-| `--color-gold-strong` | `#c8922a` | — | Strong dark gold |
-| `--color-gold-light` | `#dbb042` | — | Bright gold (VS/stars/premium) |
-| `--color-gold-glow` | `rgba(200,146,42,0.35)` | — | Gold glow effect |
-| `--color-silver` | `#9a9a9a` | — | Silver rank, secondary |
+| `--color-success` | `#34d399` | Mint green | Success, HP healed |
+| `--color-warning` | `#fbbf24` | Warm yellow | Warnings, mid-HP |
+| `--color-error` | `#f87171` | Soft red | Errors, damage taken |
+| `--color-gold` | `#fbbf24` | ⭐ Star yellow | General gold accent, stars |
+| `--color-gold-light` | `#fcd34d` | — | Bright gold (VS/stars/premium) |
+| `--color-gold-glow` | `rgba(251,191,36,0.35)` | — | Gold glow effect |
+| `--color-silver` | `#c0c0c0` | — | Silver rank, secondary |
 
 ### 1.4 Card Suit Colors
 
 | Suit | Token | Value | Texture |
 |------|-------|-------|---------|
-| ♥ Heart | `--color-heart` | `#c41e3a` | Deep red velvet |
-| ♦ Diamond | `--color-diamond` | `#c8760a` | Amber gold |
-| ♠ Spade | `--color-spade` | `#1c1c2a` | Ebony wood |
-| ♣ Club | `--color-club` | `#2a6e3a` | Dark green chip |
+| ♥ Heart | `--color-heart` | `#ff7a8a` | Warm pink |
+| ♦ Diamond | `--color-diamond` | `#fbbf24` | Bright yellow |
+| ♠ Spade | `--color-spade` | `#818cf8` | Periwinkle blue |
+| ♣ Club | `--color-club` | `#34d399` | Mint green |
 
-### 1.5 Casino-Specific Tokens
+### 1.5 Pixel Candy Tokens
 
 | Token | Value | Usage |
 |-------|-------|-------|
-| `--color-felt` | `#1a5c2a` | Green felt (board overlay) |
-| `--color-felt-light` | `#2d7a3e` | Felt highlight |
-| `--color-felt-glow` | `rgba(26,92,42,0.25)` | Felt glow |
-| `--color-navy` | `#1a2a4a` | Info panel dark blue |
-| `--color-navy-light` | `#2a4a7a` | Navy highlight |
+| `--color-candy-pink` | `#ff7a8a` | Coral pink (primary alias) |
+| `--color-candy-pink-hover` | `#ff95a3` | Pink hover |
+| `--color-candy-pink-glow` | `rgba(255,122,138,0.35)` | Pink selection glow |
+| `--color-candy-purple` | `#c084fc` | Soft purple accent |
+| `--color-candy-yellow` | `#fbbf24` | Warm yellow |
+| `--color-candy-mint` | `#34d399` | Mint green |
+| `--color-felt` | `#1a2a3a` | Dark teal felt (board overlay) |
+| `--color-felt-light` | `#2d4a5a` | Felt highlight |
+| `--color-felt-glow` | `rgba(26,42,58,0.25)` | Felt glow |
 
 ### 1.6 Text
 
 | Token | Value | Usage |
 |-------|-------|-------|
-| `--color-text` | `#e8e8e8` | Primary text (light grey) |
-| `--color-text-dim` | `#8899aa` | Secondary text, hints, labels |
+| `--color-text` | `#eee6f5` | Primary text (lavender white) |
+| `--color-text-dim` | `#9a8aaa` | Secondary text, hints, labels |
 
 ### 1.7 Star Rank Glow Effects
 
@@ -94,8 +98,8 @@
 |------|-----------|--------|
 | ★ Iron | `.glow-iron` | `0 0 6px rgba(150, 150, 150, 0.3)` |
 | ★★ Silver | `.glow-silver` | `0 0 8px rgba(192, 192, 192, 0.5)` |
-| ★★★ Gold | `.glow-gold` | `0 0 12px rgba(219, 176, 66, 0.6)` |
-| ★★★★ Rainbow | `.glow-rainbow` | `0 0 16px rgba(255, 0, 255, 0.7), 0 0 24px rgba(0, 255, 255, 0.5)` |
+| ★★★ Gold | `.glow-gold` | `0 0 12px rgba(251, 191, 36, 0.6)` |
+| ★★★★ Rainbow | `.glow-rainbow` | `0 0 16px rgba(255, 122, 138, 0.5), 0 0 24px rgba(192, 132, 252, 0.5)` |
 
 ---
 
@@ -123,7 +127,27 @@ font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
 | `--font-lg` | `clamp(18px, 1.3vw, 24px)` | ~25px | Section titles |
 | `--font-xl` | `clamp(24px, 1.8vw, 36px)` | ~35px | Hero / big numbers |
 
-### 2.3 Font Weights
+### 2.3 Pixel Font Tokens (Pixel Candy)
+
+| Token | Font | Usage |
+|-------|------|-------|
+| `--font-pixel-heading` | `'Press Start 2P', cursive, 'PingFang SC', sans-serif` | Titles, star ranks, hand types, settlement results |
+| `--font-pixel-mono` | `'VT323', monospace` | HP numbers, gold amounts, stat values, timers |
+
+**Usage rules:**
+- `Press Start 2P` — **display only**: game result ("胜利！"/"败北"), 牌型名称, 星级显示, 结算大标题
+- `VT323` — **数字专用**: HP/金币/统计数值/战斗时长
+- 中文内容、按钮文字、面板标题、说明文字 **不应用像素字体**（保持 SF Pro / PingFang SC 保证可读性）
+- 像素字体通过 Google Fonts CDN 加载，在 `index.html` 中 preconnect
+
+**加载方式：**
+```html
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+```
+
+### 2.4 Font Weights
 
 | Weight | Usage |
 |--------|-------|
@@ -148,11 +172,17 @@ font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
 
 ### 3.2 Gap System
 
-| Context | CSS | @1920px |
-|---------|-----|---------|
-| Card grid gap | `clamp(6px, 0.5vw, 12px)` | ~10px |
+| Token | CSS | @1920px | Usage |
+|-------|-----|---------|-------|
+| `--gap-tiny` | `clamp(4px, 0.3vw, 8px)` | ~6px | Micro spacing, badge gaps |
+| `--gap-small` | `clamp(6px, 0.5vw, 12px)` | ~10px | Card grid gap, tight rows |
+| `--gap-medium` | `clamp(10px, 0.8vw, 16px)` | ~15px | Section spacing, panel gaps |
+| `--gap-large` | `clamp(12px, 1vw, 20px)` | ~19px | Large section separators |
+| Context | Resolution | @1920px |
+|---------|-----------|---------|
+| Card grid gap | `var(--gap-small)` | ~10px |
 | Panel padding | `clamp(8px, 0.6vw, 14px)` | ~12px |
-| Section spacing | `clamp(12px, 1vw, 20px)` | ~19px |
+| Section spacing | `var(--gap-large)` | ~19px |
 
 - All spacing uses `clamp()` for viewport responsiveness
 - 1920×1080 is the primary target resolution
@@ -222,7 +252,25 @@ font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
 animation: springIn 0.35s var(--spring);
 ```
 
-### 5.3 Transition Patterns
+### 5.3 Pixel Step Animations (Pixel Candy)
+
+| Token | Value | Usage |
+|-------|-------|-------|
+| `--pixel-step-2` | `steps(2, end)` | HP change tick, binary switch effects |
+| `--pixel-step-3` | `steps(3, end)` | Star rank upgrade animation |
+| `--pixel-step-4` | `steps(4, end)` | Shop card appear, settlement flash, gold pop |
+| `--pixel-step-8` | `steps(8, end)` | Smoother retro transitions |
+
+**Usage pattern:**
+```css
+.shop__item {
+  animation: springIn 0.35s var(--pixel-step-4) both;
+}
+```
+
+**原则：** 像素步进仅用于**游戏内数值反馈和装饰性动画**（翻牌、升级、弹数字）。面板出现、拖拽交互、战斗入场等核心交互保持 `var(--spring)` 弹簧曲线。
+
+### 5.4 Transition Patterns
 
 - **Interactive elements:** `0.25s var(--spring)` (hover, active)
 - **HP bars:** `0.6s var(--spring)` (smooth health changes)
@@ -232,16 +280,32 @@ animation: springIn 0.35s var(--spring);
 
 ## 6. Borders & Radius
 
-| Context | Radius | Notes |
-|---------|--------|-------|
-| Standard buttons | `10px` | Apple default |
-| Large buttons | `14px` | `.ac-btn--lg` |
-| Small buttons | `8px` | `.ac-btn--small` |
-| Tiny buttons | `6px` | `.ac-btn--tiny` |
-| Input fields | `10px` | Matches button radius |
-| HP bars | `999px` | Pill shape |
-| Badges | `4px` | Small info chips |
-| Panels | inherited | Following glass border |
+### 6.1 Radius Token System
+
+| Token | Value | Usage |
+|-------|-------|-------|
+| `--radius-section` | `12px` | Section containers |
+| `--radius-panel` | `14px` | Large panels, modals |
+| `--radius-card` | `clamp(6px, 0.5vw, 10px)` | Card slots |
+| `--radius-pill` | `999px` | HP bars, badges |
+| `--radius-btn` | `10px` | Standard buttons (Apple default) |
+| `--radius-btn-lg` | `14px` | Large buttons `.ac-btn--lg` |
+| `--radius-btn-sm` | `8px` | Small buttons `.ac-btn--small` |
+
+### 6.2 Contextual Radius Map
+
+| Context | Variable | Value | Notes |
+|---------|----------|-------|-------|
+| Standard buttons | `var(--radius-btn)` | `10px` | Apple default |
+| Large buttons | `var(--radius-btn-lg)` | `14px` | `.ac-btn--lg` |
+| Small buttons | `var(--radius-btn-sm)` | `8px` | `.ac-btn--small` |
+| Tiny buttons | — | `6px` | `.ac-btn--tiny` |
+| Input fields | `var(--radius-btn)` | `10px` | Matches button radius |
+| HP bars | `var(--radius-pill)` | `999px` | Pill shape |
+| Badges | — | `4px` | Small info chips |
+| Panels | `var(--radius-panel)` | `14px` | Glass panel containers |
+| Sections | `var(--radius-section)` | `12px` | Nested section blocks |
+| Card slots | `var(--radius-card)` | clamp | Responsive card corners |
 
 ---
 
@@ -361,12 +425,12 @@ animation: springIn 0.35s var(--spring);
 
 ```css
 :focus-visible {
-  outline: 2px solid var(--color-gold-light, #dbb042);
+  outline: 2px solid var(--color-primary, #ff7a8a);
   outline-offset: 2px;
 }
 ```
 
-- Gold outline for keyboard navigation (PC requirement)
+- Pink outline for keyboard navigation (PC requirement)
 
 ### 10.2 Hover (PC primary)
 
@@ -385,7 +449,7 @@ box-shadow: var(--elevation-1);
 ### 10.4 Drag & Drop
 
 - HTML5 native drag-and-drop
-- Drag-over targets: crimson outline `rgba(139, 26, 26, 0.3)` + crimson tint background
+- Drag-over targets: pink outline `rgba(255, 122, 138, 0.3)` + pink tint background
 - Drag source: reduced opacity (0.5)
 
 ### 10.5 Scrollbar (Apple slim style)
@@ -417,26 +481,26 @@ box-shadow: var(--elevation-1);
 
 ---
 
-## 11. Visual Identity — 暗色赌场 · 扑克牌桌
+## 11. Visual Identity — 可爱像素 · 卡牌世界
 
 ### 11.1 Theme Concept
 
-The game's visual identity blends **Apple HIG dark mode** with **casino luxury + board game warmth**:
+The game's visual identity blends **Apple HIG dark mode** with **cute pixel-art charm + candy colors**:
 
 | Element | Inspiration | Implementation |
 |---------|------------|---------------|
-| Background | Warm black `#0c0808` | `--color-bg` + checkerboard pattern overlay |
-| Board | Green felt poker table | `rgba(26, 92, 42, 0.12)` gradient overlay on `.ac-hand-board` |
-| Shop | Casino carpet | Subtle `rgba(139, 26, 26, 0.08)` radial gradient on left panel |
-| VS | Neon casino sign | `--gradient-gold` text + glow |
-| Titles | Gold foil | `--gradient-gold` text on `.ac-preview__best` |
-| Scoreboard | Sports/casino score display | Tabular numbers, gold accents, compact rows |
-| Cards | Standard poker deck | PNG assets, rank glow, image outline |
+| Background | Deep purple-black `#0f0714` | `--color-bg` + subtle pixel grid overlay |
+| Board | Dark teal felt table | `rgba(26, 42, 58, 0.12)` overlay on `.ac-hand-board` |
+| Shop | Candy shop window | Subtle `rgba(255, 122, 138, 0.06)` radial gradient |
+| VS | Sparkle sign | `--gradient-primary` text + glow |
+| Titles | Candy wrapper | `--gradient-primary` text on `.ac-preview__best` |
+| Scoreboard | Game score display | Tabular numbers, pink accents, compact rows |
+| Cards | Cute Bear poker deck | PNG pixel-art assets, rank glow, image outline |
 
-### 11.2 Golden Gradient
+### 11.2 Primary Gradient
 
 ```css
---gradient-gold: linear-gradient(135deg, #dbb042 0%, #c8922a 50%, #dbb042 100%);
+--gradient-primary: linear-gradient(135deg, #ff7a8a 0%, #c084fc 100%);
 ```
 
 Used on: VS text, best hand preview, premium titles.
@@ -444,11 +508,11 @@ Used on: VS text, best hand preview, premium titles.
 Usage pattern:
 ```css
 .element {
-  background: var(--gradient-gold);
+  background: var(--gradient-primary);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
-  filter: drop-shadow(0 0 12px rgba(200, 146, 42, 0.4));
+  filter: drop-shadow(0 0 12px rgba(255, 122, 138, 0.4));
 }
 ```
 
@@ -538,15 +602,48 @@ tl.to(cardEl, { scale: 1.2, duration: 0.15 })
 
 | Token | Hex | Usage |
 |-------|-----|-------|
-| `--color-battle-heal` | `#2e7d32` | Healing float text, HP bar green |
-| `--color-battle-shield` | `#1a4a7a` | Shield float text, shield bar |
-| `--color-battle-attack` | `#c41e3a` | Attack float text, damage effects |
-| `--color-battle-dot` | `#b8860a` | DoT float text, burn effects |
+| `--color-battle-heal` | `#34d399` | 💚 Healing float text, HP bar mint |
+| `--color-battle-shield` | `#60a5fa` | 🔵 Shield float text, shield blue |
+| `--color-battle-attack` | `#ff7a8a` | 🔴 Attack float text, damage pink (matches primary) |
+| `--color-battle-dot` | `#a78bfa` | 🟣 DoT float text, poison purple |
 
-These replace previously hardcoded hex values across 5 battle component files.
+Hardcoded SCSS equivalents in `AcBattleAnimator.scss` for rgba() interpolation.
 
 ---
 
 > **Generated for awesome-design-md compatibility**
-> Based on Apple Human Interface Guidelines · AutoChess Poker Mode
+> Based on Apple Human Interface Guidelines · AutoChess Poker Mode · Pixel Candy
 > Last updated: 2026-07-23
+
+---
+
+## 16. Pixel Accents
+
+### 16.1 Design Principle
+
+Pixel Candy 采用 **"Apple HIG 骨架 + 像素调味"** 策略。核心交互结构保持 visionOS 玻璃态和 Spring 弹簧曲线，仅在以下特定层面加入像素元素：
+
+| 层面 | 策略 | 说明 |
+|------|------|------|
+| 🅰 字体 | **像素显示字体** | 游戏内标题/星级/牌型/结算用 Press Start 2P；数字用 VT323 |
+| 🅱 动画 | **选择性步进** | 翻牌/升级/弹数字 4 帧步进；核心交互保持 Spring |
+| 🅲 边框 | **像素边缘（规划中）** | 星级徽章阶梯式像素圆角，卡牌双层像素边框 |
+
+### 16.2 像素调味适用范围
+
+| 组件 | 像素字体 | 步进动画 | 备注 |
+|------|---------|---------|------|
+| AcTopBar HP/金币 | ✅ VT323 | — | 数字改为像素等宽 |
+| AcHandPreview 牌型 | ✅ Press Start 2P | — | 仅最佳牌型名称 |
+| AcCardSlot 星级 | ✅ Press Start 2P | — | 星级徽标 |
+| AcBattleSettlement 胜负 | ✅ Press Start 2P | ✅ steps(4) | 标题 + 步进入场 |
+| AcBattleSettlement 统计 | ✅ VT323 | — | 数值列 |
+| AcShopPanel 商品 | ✅ VT323 | ✅ steps(4) | 价格 + 翻牌出现 |
+| 按钮/面板/菜单 | ❌ 系统字体 | ❌ Spring | 保持可读性 |
+| 中文内容 | ❌ PingFang SC | — | 像素字体不覆盖中文 |
+
+### 16.3 像素字体性能
+
+- 通过 Google Fonts CDN 加载（`index.html` preconnect + preload）
+- `font-display: swap` 保证文本在字体加载完成前可读
+- 中文回退走系统字体栈（PingFang SC / Microsoft YaHei）

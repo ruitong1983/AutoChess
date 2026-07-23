@@ -10,7 +10,7 @@
   width: var(--card-width);
   height: var(--card-height);
   border-radius: var(--radius-card);
-  background: #fff;
+  background: var(--color-surface, #1e1028);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -33,7 +33,7 @@
     box-shadow: var(--elevation-3), 0 0 20px rgba(255, 255, 255, 0.08);
   }
 
-  // 选中态：Casino Luxe 酒红光晕 + 白边补偿
+  // 选中态：Pixel Candy 粉色辉光 + 白边补偿
   &.is-selected {
     transform: translateY(-14px) scale(1.04);
     border-color: var(--color-crimson) !important;
@@ -103,11 +103,21 @@
   z-index: 1;
 
   .ac-card__stars {
-    color: #ffd700;
+    font-family: var(--font-pixel-heading);
+    font-size: clamp(7px, 0.45vw, 10px);
+    color: var(--color-gold-light, #fcd34d);
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
     background: rgba(0, 0, 0, 0.5);
     padding: 0 4px;
     border-radius: 3px;
+    // 星级变化时像素步进弹出
+    animation: star-pop 0.3s var(--pixel-step-3);
+  }
+
+  @keyframes star-pop {
+    0%   { transform: scale(0.5); opacity: 0.3; }
+    50%  { transform: scale(1.3); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
   }
 }
 
@@ -123,7 +133,7 @@
 }
 
 .ac-card__stars {
-  color: #ffd700;
+  color: var(--color-gold-light, #fcd34d);
   margin-left: auto;
 }
 
@@ -178,7 +188,7 @@
   &__special {
     margin-top: 8px;
     padding: 6px 8px;
-    background: linear-gradient(135deg, rgba(139, 26, 26, 0.2), rgba(200, 146, 42, 0.2));
+    background: linear-gradient(135deg, rgba(255, 122, 138, 0.2), rgba(251, 191, 36, 0.2));
     border-radius: 6px;
     font-weight: bold;
     font-size: clamp(11px, 0.6vw, 13px);

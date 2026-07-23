@@ -3,36 +3,148 @@
  *
  * 纯函数。输入双方各 9 张牌 → 时间线战斗模拟 → 胜负结果。
  * CD = 牌面数值(秒)，永久站场，自动触发。
+ *
+ * 牌型加成系统：
+ * - 窗口内：只有关键牌享受窗口倍率（高牌无关键牌）
+ * - 溢出：低牌型（一对/两对/三条/顺子/同花）可按不同规则溢出到窗口外
+ * - 所有倍率合并列表按 0.5^index 衰减叠加
  */
 import type { AcCard } from '../types/card.js';
-import { getCost, getEffectType, AcEffectType } from '../types/card.js';
+import { getEffectType, AcEffectType } from '../types/card.js';
 import { evaluateWindows } from './hand-evaluator.js';
-import type { BattleResult, BattleEvent, HeroBattleState, StateSnapshot } from '../types/golem.js';
+import type { WindowResult, BattleResult, BattleEvent, HeroBattleState, StateSnapshot } from '../types/golem.js';
 
 // ─── 常量 ────────────────────────────────────────────
 
-const INITIAL_HP = 20;
-const BATTLE_TIME_LIMIT = 120; // 120 秒安全上限
+const INITIAL_HP = 300;
+const BATTLE_TIME_LIMIT = 60; // 60 秒安全上限
+const MULTIPLIER_DECAY = 0.5;  // 倍率叠加衰减系数
 
 // ─── 辅助函数 ────────────────────────────────────────
 
-/** 单张牌在一个窗口中的参与范围 */
-function getCardWindows(cardIndex: number): number[] {
-  const windows: number[] = [];
-  for (let w = 0; w <= 4; w++) {
-    if (cardIndex >= w && cardIndex <= w + 4) {
-      windows.push(w);
-    }
+/** 获取窗口对应的 5 个棋盘位置 */
+function getWindowBoardPositions(startIndex: number): number[] {
+  return [startIndex, startIndex + 1, startIndex + 2, startIndex + 3, startIndex + 4];
+}
+
+/** 多倍率叠加：从高到低以 decay 衰减 */
+export function calcStackedMultiplier(multipliers: number[]): number {
+  if (multipliers.length === 0) return 0;
+  const sorted = [...multipliers].sort((a, b) => b - a);
+  let total = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    total += sorted[i] * Math.pow(MULTIPLIER_DECAY, i);
   }
-  return windows;
+  return total;
 }
 
 /** 计算单张牌的效果值 */
-function calcEffectValue(card: AcCard, windowMultipliers: number[]): number {
-  if (windowMultipliers.length === 0) return 0;
-  // 取该牌所在窗口的最大倍率
-  const bestMult = Math.max(...windowMultipliers);
-  return card.number * card.rank * bestMult;
+function calcEffectValue(card: AcCard, allMultipliers: number[]): number {
+  const totalMult = calcStackedMultiplier(allMultipliers);
+  return card.number * card.rank * totalMult;
+}
+
+// ─── 溢出计算 ────────────────────────────────────────
+
+/**
+ * 计算一个窗口的溢出目标
+ * @returns Map<棋盘位置, 溢出倍率>
+ */
+function computeWindowOverflow(
+  window: WindowResult,
+  allCards: (AcCard | null)[],
+): Map<number, number> {
+  const targets = new Map<number, number>();
+  if (!window.overflowRule) return targets;
+
+  const rule = window.overflowRule;
+  const windowBoardPositions = new Set(getWindowBoardPositions(window.startIndex));
+
+  for (let pos = 0; pos < 9; pos++) {
+    const card = allCards[pos];
+    if (!card || windowBoardPositions.has(pos)) continue;
+
+    switch (rule.type) {
+      case 'adjacent': {
+        const leftEdge = window.startIndex;
+        const rightEdge = window.startIndex + 4;
+        if (pos === leftEdge - 1 || pos === rightEdge + 1) {
+          targets.set(pos, rule.multiplier);
+        }
+        break;
+      }
+      case 'even':
+        if (card.number % 2 === 0) targets.set(pos, rule.multiplier);
+        break;
+      case 'odd':
+        if (card.number % 2 !== 0) targets.set(pos, rule.multiplier);
+        break;
+      case 'range':
+        if (rule.rangeMin !== undefined && rule.rangeMax !== undefined) {
+          if (card.number > rule.rangeMin && card.number < rule.rangeMax) {
+            targets.set(pos, rule.multiplier);
+          }
+        }
+        break;
+      case 'suit':
+        if (rule.suit !== undefined && card.suit === rule.suit) {
+          targets.set(pos, rule.multiplier);
+        }
+        break;
+    }
+  }
+
+  return targets;
+}
+
+/**
+ * 计算所有窗口的总溢出
+ * @returns Map<棋盘位置, 溢出倍率数组>
+ */
+function computeAllOverflow(
+  windows: WindowResult[],
+  allCards: (AcCard | null)[],
+): Map<number, number[]> {
+  const overflowMap = new Map<number, number[]>();
+
+  for (const w of windows) {
+    const result = computeWindowOverflow(w, allCards);
+    for (const [pos, mult] of result) {
+      const existing = overflowMap.get(pos) ?? [];
+      existing.push(mult);
+      overflowMap.set(pos, existing);
+    }
+  }
+
+  return overflowMap;
+}
+
+/**
+ * 收集一张牌的所有倍率（窗口关键牌倍率 + 溢出倍率）
+ */
+function collectAllMultipliers(
+  cardIndex: number,
+  windows: WindowResult[],
+  allOverflow: Map<number, number[]>,
+): number[] {
+  const mults: number[] = [];
+
+  // 1. 窗口关键牌倍率
+  for (const w of windows) {
+    const windowPositions = getWindowBoardPositions(w.startIndex);
+    const posInWindow = windowPositions.indexOf(cardIndex);
+    if (posInWindow !== -1 && w.keyCardWindowIndices.includes(posInWindow)) {
+      mults.push(w.multiplier);
+    }
+  }
+
+  // 2. 溢出倍率
+  const overflowMults = allOverflow.get(cardIndex);
+  if (overflowMults) {
+    mults.push(...overflowMults);
+  }
+
+  return mults;
 }
 
 // ─── 战斗模拟 ────────────────────────────────────────
@@ -42,7 +154,6 @@ interface CardState {
   nextTriggerTime: number;
   effectType: AcEffectType;
   baseEffectValue: number;
-  cost: number;
 }
 
 /**
@@ -60,22 +171,21 @@ export function resolveBattle(
   const playerWindows = evaluateWindows(playerCards);
   const opponentWindows = evaluateWindows(opponentCards);
 
-  const playerMultByWindow = playerWindows.map(w => w.multiplier);
-  const opponentMultByWindow = opponentWindows.map(w => w.multiplier);
+  // 2. 计算双方溢出目标
+  const playerOverflow = computeAllOverflow(playerWindows, playerCards);
+  const opponentOverflow = computeAllOverflow(opponentWindows, opponentCards);
 
-  // 2. 初始化卡牌状态（跳过 null 空位）
+  // 3. 初始化卡牌状态（跳过 null 空位）
   const playerCardsState: CardState[] = [];
   for (let i = 0; i < playerCards.length; i++) {
     const c = playerCards[i];
     if (!c) continue;
-    const windows = getCardWindows(i);
-    const mults = windows.map(w => playerMultByWindow[w]);
+    const allMults = collectAllMultipliers(i, playerWindows, playerOverflow);
     playerCardsState.push({
       card: c,
       nextTriggerTime: c.number,
       effectType: getEffectType(c.suit),
-      baseEffectValue: calcEffectValue(c, mults),
-      cost: getCost(c.number),
+      baseEffectValue: calcEffectValue(c, allMults),
     });
   }
 
@@ -83,22 +193,20 @@ export function resolveBattle(
   for (let i = 0; i < opponentCards.length; i++) {
     const c = opponentCards[i];
     if (!c) continue;
-    const windows = getCardWindows(i);
-    const mults = windows.map(w => opponentMultByWindow[w]);
+    const allMults = collectAllMultipliers(i, opponentWindows, opponentOverflow);
     opponentCardsState.push({
       card: c,
       nextTriggerTime: c.number,
       effectType: getEffectType(c.suit),
-      baseEffectValue: calcEffectValue(c, mults),
-      cost: getCost(c.number),
+      baseEffectValue: calcEffectValue(c, allMults),
     });
   }
 
-  // 3. 初始化英雄状态
+  // 4. 初始化英雄状态
   const player: HeroBattleState = { hp: INITIAL_HP, shield: 0, dotStack: [] };
   const opponent: HeroBattleState = { hp: INITIAL_HP, shield: 0, dotStack: [] };
 
-  // 4. 战斗模拟
+  // 5. 战斗模拟
   const events: BattleEvent[] = [];
   const states: StateSnapshot[] = [];
   let time = 0;
@@ -119,25 +227,21 @@ export function resolveBattle(
   while (time < BATTLE_TIME_LIMIT) {
     time = Math.round((time + dt) * 10) / 10;
 
-    // 4a. 处理 DoT 每秒伤害
+    // 5a. 处理 DoT 每秒伤害
     const prevSecond = Math.floor(time - dt);
     const currentSecond = Math.floor(time);
     if (currentSecond > prevSecond) {
-      // 玩家 DoT 对对手造成伤害
       applyDotTick(opponent, 'player', time, events);
-      // 对手 DoT 对玩家造成伤害
       applyDotTick(player, 'opponent', time, events);
       pushState(time);
 
-      // 检查是否战败
       if (checkDefeat(player, opponent, time, events)) {
         states.push({ time, playerHp: player.hp, opponentHp: opponent.hp, playerShield: player.shield, opponentShield: opponent.shield });
         return buildResult(player, opponent, time, events, states);
       }
     }
 
-    // 4b. 处理卡牌 CD 触发
-    // 玩家卡牌
+    // 5b. 处理卡牌 CD 触发
     for (const cs of playerCardsState) {
       if (time >= cs.nextTriggerTime) {
         triggerCard(cs, player, opponent, 'player', time, events);
@@ -150,7 +254,6 @@ export function resolveBattle(
       }
     }
 
-    // 对手卡牌
     for (const cs of opponentCardsState) {
       if (time >= cs.nextTriggerTime) {
         triggerCard(cs, opponent, player, 'opponent', time, events);
@@ -164,8 +267,22 @@ export function resolveBattle(
     }
   }
 
-  // 超时：HP 高者胜
-  states.push({ time, playerHp: player.hp, opponentHp: opponent.hp, playerShield: player.shield, opponentShield: opponent.shield });
+  // 超时 → 疲劳阶段：每秒递增真实伤害，至死方休
+  let fatigueDmg = 5;
+  while (player.hp > 0 && opponent.hp > 0) {
+    time = Math.round((time + 1) * 10) / 10;
+
+    // 双方同时承受真实伤害（无视护盾）
+    player.hp = Math.max(0, player.hp - fatigueDmg);
+    opponent.hp = Math.max(0, opponent.hp - fatigueDmg);
+
+    events.push({ time, cardId: 'fatigue', effectType: AcEffectType.FATIGUE, effectValue: fatigueDmg, source: 'player' });
+    events.push({ time, cardId: 'fatigue', effectType: AcEffectType.FATIGUE, effectValue: fatigueDmg, source: 'opponent' });
+    states.push({ time, playerHp: player.hp, opponentHp: opponent.hp, playerShield: player.shield, opponentShield: opponent.shield });
+
+    fatigueDmg += 5;
+  }
+
   return buildResult(player, opponent, time, events, states);
 }
 
@@ -191,8 +308,9 @@ function triggerCard(
     }
 
     case AcEffectType.SHIELD: {
-      owner.shield += ev;
-      events.push({ time, cardId: cs.card.id, effectType: AcEffectType.SHIELD, effectValue: ev, source });
+      const shieldAmount = cs.card.number === 14 ? ev * 2 : ev; // ♦A 护盾翻倍
+      owner.shield += shieldAmount;
+      events.push({ time, cardId: cs.card.id, effectType: AcEffectType.SHIELD, effectValue: shieldAmount, source });
       break;
     }
 
@@ -203,7 +321,6 @@ function triggerCard(
         const pierce = Math.floor(enemy.shield * 0.5);
         damage += pierce;
       }
-      // 先扣护盾
       if (enemy.shield > 0) {
         const shieldAbsorb = Math.min(enemy.shield, damage);
         enemy.shield -= shieldAbsorb;
@@ -215,7 +332,6 @@ function triggerCard(
     }
 
     case AcEffectType.DOT: {
-      // ♣A DoT 无限叠加（无时间限制）
       const duration = cs.card.number === 14 ? Infinity : 8;
       enemy.dotStack.push({
         sourceCardId: cs.card.id,
@@ -237,8 +353,9 @@ function applyDotTick(
 ): void {
   let totalDmg = 0;
   for (const dot of target.dotStack) {
-    totalDmg += dot.damagePerSecond;
-
+    totalDmg += Math.max(0, dot.damagePerSecond);
+    dot.damagePerSecond -= 1;
+    if (dot.damagePerSecond < 0) dot.damagePerSecond = 0;
     if (dot.remainingDuration !== Infinity) {
       dot.remainingDuration -= 1;
     }
@@ -279,13 +396,12 @@ function buildResult(
 
   let winner: 'player' | 'opponent';
   if (opponentDead && playerDead) {
-    winner = 'player'; // Double KO → 玩家胜
+    winner = 'player';
   } else if (opponentDead) {
     winner = 'player';
   } else if (playerDead) {
     winner = 'opponent';
   } else {
-    // 超时，HP 高者胜
     winner = player.hp >= opponent.hp ? 'player' : 'opponent';
   }
 
@@ -309,7 +425,7 @@ export function calculateGolem(cards: (AcCard | null)[]): { hp: number; attack: 
   if (cards.length !== 9) return { hp: 0, attack: 0, shield: 0, dot: 0 };
 
   const windows = evaluateWindows(cards);
-  const multByWindow = windows.map(w => w.multiplier);
+  const overflow = computeAllOverflow(windows, cards);
 
   let totalHeal = 0;
   let totalAttack = 0;
@@ -319,16 +435,15 @@ export function calculateGolem(cards: (AcCard | null)[]): { hp: number; attack: 
   for (let i = 0; i < cards.length; i++) {
     const card = cards[i];
     if (!card) continue;
-    const cardWindows = getCardWindows(i);
-    const mults = cardWindows.map(w => multByWindow[w]);
-    const bestMult = mults.length > 0 ? Math.max(...mults) : 0;
-    const effectValue = card.number * card.rank * bestMult;
+    const allMults = collectAllMultipliers(i, windows, overflow);
+    const effectValue = card.number * card.rank * calcStackedMultiplier(allMults);
 
     switch (getEffectType(card.suit)) {
       case AcEffectType.HEAL: totalHeal += effectValue; break;
       case AcEffectType.SHIELD: totalShield += effectValue; break;
       case AcEffectType.ATTACK: totalAttack += effectValue; break;
       case AcEffectType.DOT: totalDot += effectValue; break;
+      case AcEffectType.FATIGUE: break; // 由超时触发，非卡牌效果
     }
   }
 

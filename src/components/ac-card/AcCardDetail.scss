@@ -4,7 +4,7 @@
   position: fixed;
   z-index: 100;
   width: 300px;
-  background: rgba(22, 26, 38, 0.92);
+  background: var(--glass-bg, rgba(30, 12, 12, 0.68));
   backdrop-filter: blur(var(--glass-blur-heavy, 40px));
   -webkit-backdrop-filter: blur(var(--glass-blur-heavy, 40px));
   border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
@@ -37,10 +37,10 @@
   font-size: clamp(18px, 1.2vw, 24px);
   line-height: 1;
 
-  &.suit-heart { color: #c41e3a; }
-  &.suit-diamond { color: #c8760a; }
-  &.suit-spade { color: #1c1c2a; }
-  &.suit-club { color: #2a6e3a; }
+  &.suit-heart { color: var(--color-heart); }
+  &.suit-diamond { color: var(--color-diamond); }
+  &.suit-spade { color: var(--color-spade); }
+  &.suit-club { color: var(--color-club); }
 }
 
 .ac-card-detail__number {
@@ -55,7 +55,7 @@
 
 .ac-card-detail__stars {
   font-size: clamp(12px, 0.75vw, 14px);
-  color: var(--color-gold, #ffd700);
+  color: var(--color-gold, #fbbf24);
 }
 
 /* 第二行：最终数值 + CD（大字突出） */
@@ -74,23 +74,23 @@
   letter-spacing: 0.02em;
 
   &.effect-heal {
-    color: #2e7d32;
-    background: rgba(46, 125, 50, 0.12);
+    color: var(--color-battle-heal, #34d399);
+    background: rgba(52, 211, 153, 0.12);
   }
 
   &.effect-shield {
-    color: #1a4a7a;
-    background: rgba(26, 74, 122, 0.12);
+    color: var(--color-battle-shield, #60a5fa);
+    background: rgba(96, 165, 250, 0.12);
   }
 
   &.effect-attack {
-    color: #9a2020;
-    background: rgba(154, 32, 32, 0.12);
+    color: var(--color-primary, #ff7a8a);
+    background: rgba(255, 122, 138, 0.12);
   }
 
   &.effect-dot {
-    color: #b8860a;
-    background: rgba(184, 134, 10, 0.12);
+    color: var(--color-battle-dot, #a78bfa);
+    background: rgba(167, 139, 250, 0.12);
   }
 }
 
@@ -138,9 +138,9 @@
               box-shadow 0.2s var(--spring);
 
   &.is-centered {
-    background: rgba(139, 26, 26, 0.12);
-    border: 1px solid rgba(139, 26, 26, 0.25);
-    box-shadow: 0 0 8px rgba(139, 26, 26, 0.1);
+    background: rgba(255, 122, 138, 0.12);
+    border: 1px solid rgba(255, 122, 138, 0.25);
+    box-shadow: 0 0 8px rgba(255, 122, 138, 0.1);
   }
 }
 
@@ -180,7 +180,7 @@
 
 .ac-card-detail__formula-mult {
   font-family: monospace;
-  color: var(--color-gold, #ffd700);
+  color: var(--color-gold, #fbbf24);
 }
 
 .ac-card-detail__formula-result {
@@ -188,10 +188,10 @@
   font-weight: 900;
   padding: 0 8px;
 
-  &.effect-heal { color: #2e7d32; }
-  &.effect-shield { color: #1a4a7a; }
-  &.effect-attack { color: #9a2020; }
-  &.effect-dot { color: #b8860a; }
+  &.effect-heal { color: var(--color-battle-heal, #34d399); }
+  &.effect-shield { color: var(--color-battle-shield, #60a5fa); }
+  &.effect-attack { color: var(--color-primary, #ff7a8a); }
+  &.effect-dot { color: var(--color-battle-dot, #a78bfa); }
 }
 
 /* 元信息行：CD */

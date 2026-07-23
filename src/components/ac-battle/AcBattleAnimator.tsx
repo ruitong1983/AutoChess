@@ -94,11 +94,11 @@ const SUIT_COLORS: Record<string, string> = {
 };
 
 const EFFECT_LABELS: Record<AcEffectType, { prefix: string; color: string }> = {
-  [AcEffectType.HEAL]: { prefix: '+', color: '#2e7d32' },    // Casino Luxe 深绿
-  [AcEffectType.SHIELD]: { prefix: '+', color: '#1a4a7a' },  // Casino Luxe 深蓝
-  [AcEffectType.ATTACK]: { prefix: '-', color: '#c41e3a' },  // Casino Luxe 深红
-  [AcEffectType.DOT]: { prefix: '🔥 ', color: '#b8860a' },   // Casino Luxe 暗金
-  [AcEffectType.FATIGUE]: { prefix: '💥 ', color: '#c41e3a' }, // Casino Luxe 深红
+  [AcEffectType.HEAL]: { prefix: '+', color: '#34d399' },    // Pixel Candy 薄荷
+  [AcEffectType.SHIELD]: { prefix: '+', color: '#60a5fa' },  // Pixel Candy 蓝盾
+  [AcEffectType.ATTACK]: { prefix: '-', color: '#ff7a8a' },  // Pixel Candy 粉攻
+  [AcEffectType.DOT]: { prefix: '🔥 ', color: '#a78bfa' },   // Pixel Candy 紫毒
+  [AcEffectType.FATIGUE]: { prefix: '💥 ', color: '#f87171' }, // Pixel Candy 柔红
 };
 
 const EFFECT_ICONS: Record<AcEffectType, string> = {
@@ -538,6 +538,7 @@ export function AcBattleAnimator({
   const playerCardsRef = useRef<HTMLDivElement>(null);
   const opponentCardsRef = useRef<HTMLDivElement>(null);
   const oppPanelRef = useRef<HTMLDivElement>(null);
+  const playerPanelRef = useRef<HTMLDivElement>(null);
   const vsRef = useRef<HTMLDivElement>(null);
   const fxContainerRef = useRef<HTMLDivElement>(null);
   const battleContainerRef = useRef<HTMLDivElement>(null);
@@ -670,14 +671,16 @@ export function AcBattleAnimator({
         ease: 'elastic.out(1, 0.4)',
       });
 
-      if (side === 'player' && oppPanelRef.current) {
-        tl.to(oppPanelRef.current, { x: 5, duration: 0.035 }, '-=0.35')
-        .to(oppPanelRef.current, { x: -5, duration: 0.035 })
-        .to(oppPanelRef.current, { x: 4, duration: 0.035 })
-        .to(oppPanelRef.current, { x: -4, duration: 0.035 })
-        .to(oppPanelRef.current, { x: 3, duration: 0.035 })
-        .to(oppPanelRef.current, { x: -3, duration: 0.035 })
-        .to(oppPanelRef.current, { x: 0, duration: 0.035 });
+      // 对方触发卡牌时抖动对应的对方面板（双向）
+      const shakenPanel = side === 'player' ? oppPanelRef.current : playerPanelRef.current;
+      if (shakenPanel) {
+        tl.to(shakenPanel, { x: 5, duration: 0.035 }, '-=0.35')
+        .to(shakenPanel, { x: -5, duration: 0.035 })
+        .to(shakenPanel, { x: 4, duration: 0.035 })
+        .to(shakenPanel, { x: -4, duration: 0.035 })
+        .to(shakenPanel, { x: 3, duration: 0.035 })
+        .to(shakenPanel, { x: -3, duration: 0.035 })
+        .to(shakenPanel, { x: 0, duration: 0.035 });
       }
     };
 
@@ -1210,7 +1213,7 @@ export function AcBattleAnimator({
 
       {/* ── 玩家阵营 ──────────────────────────── */}
       <div className="ac-center__board-area">
-        <div className="ac-battle-panel">
+        <div className="ac-battle-panel" ref={playerPanelRef}>
           <div className="ac-battle-cards" ref={playerCardsRef}>
             {playerCards.map((card, i) => (
               <AnimatedCardSlot

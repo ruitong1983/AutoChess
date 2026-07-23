@@ -34,32 +34,32 @@ interface ColorToken extends TokenItem { category: string }
 
 const COLOR_TOKENS: ColorToken[] = [
   // 品牌色
-  { name: 'Primary',       var: '--color-primary',       category: '品牌色', desc: '#8b1a1a — 深酒红主色' },
-  { name: 'Crimson Glow',  var: '--color-crimson-glow',  category: '品牌色', desc: 'rgba(139,26,26,0.35) — 酒红光晕' },
-  { name: 'Gold (Strong)', var: '--color-gold-strong',   category: '品牌色', desc: '#c8922a — 沉稳暗金' },
-  { name: 'Gold (Light)',  var: '--color-gold-light',    category: '品牌色', desc: '#dbb042 — 亮金（VS/星级）' },
-  { name: 'Silver',        var: '--color-silver',        category: '品牌色', desc: '#9a9a9a — 淡银' },
+  { name: 'Primary',       var: '--color-primary',       category: '品牌色', desc: '#ff7a8a — 🎀 珊瑚暖粉' },
+  { name: 'Pink Glow',     var: '--color-candy-pink-glow', category: '品牌色', desc: 'rgba(255,122,138,0.35) — 粉色辉光' },
+  { name: 'Purple',        var: '--color-secondary',     category: '品牌色', desc: '#c084fc — 💜 柔紫' },
+  { name: 'Gold',          var: '--color-gold',          category: '品牌色', desc: '#fbbf24 — ⭐ 星星黄' },
+  { name: 'Gold Light',    var: '--color-gold-light',    category: '品牌色', desc: '#fcd34d — 亮星' },
+  { name: 'Silver',        var: '--color-silver',        category: '品牌色', desc: '#c0c0c0 — 淡银' },
   // 花色
-  { name: 'Heart',         var: '--color-heart',         category: '花色',   desc: '#c41e3a — 深红丝绒' },
-  { name: 'Diamond',       var: '--color-diamond',       category: '花色',   desc: '#c8760a — 琥珀金' },
-  { name: 'Spade',         var: '--color-spade',         category: '花色',   desc: '#1c1c2a — 黑檀木' },
-  { name: 'Club',          var: '--color-club',          category: '花色',   desc: '#2a6e3a — 墨绿筹码' },
+  { name: 'Heart',         var: '--color-heart',         category: '花色',   desc: '#ff7a8a — ♥ 暖粉' },
+  { name: 'Diamond',       var: '--color-diamond',       category: '花色',   desc: '#fbbf24 — ♦ 暖黄' },
+  { name: 'Spade',         var: '--color-spade',         category: '花色',   desc: '#818cf8 — ♠ 淡紫蓝' },
+  { name: 'Club',          var: '--color-club',          category: '花色',   desc: '#34d399 — ♣ 薄荷' },
   // 背景
-  { name: 'BG',            var: '--color-bg',            category: '背景',   desc: '#0c0808 — 暖黑' },
-  { name: 'Surface',       var: '--color-surface',       category: '背景',   desc: '#1a0e0e — 深酒红面板' },
-  { name: 'Felt',          var: '--color-felt',          category: '背景',   desc: '#1a5c2a — 绿色毛毡' },
+  { name: 'BG',            var: '--color-bg',            category: '背景',   desc: '#0f0714 — 深紫黑' },
+  { name: 'Surface',       var: '--color-surface',       category: '背景',   desc: '#1e1028 — 暗紫面板' },
+  { name: 'Felt',          var: '--color-felt',          category: '背景',   desc: '#1a2a3a — 深蓝绿毡' },
   // 文字
-  { name: 'Text',          var: '--color-text',          category: '文字',   desc: '#e8e8e8' },
-  { name: 'Text Dim',      var: '--color-text-dim',      category: '文字',   desc: '#8899aa' },
+  { name: 'Text',          var: '--color-text',          category: '文字',   desc: '#eee6f5 — 薰衣草白' },
+  { name: 'Text Dim',      var: '--color-text-dim',      category: '文字',   desc: '#9a8aaa — 淡紫灰' },
   // 语义
-  { name: 'Success',       var: '--color-success',       category: '语义色', desc: '#2e7d32 — 深绿' },
-  { name: 'Warning',       var: '--color-warning',       category: '语义色', desc: '#b8860a — 暗金橙' },
-  { name: 'Error',         var: '--color-error',         category: '语义色', desc: '#9a2020 — 深红' },
+  { name: 'Success',       var: '--color-success',       category: '语义色', desc: '#34d399 — ✅ 薄荷' },
+  { name: 'Warning',       var: '--color-warning',       category: '语义色', desc: '#fbbf24 — ⚠️ 暖黄' },
+  { name: 'Error',         var: '--color-error',         category: '语义色', desc: '#f87171 — ❌ 柔红' },
   // 战斗
-  { name: 'Battle Heal',   var: '--color-battle-heal',   category: '战斗',   desc: '#2e7d32' },
-  { name: 'Battle Shield', var: '--color-battle-shield', category: '战斗',   desc: '#1a4a7a' },
-  { name: 'Battle Attack', var: '--color-battle-attack', category: '战斗',   desc: '#c41e3a' },
-  { name: 'Battle DoT',    var: '--color-battle-dot',    category: '战斗',   desc: '#b8860a' },
+  { name: 'Battle Heal',   var: '--color-battle-heal',   category: '战斗',   desc: '#34d399 — 💚' },
+  { name: 'Battle Shield', var: '--color-battle-shield', category: '战斗',   desc: '#60a5fa — 🔵' },
+  { name: 'Battle DoT',    var: '--color-battle-dot',    category: '战斗',   desc: '#a78bfa — 🟣' },
 ];
 
 const FONT_TOKENS: TokenItem[] = [

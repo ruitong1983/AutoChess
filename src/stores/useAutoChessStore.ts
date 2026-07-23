@@ -5,8 +5,7 @@
  * 每个索引对应棋盘上固定位置，拖到哪个 slot 卡牌就落在哪里。
  */
 import { create } from 'zustand';
-import type { AcCard, ShopItem, AcSnapshot, HandCard } from '../types/index.js';
-import { getCost } from '../types/card.js';
+import type { AcCard, ShopItem, AcSnapshot, HandCard, ShopType } from '../types/index.js';
 
 // ─── 状态类型 ────────────────────────────────────────
 
@@ -15,13 +14,23 @@ export interface AutoChessState {
   playerHp: number;
   gold: number;
   isAlive: boolean;
+  isVictory: boolean;
+  totalWins: number;
   hasSave: boolean;
 
   /** 固定 9 槽，null = 空位 */
   handCards: HandCard[];
   warehouseCards: AcCard[];
 
-  shopItems: ShopItem[] | null;
+  /** 商店商品列表（5 个固定位，售出后置 null 保留占位） */
+  shopItems: (ShopItem | null)[] | null;
+
+  /** 当前店类型（null=未选店，shop-choice 阶段） */
+  shopType: ShopType | null;
+  /** 今天是否已使用刷新机会 */
+  hasRefreshedToday: boolean;
+  /** 今日商店选项（选店模式展示用） */
+  shopOptions: [ShopType, ShopType] | null;
 
   opponent: AcSnapshot | null;
   battleWinner: 'player' | 'opponent' | null;
@@ -30,7 +39,10 @@ export interface AutoChessState {
   battlePlayerHp: number;
   battleOpponentHp: number;
 
-  phase: 'shop' | 'match' | 'battle' | 'result' | 'gameover';
+  /** 今日剩余事件次数（每天 2 次） */
+  eventsRemaining: number;
+
+  phase: 'shop-choice' | 'shop' | 'preparation' | 'gameover';
   loading: boolean;
   error: string | null;
   /** 通知提示（绿色成功 toast，区别于 error） */
@@ -45,7 +57,7 @@ export interface AutoChessState {
   moveToWarehouse: (handIdx: number) => void;
   moveToHand: (warehouseIdx: number) => void;
   moveFromWarehouseToPosition: (warehouseIdx: number, handPosition: number) => void;
-  setShopItems: (items: ShopItem[]) => void;
+  setShopItems: (items: (ShopItem | null)[]) => void;
   buyCard: (itemIdx: number) => boolean;
   /** 购买并强制放入仓库（拖拽到仓库落点） */
   buyCardToWarehouse: (itemIdx: number) => boolean;
@@ -56,11 +68,20 @@ export interface AutoChessState {
   setOpponent: (opponent: AcSnapshot) => void;
   setBattleResult: (winner: 'player' | 'opponent', rounds: number, playerHp: number, opponentHp: number) => void;
   setPhase: (phase: AutoChessState['phase']) => void;
+  setGold: (gold: number) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
   setToast: (toast: string | null) => void;
   advanceDay: () => void;
+  incrementWins: () => void;
   setSelectedHandIdx: (idx: number | null) => void;
+
+  // 合成
+  setShopType: (type: ShopType | null) => void;
+  setHasRefreshedToday: (val: boolean) => void;
+  setShopOptions: (options: [ShopType, ShopType] | null) => void;
+  /** 离开商店 → 进入备战状态 */
+  leaveShop: () => void;
 
   // 合成
   mergeCards: (idx1: number, idx2: number) => boolean;
@@ -75,9 +96,32 @@ export function handCardCount(cards: HandCard[]): number {
   return cards.filter(Boolean).length;
 }
 
-/** 找到第一个空位索引，无空位返回 -1 */
-export function findEmptySlot(cards: HandCard[]): number {
-  return cards.findIndex(c => c === null);
+/**
+ * 根据天数计算可用的棋盘空位数
+ * 第一天 5 个，第二天 7 个，第三天起 9 个满
+ */
+export function getMaxSlots(day: number): number {
+  if (day >= 3) return 9;
+  if (day === 2) return 7;
+  return 5; // day === 1
+}
+
+/**
+ * 在开放区间（居中段）内找第一个空位
+ * 锁定槽位分布在两边，只有中间段可放牌
+ */
+export function findOpenSlot(cards: HandCard[], maxSlots: number): number {
+  const { start, end } = getOpenRange(maxSlots);
+  return cards.findIndex((c, i) => i >= start && i < end && c === null);
+}
+
+/**
+ * 获取居中开放区间 [start, end)
+ * 锁定槽位分布在两边，只有中间段可放牌
+ */
+export function getOpenRange(maxSlots: number): { start: number; end: number } {
+  const lockedEachSide = (9 - maxSlots) / 2;
+  return { start: lockedEachSide, end: lockedEachSide + maxSlots };
 }
 
 // ─── 初始状态 ────────────────────────────────────────
@@ -87,16 +131,22 @@ const INITIAL_STATE = {
   playerHp: 20,
   gold: 30,
   isAlive: true,
+  isVictory: false,
+  totalWins: 0,
   hasSave: false,
   handCards: Array(9).fill(null) as HandCard[],
   warehouseCards: [] as AcCard[],
-  shopItems: null as ShopItem[] | null,
+  shopItems: null as (ShopItem | null)[] | null,
+  shopType: null as ShopType | null,
+  hasRefreshedToday: false,
+  shopOptions: null as [ShopType, ShopType] | null,
   opponent: null as AcSnapshot | null,
   battleWinner: null as 'player' | 'opponent' | null,
   battleRounds: 0,
-  battlePlayerHp: 20,
-  battleOpponentHp: 20,
-  phase: 'shop' as AutoChessState['phase'],
+  battlePlayerHp: 300,
+  battleOpponentHp: 300,
+  phase: 'shop-choice' as AutoChessState['phase'],
+  eventsRemaining: 2,
   loading: false,
   error: null as string | null,
   toast: null as string | null,
@@ -138,9 +188,11 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
   },
 
   moveToHand: (warehouseIdx) => {
-    const { handCards, warehouseCards } = get();
-    const emptyIdx = findEmptySlot(handCards);
-    if (emptyIdx === -1) return; // 手牌已满
+    const { handCards, warehouseCards, currentDay } = get();
+    const maxSlots = getMaxSlots(currentDay);
+    // 只在开放区间内找空位（中间段）
+    const emptyIdx = findOpenSlot(handCards, maxSlots);
+    if (emptyIdx === -1) return; // 可用范围已满
     const card = warehouseCards[warehouseIdx];
     if (!card) return;
     const newHand = [...handCards];
@@ -153,10 +205,13 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
 
   /** 从仓库移动到棋盘指定位置 */
   moveFromWarehouseToPosition: (warehouseIdx: number, handPosition: number) => {
-    const { handCards, warehouseCards } = get();
+    const { handCards, warehouseCards, currentDay } = get();
     const card = warehouseCards[warehouseIdx];
     if (!card) return;
-    const pos = Math.max(0, Math.min(handPosition, 8));
+    const maxSlots = getMaxSlots(currentDay);
+    const { start, end } = getOpenRange(maxSlots);
+    if (handPosition < start || handPosition >= end) return; // 该位置尚未解锁
+    const pos = Math.max(start, Math.min(handPosition, end - 1));
     // 目标位置已占用 → 与目标位置的牌交换（仓库牌上棋盘，棋盘牌进仓库）
     if (handCards[pos] !== null) {
       const boardCard = handCards[pos];
@@ -180,23 +235,24 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
 
   buyCard: (itemIdx) => {
     const state = get();
-    const { shopItems, gold, handCards, warehouseCards } = state;
+    const { shopItems, gold, handCards, warehouseCards, currentDay } = state;
     if (!shopItems) return false;
     const item = shopItems[itemIdx];
     if (!item) return false;
     if (gold < item.price) return false;
 
-    const handFull = handCardCount(handCards) >= 9;
+    const maxSlots = getMaxSlots(currentDay);
+    const handFull = handCardCount(handCards) >= maxSlots;
     const warehouseFull = warehouseCards.length >= 5;
     if (handFull && warehouseFull) {
       state.setError('无法购买：手牌和仓库已满，没有空间');
       return false;
     }
 
-    const newShop = shopItems.filter((_, i) => i !== itemIdx);
-    const emptyIdx = findEmptySlot(handCards);
+    const newShop = shopItems.map((item, i) => i === itemIdx ? null : item);
+    const emptyIdx = findOpenSlot(handCards, maxSlots);
     if (emptyIdx !== -1) {
-      // 放入手牌第一个空位
+      // 放入开放区间第一个空位
       const newHand = [...handCards];
       newHand[emptyIdx] = item.card;
       set({ gold: gold - item.price, handCards: newHand, shopItems: newShop });
@@ -207,7 +263,11 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     return true;
   },
 
-  /** 购买并强制放入仓库（仓库容量上限 5） */
+  /**
+   * 购买并强制放入仓库（仓库容量上限 5）
+   * 有意的设计决策：拖拽到仓库落点 = 强制入仓，不检查棋盘剩余空位。
+   * 棋盘容量由 buyCard / buyCardToPosition 校验。
+   */
   buyCardToWarehouse: (itemIdx) => {
     const { shopItems, gold, warehouseCards } = get();
     if (!shopItems) return false;
@@ -219,37 +279,40 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     set({
       gold: gold - item.price,
       warehouseCards: [...warehouseCards, item.card],
-      shopItems: shopItems.filter((_, i) => i !== itemIdx),
+      shopItems: shopItems.map((item, i) => i === itemIdx ? null : item),
     });
     return true;
   },
 
+  /** 购买并插入到手牌指定位置（拖拽指定落点） */
   buyCardToPosition: (itemIdx, handPosition) => {
-    const { shopItems, gold, handCards, warehouseCards } = get();
+    const { shopItems, gold, handCards, warehouseCards, currentDay } = get();
     if (!shopItems) return false;
-    const item = shopItems[itemIdx];
-    if (!item) return false;
-    if (gold < item.price) return false;
+    const shopItem = shopItems[itemIdx];
+    if (!shopItem) return false;
+    if (gold < shopItem.price) return false;
     if (handCardCount(handCards) + warehouseCards.length >= 13) return false;
 
-    const pos = Math.max(0, Math.min(handPosition, 8)); // 钳位到 0-8
+    const maxSlots = getMaxSlots(currentDay);
+    const { start, end } = getOpenRange(maxSlots);
+    const pos = Math.max(start, Math.min(handPosition, end - 1)); // 钳位到开放区间
 
     if (handCards[pos] !== null) {
       // 目标位置已被占用 → 放入仓库
       set({
-        gold: gold - item.price,
-        shopItems: shopItems.filter((_, i) => i !== itemIdx),
-        warehouseCards: [...warehouseCards, item.card],
+        gold: gold - shopItem.price,
+        shopItems: shopItems.map((shopItem, i) => i === itemIdx ? null : shopItem),
+        warehouseCards: [...warehouseCards, shopItem.card],
       });
       return true;
     }
 
     // 空位 → 放入指定位置
     const newHand = [...handCards];
-    newHand[pos] = item.card;
+    newHand[pos] = shopItem.card;
     set({
-      gold: gold - item.price,
-      shopItems: shopItems.filter((_, i) => i !== itemIdx),
+      gold: gold - shopItem.price,
+      shopItems: shopItems.map((shopItem, i) => i === itemIdx ? null : shopItem),
       handCards: newHand,
     });
     return true;
@@ -259,8 +322,9 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     const { handCards, warehouseCards, gold } = get();
     const card = fromWarehouse ? warehouseCards[idx] : handCards[idx];
     if (!card) return;
-    // 出售价 = cost × rank（即 floor(基准价 × 2 × rank / 2)）
-    const price = getCost(card.number) * card.rank;
+    // 出售价 = floor(统一基准价 × 星级倍率 / 2)
+    // 统一基准价 3 金，黑铁★=1，白银★★=2，黄金★★★=4，彩虹★★★★=8
+    const price = Math.floor((3 * card.rank) / 2);
     if (fromWarehouse) {
       set({ warehouseCards: warehouseCards.filter((_, i) => i !== idx), gold: gold + price });
     } else {
@@ -284,37 +348,59 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
   setBattleResult: (winner, rounds, playerHp, opponentHp) =>
     set({ battleWinner: winner, battleRounds: rounds, battlePlayerHp: playerHp, battleOpponentHp: opponentHp }),
   setPhase: (phase) => set({ phase }),
+  setGold: (gold) => set({ gold }),
   setLoading: (loading) => set({ loading }),
   setError: (error) => set({ error }),
   setToast: (toast) => set({ toast }),
   setSelectedHandIdx: (idx) => set({ selectedHandIdx: idx }),
 
+  setShopType: (type) => set({ shopType: type }),
+  setHasRefreshedToday: (val) => set({ hasRefreshedToday: val }),
+  setShopOptions: (options) => set({ shopOptions: options }),
+
+  leaveShop: () => {
+    const { eventsRemaining } = get();
+    const next = eventsRemaining - 1;
+    if (next > 0) {
+      // 还有剩余事件 → 回到事件选择
+      set({
+        phase: 'shop-choice' as AutoChessState['phase'],
+        shopType: null,
+        shopItems: null,
+        eventsRemaining: next,
+      });
+    } else {
+      // 事件用完 → 进入备战
+      set({
+        phase: 'preparation' as AutoChessState['phase'],
+        eventsRemaining: 0,
+      });
+    }
+  },
+
   mergeCards: (idx1, idx2) => {
-    const { handCards, gold } = get();
+    const { handCards, currentDay } = get();
     const card1 = handCards[idx1];
     const card2 = handCards[idx2];
     if (!card1 || !card2) return false;
     if (card1.suit !== card2.suit || card1.number !== card2.number) return false;
     if (card1.rank !== card2.rank) return false;
-    if (card1.rank >= 12) return false; // 彩虹不能再升
+    if (card1.rank >= 8) return false; // 彩虹不能再升
 
-    const mergeCost = card1.rank === 1 ? 2 : (card1.rank === 3 ? 4 : 8);
-    if (gold < mergeCost) return false;
-
-    const newRank = card1.rank === 1 ? 3 : (card1.rank === 3 ? 6 : 12) as typeof card1.rank;
+    const newRank = card1.rank === 1 ? 2 : (card1.rank === 2 ? 4 : 8) as typeof card1.rank;
     const mergedCard: AcCard = { ...card1, id: `${card1.id}-merged`, rank: newRank };
 
     const newHand = [...handCards];
     newHand[idx1] = null;
     newHand[idx2] = null;
-    // 合成牌放入第一个空位
-    const emptyIdx = findEmptySlot(newHand);
+    // 合成牌放入开放区间内的第一个空位
+    const maxSlots = getMaxSlots(currentDay);
+    const emptyIdx = findOpenSlot(newHand, maxSlots);
     if (emptyIdx === -1) return false;
     newHand[emptyIdx] = mergedCard;
 
     set({
       handCards: newHand,
-      gold: gold - mergeCost,
     });
     return true;
   },
@@ -322,23 +408,31 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
   advanceDay: () => {
     const { currentDay, gold } = get();
     const nextDay = currentDay + 1;
-    if (nextDay > 10) return;
     set({
       currentDay: nextDay,
       gold: gold + 10,
-      phase: 'shop',
+      phase: 'shop-choice' as AutoChessState['phase'],
+      eventsRemaining: 2,
       shopItems: null,
+      shopType: null,
+      hasRefreshedToday: false,
+      shopOptions: null,
       opponent: null,
       battleWinner: null,
       battleRounds: 0,
-      battlePlayerHp: 20,
-      battleOpponentHp: 20,
+      battlePlayerHp: 300,
+      battleOpponentHp: 300,
     });
   },
 
+  incrementWins: () => {
+    const { totalWins } = get();
+    set({ totalWins: totalWins + 1 });
+  },
+
   saveToLocal: () => {
-    const { currentDay, playerHp, gold, isAlive, handCards, warehouseCards } = get();
-    const data = { currentDay, playerHp, gold, isAlive, handCards, warehouseCards };
+    const { currentDay, playerHp, gold, isAlive, totalWins, handCards, warehouseCards, shopType, hasRefreshedToday } = get();
+    const data = { currentDay, playerHp, gold, isAlive, totalWins, handCards, warehouseCards, shopType, hasRefreshedToday };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     set({ hasSave: true });
   },
@@ -350,16 +444,35 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       const data = JSON.parse(raw);
       // 保证 9 槽，兼容旧存档（旧数据是动态数组）
       const loadedHand: HandCard[] = data.handCards ?? [];
-      const handCards: HandCard[] = Array.from({ length: 9 }, (_, i) => loadedHand[i] ?? null);
+      let handCards: HandCard[] = Array.from({ length: 9 }, (_, i) => loadedHand[i] ?? null);
+      let warehouseCards: AcCard[] = data.warehouseCards ?? [];
+
+      // 迁移：如果锁定位上有牌，移到仓库或开放空位（兼容旧版本存档）
+      const day = data.currentDay ?? 1;
+      const maxSlots = getMaxSlots(day);
+      const { start, end } = getOpenRange(maxSlots);
+      for (let i = 0; i < 9; i++) {
+        if (handCards[i] !== null && (i < start || i >= end)) {
+          const card = handCards[i]!;
+          handCards[i] = null;
+          if (warehouseCards.length < 5) {
+            warehouseCards.push(card);
+          }
+        }
+      }
+
       set({
-        currentDay: data.currentDay,
+        currentDay: day,
         playerHp: data.playerHp,
         gold: data.gold,
         isAlive: data.isAlive,
+        totalWins: data.totalWins ?? 0, // 兼容旧存档
         handCards,
-        warehouseCards: data.warehouseCards ?? [],
+        warehouseCards,
+        shopType: data.shopType ?? null,
+        hasRefreshedToday: data.hasRefreshedToday ?? false,
         hasSave: true,
-        phase: 'shop',
+        phase: 'shop-choice' as AutoChessState['phase'],
         selectedHandIdx: null,
       });
       return true;

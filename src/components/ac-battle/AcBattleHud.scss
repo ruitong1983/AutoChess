@@ -1,5 +1,7 @@
 /* ─── 英雄 HUD（大巴扎风格紧凑信息栏）────────── */
 
+@use '../../styles/mixins' as *;
+
 .ac-hud {
   display: flex;
   flex-direction: column;
@@ -35,9 +37,9 @@
       display: flex;
       align-items: center;
       gap: 3px;
-      color: #ff9100;
+      color: var(--color-battle-dot);
       font-weight: 700;
-      animation: dot-burn 1s ease-in-out infinite;
+      animation: dot-burn 1s var(--spring);
 
       &.is-new {
         animation: dot-stack-add 0.35s var(--spring-bounce);
@@ -49,11 +51,11 @@
       display: flex;
       align-items: center;
       gap: 3px;
-      color: #42a5f5;
+      color: var(--color-battle-shield);
       font-weight: 600;
 
       &.is-flash {
-        animation: shield-flash 0.3s ease-out;
+        animation: shield-flash 0.3s var(--spring);
       }
     }
   }
@@ -72,16 +74,33 @@
     height: 100%;
     width: var(--hp-pct, 100%);
     border-radius: 999px;
-    background: linear-gradient(to right, #e53935 0%, #ffa726 40%, #66bb6a 100%);
-    transition: width 0.15s linear;
+    background: linear-gradient(to right, var(--color-error) 0%, var(--color-warning) 40%, var(--color-success) 100%);
+    transition: width 0.15s var(--spring);
 
     // 受伤闪红
     &.is-hurt {
-      animation: hp-hurt 0.3s ease-out;
+      animation: hp-hurt 0.3s var(--spring);
     }
     // 治疗闪绿
     &.is-healed {
-      animation: hp-healed 0.3s ease-out;
+      animation: hp-healed 0.3s var(--spring);
+    }
+    // 中毒脉冲
+    &.is-dot {
+      animation: hp-dot-pulse 1.2s var(--spring) infinite;
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          to right,
+          transparent 0%,
+          var(--color-battle-dot) 100%
+        );
+        opacity: 0.15;
+        border-radius: inherit;
+        pointer-events: none;
+      }
     }
   }
 
@@ -91,7 +110,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: clamp(10px, 0.6vw, 12px);
+    font-size: clamp(13px, 0.85vw, 18px);
     font-weight: 700;
     color: #fff;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
@@ -108,13 +127,13 @@
     text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
 
     &.is-damage {
-      color: #ff1744;
+      color: var(--color-battle-attack);
     }
     &.is-heal {
-      color: #4caf50;
+      color: var(--color-battle-heal);
     }
     &.is-shield {
-      color: #42a5f5;
+      color: var(--color-battle-shield);
     }
 
     &.from-top { top: -10px; left: 50%; transform: translateX(-50%); }
@@ -154,4 +173,9 @@
   0% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
   60% { opacity: 1; transform: translateX(-50%) translateY(-20px) scale(1.2); }
   100% { opacity: 0; transform: translateX(-50%) translateY(-45px) scale(0.8); }
+}
+
+@keyframes hp-dot-pulse {
+  0%, 100% { filter: brightness(1) saturate(1); }
+  50% { filter: brightness(1.15) saturate(1.3) hue-rotate(30deg); }
 }

@@ -12,17 +12,97 @@
 import type { AcCard } from '../types/card.js';
 import { AcSuit, AcRank } from '../types/card.js';
 import type { AcNumber } from '../types/card.js';
-import type { OwnedCardInfo } from '../types/protocol.js';
+import type { OwnedCardInfo, ShopItem, ShopType } from '../types/protocol.js';
 
 // ─── 商品类型 ────────────────────────────────────────
 
-export interface ShopItem {
-  card: AcCard;
-  price: number;
-}
+// ShopItem 定义已移至 protocol.ts
 
 /** 商店统一基准价（所有卡牌基础售价相同，仅星级影响最终价格）*/
 export const SHOP_BASE_PRICE = 3;
+
+// ─── 商店多店型系统 ────────────────────────────────────
+
+/** 店类型解锁天数 */
+export const SHOP_TYPE_UNLOCK: Record<ShopType, number> = {
+  red: 1,
+  black: 1,
+  small: 1,
+  medium: 1,
+  large: 1,
+  silver: 2,
+  gold: 5,
+  rainbow: 8,
+  extract: 3,
+  fuse: 2,
+};
+
+/** 获取当前天数已解锁的店类型列表 */
+export function getUnlockedShops(day: number): ShopType[] {
+  return (Object.entries(SHOP_TYPE_UNLOCK) as [ShopType, number][])
+    .filter(([, unlockDay]) => day >= unlockDay)
+    .map(([type]) => type);
+}
+
+/** 从数组中随机选 2 个元素（不重复） */
+export function pickTwo<T>(arr: T[], rng: SeededRandom): [T, T] {
+  const idx1 = Math.floor(rng.next() * arr.length);
+  let idx2 = Math.floor(rng.next() * (arr.length - 1));
+  if (idx2 >= idx1) idx2++;
+  return [arr[idx1], arr[idx2]];
+}
+
+/** 根据种子获取某一天的商店选项 */
+function getShopOptionsForDay(day: number): [ShopType, ShopType] {
+  const unlocked = getUnlockedShops(day);
+  const rng = new SeededRandom(day * 7919);
+  return pickTwo(unlocked, rng);
+}
+
+/**
+ * 获取今日可选商店类型（确定性算法）
+ * Day 1 直接随机选 2 个已解锁店型
+ * Day 2+ 排除昨日出现的店型，避免重复
+ */
+export function getTodayOptions(day: number): [ShopType, ShopType] {
+  const unlocked = getUnlockedShops(day);
+  if (day <= 1) return getShopOptionsForDay(1);
+  const yesterdayOptions = getTodayOptions(day - 1);
+  const available = unlocked.filter(s => !yesterdayOptions.includes(s));
+  // 安全兜底：如果所有店都被排除（极少场景），退回到全部已解锁
+  if (available.length < 2) {
+    const rng = new SeededRandom(day * 7919);
+    return pickTwo(unlocked, rng);
+  }
+  const rng = new SeededRandom(day * 7919);
+  return pickTwo(available, rng);
+}
+
+/** 店类型过滤规则 */
+export interface ShopTypeRule {
+  /** 花色过滤器：返回 true 表示允许该花色 */
+  suitFilter?: (suit: AcSuit) => boolean;
+  /** 数值范围过滤器 */
+  numberRange?: { min: AcNumber; max: AcNumber };
+  /** 是否固定星级（不按天数 roll，指定该星级） */
+  fixedRank?: AcRank;
+  /** 是否执行星级对齐（仅对非固定星级店类型有效） */
+  enableAlignment?: boolean;
+}
+
+/** 各店类型的过滤规则配置 */
+export const SHOP_TYPE_RULES: Record<ShopType, ShopTypeRule> = {
+  red:     { suitFilter: s => s === AcSuit.HEART || s === AcSuit.DIAMOND, enableAlignment: true },
+  black:   { suitFilter: s => s === AcSuit.SPADE || s === AcSuit.CLUB, enableAlignment: true },
+  small:   { numberRange: { min: 2 as AcNumber, max: 6 as AcNumber }, enableAlignment: true },
+  medium:  { numberRange: { min: 7 as AcNumber, max: 10 as AcNumber }, enableAlignment: true },
+  large:   { numberRange: { min: 11 as AcNumber, max: 14 as AcNumber }, enableAlignment: true },
+  silver:  { fixedRank: AcRank.SILVER, enableAlignment: false },
+  gold:    { fixedRank: AcRank.GOLD, enableAlignment: false },
+  rainbow: { fixedRank: AcRank.RAINBOW, enableAlignment: false },
+  extract: { enableAlignment: false },
+  fuse:    { enableAlignment: false },
+};
 
 // ─── 星级出现概率（商店直接刷出）─────────────────
 //
@@ -67,7 +147,7 @@ const STAR_WEIGHTS: Record<number, StarWeight[]> = {
 /** RNG 接口（供 rollByWeights / rollRank 使用，兼容各处的 SeededRandom 实现）*/
 export interface Rng { next(): number; }
 
-class SeededRandom {
+export class SeededRandom {
   private seed: number;
   constructor(seed: number) {
     this.seed = seed % 2147483647;
@@ -211,4 +291,199 @@ export function generateShop(
   }
 
   return items;
+}
+
+// ─── 多店型生成 ──────────────────────────────────────
+
+/**
+ * 按店类型规则生成一张随机牌（确保不重复同花色同数值）
+ * 数值/花色/星级受 shopType 规则约束
+ */
+function generateCardForType(
+  rng: SeededRandom,
+  day: number,
+  usedKeys: Set<string>,
+  rule: ShopTypeRule,
+  excludedTypes: Set<string>,
+): AcCard {
+  for (let attempt = 0; attempt < 52; attempt++) {
+    // 按规则选择数值
+    let number: AcNumber;
+    if (rule.numberRange) {
+      const range = rule.numberRange.max - rule.numberRange.min + 1;
+      number = (rule.numberRange.min + Math.floor(rng.next() * range)) as AcNumber;
+    } else {
+      number = ALL_NUMBERS[rng.nextInt(0, ALL_NUMBERS.length - 1)];
+    }
+
+    // 按规则选择花色
+    let suit: AcSuit;
+    if (rule.suitFilter) {
+      const allowed = ALL_SUITS.filter(rule.suitFilter);
+      suit = allowed[rng.nextInt(0, allowed.length - 1)];
+    } else {
+      suit = ALL_SUITS[rng.nextInt(0, 3)];
+    }
+
+    const key = `${suit}-${number}`;
+    if (usedKeys.has(key)) continue;
+    if (excludedTypes.has(key)) continue;
+
+    // 固定星级 或 按天数 roll
+    let rank: AcRank;
+    if (rule.fixedRank) {
+      rank = rule.fixedRank;
+    } else {
+      rank = rollRank(day, rng);
+    }
+
+    usedKeys.add(key);
+    const id = `ac-${suit}-${number}-${rank}-${rng.nextInt(1000, 9999)}`;
+    return { id, suit, number, rank };
+  }
+
+  // 安全回退
+  return { id: `ac-fallback-${rng.nextInt(1000, 9999)}`, suit: AcSuit.SPADE, number: 2 as AcNumber, rank: AcRank.IRON };
+}
+
+/**
+ * 按店类型生成商店商品列表
+ *
+ * @param day 当前天数
+ * @param shopType 店类型
+ * @param ownedCards 玩家已有卡牌（用于星级对齐 + 满星排除）
+ * @param rngSeed 随机种子（可选，默认基于 day+shopType）
+ * @returns 5 张商品牌 + 售价
+ */
+export function generateShopByType(
+  day: number,
+  shopType: ShopType,
+  ownedCards?: OwnedCardInfo[],
+  rngSeed?: number,
+): ShopItem[] {
+  const seed = rngSeed ?? day * 10000 + 42;
+  const rng = new SeededRandom(seed);
+  const rule = SHOP_TYPE_RULES[shopType];
+  const items: ShopItem[] = [];
+  const usedKeys = new Set<string>();
+
+  // 满星排除映射
+  const excludedTypes = new Set<string>();
+  const rankAlignMap = new Map<string, AcRank>();
+
+  if (ownedCards) {
+    for (const c of ownedCards) {
+      const key = `${c.suit}-${c.number}`;
+      if (c.rank >= AcRank.RAINBOW) {
+        excludedTypes.add(key);
+      } else if (rule.enableAlignment !== false) {
+        // 非固定星级店：记录对齐映射
+        const current = rankAlignMap.get(key) ?? AcRank.IRON;
+        if (c.rank > current) rankAlignMap.set(key, c.rank);
+      }
+    }
+  }
+
+  for (let i = 0; i < 5; i++) {
+    let card = generateCardForType(rng, day, usedKeys, rule, excludedTypes);
+
+    // 星级对齐（仅 enableAlignment 店）
+    if (ownedCards && rule.enableAlignment !== false) {
+      const alignKey = `${card.suit}-${card.number}`;
+      const playerRank = rankAlignMap.get(alignKey);
+      if (playerRank && playerRank > card.rank) {
+        card = { ...card, rank: playerRank, id: card.id.replace(/-[^-]+$/, '-aligned') };
+      }
+    }
+
+    const price = calcCardPrice(card);
+    items.push({ card, price });
+  }
+
+  return items;
+}
+
+// ─── 萃取/融合纯函数 ──────────────────────────────────
+
+/** 生成唯一 ID */
+let _idCounter = 0;
+function genId(prefix: string, suit: AcSuit, num: number): string {
+  _idCounter++;
+  return `${prefix}-${suit}-${num}-${_idCounter}-${Date.now()}`;
+}
+
+/**
+ * 向下对齐：结果星级 = min(自然星级, 玩家同牌最高星)
+ * 只降不升，提取/融合结果卡专用
+ */
+function alignDown(card: AcCard, ownedCards: OwnedCardInfo[]): AcCard {
+  const match = ownedCards.find(c => c.suit === card.suit && c.number === card.number);
+  if (!match) return card;
+  const alignedRank = Math.min(card.rank, match.rank) as unknown as AcRank;
+  if (alignedRank < card.rank) {
+    return { ...card, rank: alignedRank, id: card.id.replace(/-[^-]+$/, '-aligned') };
+  }
+  return card;
+}
+
+/**
+ * 萃取：1 张牌 → 均分为 2 张
+ * - 不能萃取 2、3（调用方负责校验）
+ * - 偶数 → n/2 + n/2
+ * - 奇数 → floor(n/2) + ceil(n/2)
+ * - 花色不变，星级受向下对齐影响
+ */
+export function extractCard(
+  card: AcCard,
+  ownedCards?: OwnedCardInfo[],
+): { cardA: AcCard; cardB: AcCard } {
+  const num = card.number;
+  const a = Math.floor(num / 2) as AcNumber;
+  const b = Math.ceil(num / 2) as AcNumber;
+
+  let cardA: AcCard = {
+    id: genId('extract', card.suit, a),
+    suit: card.suit,
+    number: a,
+    rank: card.rank,
+  };
+  let cardB: AcCard = {
+    id: genId('extract', card.suit, b),
+    suit: card.suit,
+    number: b,
+    rank: card.rank,
+  };
+
+  if (ownedCards) {
+    cardA = alignDown(cardA, ownedCards);
+    cardB = alignDown(cardB, ownedCards);
+  }
+
+  return { cardA, cardB };
+}
+
+/**
+ * 融合：2 张同花色同星级 → 1 张，点数相加
+ * - 调用方确保同花色、同星级、和 ≤ 14
+ * - 结果星级受向下对齐影响
+ */
+export function fuseCards(
+  cardA: AcCard,
+  cardB: AcCard,
+  ownedCards?: OwnedCardInfo[],
+): { card: AcCard } {
+  const sum = (cardA.number + cardB.number) as AcNumber;
+
+  let result: AcCard = {
+    id: genId('fuse', cardA.suit, sum),
+    suit: cardA.suit,
+    number: sum,
+    rank: cardA.rank,
+  };
+
+  if (ownedCards) {
+    result = alignDown(result, ownedCards);
+  }
+
+  return { card: result };
 }

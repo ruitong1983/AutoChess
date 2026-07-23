@@ -13,9 +13,9 @@
 }
 
 .ac-shop__gold {
-  font-size: clamp(13px, 0.9vw, 16px);
+  font-family: var(--font-pixel-mono);
+  font-size: clamp(15px, 1.1vw, 19px);
   color: var(--color-gold);
-  @include tabular-numbers;
 }
 
 /* ─── 标题栏 ────────────────────────────────────── */
@@ -77,7 +77,14 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  animation: springIn 0.35s var(--spring) both;
+  // 翻牌入场：scale + 轻微旋转 + 像素步进
+  animation: springIn 0.35s var(--pixel-step-4) both;
+  // 走牌路径感：交错入场时加上微小的横向偏移
+  &:nth-child(1) { --flip-offset: -8px; }
+  &:nth-child(2) { --flip-offset: -4px; }
+  &:nth-child(3) { --flip-offset: 0px; }
+  &:nth-child(4) { --flip-offset: 4px; }
+  &:nth-child(5) { --flip-offset: 8px; }
 }
 
 /* ─── 卡牌容器（hover 上浮 · 购买提示）────────────── */
@@ -85,15 +92,14 @@
 .ac-shop__card {
   cursor: pointer;
   user-select: none;
-  border-radius: 10px; // concentric with card's ~10px
+  border-radius: 10px;
   padding: 0;
   @include spring-transition((transform, box-shadow));
   position: relative;
 
-  // 可购买态 hover：上浮 + 金色光晕暗示可点击
   &:hover {
     transform: translateY(-6px);
-    box-shadow: var(--elevation-3), 0 0 20px rgba(139, 26, 26, 0.15);
+    box-shadow: var(--elevation-3), 0 0 20px rgba(255, 122, 138, 0.15);
   }
 
   &:active {
@@ -101,13 +107,12 @@
   }
 }
 
-/* ─── 价格标签 ───────────────────────────────────── */
-
+/* 商店卡牌价格 — 像素等宽字体 */
 .ac-shop__price {
-  font-size: clamp(12px, 0.7vw, 14px);
-  font-weight: 700;
+  font-family: var(--font-pixel-mono);
+  font-size: clamp(13px, 0.8vw, 16px);
+  font-weight: 400;
   color: var(--color-gold);
-  @include tabular-numbers;
   letter-spacing: 0.02em;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
   min-height: 1.4em;
@@ -141,13 +146,24 @@
 
   // 有拖拽悬停时高亮
   .is-drag-over & {
-    border-color: rgba(139, 26, 26, 0.2);
-    background: rgba(139, 26, 26, 0.04);
+    border-color: rgba(255, 122, 138, 0.2);
+    background: rgba(255, 122, 138, 0.04);
     color: var(--color-crimson);
   }
 }
 
 /* ─── 备战匹配按钮区 ────────────────────────────── */
+
+@keyframes match-breathe {
+  0%, 100% {
+    box-shadow: 0 4px 20px rgba(255, 122, 138, 0.25);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 4px 40px rgba(255, 122, 138, 0.5), 0 0 60px rgba(255, 122, 138, 0.15);
+    transform: scale(1.03);
+  }
+}
 
 .ac-shop__prep-actions {
   margin-top: clamp(14px, 1.2vw, 20px);
@@ -163,9 +179,13 @@
   }
 
   .ac-btn--primary {
-    box-shadow: 0 4px 20px rgba(139, 26, 26, 0.25);
+    box-shadow: 0 4px 20px rgba(255, 122, 138, 0.25);
+    animation: match-breathe 2.5s var(--spring) infinite;
+
     &:hover {
-      box-shadow: 0 6px 28px rgba(139, 26, 26, 0.35), var(--elevation-2);
+      box-shadow: 0 6px 28px rgba(255, 122, 138, 0.35), var(--elevation-2);
+      animation: none;
+      transform: translateY(-2px);
     }
   }
 }
@@ -209,6 +229,21 @@
     &:active .ac-shop__option-flipper {
       transform: rotateY(180deg) scale(0.97);
     }
+
+    // 确认选中 → 金色辉光爆发
+    &.is-confirmed {
+      pointer-events: none;
+      .ac-shop__option-flipper {
+        transform: rotateY(180deg) scale(1.05);
+      }
+      animation: confirm-glow 0.3s var(--spring) forwards;
+    }
+  }
+
+  @keyframes confirm-glow {
+    0%   { box-shadow: 0 0 0px var(--color-gold); border-color: var(--color-gold); }
+    50%  { box-shadow: 0 0 40px 10px rgba(251, 191, 36, 0.4); border-color: var(--color-gold-light); }
+    100% { box-shadow: 0 0 20px 5px rgba(251, 191, 36, 0.15); border-color: var(--color-gold); }
   }
 
   // ── 3D 翻转容器 ────────────────────────────────
@@ -248,10 +283,10 @@
   // ── 背面（牌背 · 默认可见）────────────────────
 
   .ac-shop__option-front {
-    background: linear-gradient(135deg, rgba(60, 30, 80, 0.6), rgba(20, 20, 50, 0.8));
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: linear-gradient(135deg, rgba(255, 122, 138, 0.5), rgba(18, 10, 25, 0.75));
+    border: 1px solid rgba(255, 122, 138, 0.1);
 
-    // 蔷薇暗纹（casino 风格）
+    // 暗金斜纹（casino 风格）
     &::before {
       content: '';
       position: absolute;
@@ -286,8 +321,8 @@
 
   .ac-shop__option-back {
     transform: rotateY(180deg);
-    background: linear-gradient(135deg, rgba(40, 40, 70, 0.8), rgba(20, 20, 45, 0.9));
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: linear-gradient(135deg, rgba(30, 16, 40, 0.85), rgba(18, 10, 25, 0.95));
+    border: 1px solid rgba(255, 122, 138, 0.15);
   }
 
   .ac-shop__option-icon {
@@ -360,8 +395,8 @@
 
   &.is-filled {
     border-color: var(--color-primary);
-    background: rgba(139, 26, 26, 0.04);
-    box-shadow: 0 0 12px rgba(139, 26, 26, 0.08);
+    background: rgba(255, 122, 138, 0.04);
+    box-shadow: 0 0 12px rgba(255, 122, 138, 0.08);
   }
 }
 
@@ -408,7 +443,7 @@
   z-index: 2;
 
   &:hover {
-    background: rgba(154, 32, 32, 0.6);
+    background: rgba(248, 113, 113, 0.6);
     color: #fff;
   }
 }
@@ -451,7 +486,7 @@
 
   &:hover {
     transform: translateY(-6px) scale(1.02);
-    box-shadow: 0 0 24px rgba(139, 26, 26, 0.2), var(--elevation-3);
+    box-shadow: 0 0 24px rgba(255, 122, 138, 0.2), var(--elevation-3);
   }
 
   &:active {
@@ -471,12 +506,12 @@
 
 @keyframes magicTransform {
   0% {
-    box-shadow: 0 0 8px rgba(139, 26, 26, 0.3);
+    box-shadow: 0 0 8px rgba(255, 122, 138, 0.3);
     border-color: var(--color-primary);
   }
   100% {
-    box-shadow: 0 0 28px rgba(139, 26, 26, 0.6), 0 0 60px rgba(139, 26, 26, 0.15);
-    border-color: rgba(139, 26, 26, 0.6);
+    box-shadow: 0 0 28px rgba(255, 122, 138, 0.6), 0 0 60px rgba(255, 122, 138, 0.15);
+    border-color: rgba(255, 122, 138, 0.6);
     transform: scale(1.03);
   }
 }

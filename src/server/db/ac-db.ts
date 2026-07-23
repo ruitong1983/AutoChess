@@ -63,7 +63,7 @@ export function initAcTables(): void {
       CREATE TABLE IF NOT EXISTS ac_snapshots (
         id          TEXT PRIMARY KEY,
         player_id   TEXT NOT NULL,
-        day         INTEGER NOT NULL CHECK(day BETWEEN 1 AND 10),
+        day         INTEGER NOT NULL,
         hand_cards  TEXT NOT NULL,
         warehouse   TEXT NOT NULL DEFAULT '[]',
         hero_name   TEXT NOT NULL DEFAULT '',
@@ -79,9 +79,17 @@ export function initAcTables(): void {
         created_at    INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
       );
 
+      CREATE TABLE IF NOT EXISTS ac_bot_players (
+        id          TEXT PRIMARY KEY,
+        bot_name    TEXT NOT NULL,
+        seed        INTEGER NOT NULL DEFAULT 0,
+        is_bot      INTEGER NOT NULL DEFAULT 1,
+        created_at  INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
+      );
+
       CREATE TABLE IF NOT EXISTS ac_saves (
         player_id   TEXT PRIMARY KEY,
-        current_day INTEGER NOT NULL CHECK(current_day BETWEEN 1 AND 10),
+        current_day INTEGER NOT NULL,
         player_hp   INTEGER NOT NULL,
         gold        INTEGER NOT NULL DEFAULT 10,
         hand_cards  TEXT NOT NULL,
@@ -180,6 +188,16 @@ export const AcSnapshotDB = {
     }
   },
 
+  /** 删除所有 Bot 快照 */
+  deleteAllBotSnapshots(): void {
+    const db = getDb();
+    try {
+      db.prepare('DELETE FROM ac_snapshots WHERE is_bot = 1').run();
+    } finally {
+      db.close();
+    }
+  },
+
   bulkInsert(snapshots: Array<{
     id: string; playerId: string; day: number;
     handCards: unknown[]; warehouseCards: unknown[];
@@ -199,6 +217,51 @@ export const AcSnapshotDB = {
         }
       });
       tx(snapshots);
+    } finally {
+      db.close();
+    }
+  },
+};
+
+// ─── Bot 玩家 CRUD ────────────────────────────────
+
+export interface AcBotPlayerRow {
+  id: string;
+  bot_name: string;
+  seed: number;
+  is_bot: number;
+  created_at: number;
+}
+
+export const AcBotPlayerDB = {
+  upsert(player: { id: string; botName: string; seed: number }): void {
+    const db = getDb();
+    try {
+      db.prepare(`
+        INSERT INTO ac_bot_players (id, bot_name, seed, is_bot)
+        VALUES (?, ?, ?, 1)
+        ON CONFLICT(id) DO UPDATE SET
+          bot_name = excluded.bot_name,
+          seed = excluded.seed
+      `).run(player.id, player.botName, player.seed);
+    } finally {
+      db.close();
+    }
+  },
+
+  getAll(): AcBotPlayerRow[] {
+    const db = getDb();
+    try {
+      return db.prepare('SELECT * FROM ac_bot_players ORDER BY created_at ASC').all() as AcBotPlayerRow[];
+    } finally {
+      db.close();
+    }
+  },
+
+  deleteAll(): void {
+    const db = getDb();
+    try {
+      db.prepare('DELETE FROM ac_bot_players').run();
     } finally {
       db.close();
     }

@@ -10,9 +10,9 @@ import authRouter from './auth.js';
 import { findMatch } from './match-maker.js';
 import { resolveBattle } from './battle-resolver.js';
 import { evaluateWindows } from './hand-evaluator.js';
-import { generateShop } from './shop-generator.js';
+import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCards } from './shop-generator.js';
 import type { AcCard } from '../types/card.js';
-import type { ShopRequestBody } from '../types/protocol.js';
+import type { ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ExtractRequest, FuseRequest } from '../types/protocol.js';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
@@ -97,6 +97,89 @@ app.post('/api/auto-chess/shop', (req, res) => {
     }
     const shop = generateShop(day, Date.now(), ownedCards ?? []);
     res.json({ day, items: shop });
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+// ─── 商店多店型系统 API ────────────────────────────
+
+/** 获取今日可选商店选项 */
+app.post('/api/shop/options', (req, res) => {
+  try {
+    const { day } = req.body as ShopOptionsRequest;
+    if (typeof day !== 'number' || day < 1) {
+      res.status(400).json({ error: '天数必须 >= 1' });
+      return;
+    }
+    const options = getTodayOptions(day);
+    res.json({ options, day } satisfies ShopOptionsResponse);
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+/** 选定店类型后生成商店商品 */
+app.post('/api/shop/generate', (req, res) => {
+  try {
+    const { day, shopType, ownedCards, isRefresh: _isRefresh } = req.body as ShopGenerateRequest;
+    if (typeof day !== 'number' || day < 1) {
+      res.status(400).json({ error: '天数必须 >= 1' });
+      return;
+    }
+    if (!shopType) {
+      res.status(400).json({ error: '缺少 shopType' });
+      return;
+    }
+    const items = generateShopByType(day, shopType, ownedCards ?? [], Date.now());
+    res.json({ day, items });
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+/** 萃取：1 张牌 → 2 张 */
+app.post('/api/shop/extract', (req, res) => {
+  try {
+    const { card, ownedCards } = req.body as ExtractRequest;
+    if (!card || !card.suit || !card.number || !card.rank) {
+      res.status(400).json({ error: '缺少卡牌信息' });
+      return;
+    }
+    if (card.number <= 3) {
+      res.status(400).json({ error: '点数 2/3 不可萃取' });
+      return;
+    }
+    const result = extractCard(card, ownedCards ?? []);
+    res.json(result);
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+/** 融合：2 张同花色同星级 → 1 张 */
+app.post('/api/shop/fuse', (req, res) => {
+  try {
+    const { cardA, cardB, ownedCards } = req.body as FuseRequest;
+    if (!cardA || !cardB) {
+      res.status(400).json({ error: '缺少卡牌信息' });
+      return;
+    }
+    if (cardA.suit !== cardB.suit) {
+      res.status(400).json({ error: '融合需要同花色' });
+      return;
+    }
+    if (cardA.rank !== cardB.rank) {
+      res.status(400).json({ error: '融合需要同星级' });
+      return;
+    }
+    const sum = cardA.number + cardB.number;
+    if (sum > 14) {
+      res.status(400).json({ error: '点数之和超过 14，无法融合' });
+      return;
+    }
+    const result = fuseCards(cardA, cardB, ownedCards ?? []);
+    res.json(result);
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
   }

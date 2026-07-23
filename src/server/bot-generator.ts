@@ -3,15 +3,17 @@
  *
  * 为冷启动和匹配兜底生成预制 Bot 数据。
  * 每个 Bot 有完整 10 天流程，使用种子随机确保确定性。
- * Bot 起始 9 张牌（新设计）。
+ * Bot 起始 9 张牌，但快照根据天数只取前 N 张：
+ *   第 1 天 → 5 张，第 2 天 → 7 张，第 3 天起 → 9 张
  */
-import type { AcCard } from '../types/card.js';
-import { AcSuit, AcRank, COST_RANGES } from '../types/card.js';
+import type { AcCard, AcNumber } from '../types/card.js';
+import { AcSuit, AcRank } from '../types/card.js';
 import type { AcSnapshot } from '../types/snapshot.js';
+import { rollRank } from './shop-generator.js';
 
 // ─── Bot 名称池 ──────────────────────────────────────
 
-const BOT_NAMES = [
+export const BOT_NAMES = [
   '喵小棋', '牌佬张三', '李师傅', '王百万',
   '赌神阿强', '桌游老陈', '扑克小林', 'QueenS',
   'RiverRat', 'BluffMaster', 'CallStation', 'LuckyDog',
@@ -47,36 +49,35 @@ class SeededRandom {
 // ─── 卡牌生成 ────────────────────────────────────────
 
 const ALL_SUITS: readonly AcSuit[] = [AcSuit.HEART, AcSuit.DIAMOND, AcSuit.SPADE, AcSuit.CLUB];
+const ALL_NUMBERS: readonly AcNumber[] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 
-/** 生成一张随机卡牌 */
+/** 生成一张随机卡牌（所有数值 2-14 等概率，已取消费用体系） */
 function randomCard(rng: SeededRandom, day: number): AcCard {
-  const rank = rollRankByDay(rng, day);
+  const rank = rollRank(day, rng);
   const suit = rng.pick(ALL_SUITS);
-  // 低天数偏向低费用
-  const maxCost = day <= 3 ? 2 : (day <= 5 ? 3 : (day <= 7 ? 4 : 5));
-  const cost = rng.nextInt(1, maxCost) as 1 | 2 | 3 | 4 | 5;
-  const numbers = COST_RANGES[cost];
-  const number = rng.pick(numbers);
+  const number = rng.pick(ALL_NUMBERS);
   const id = `${suit}-${number}-${rng.nextInt(1000, 9999)}`;
   return { id, suit, number, rank };
 }
 
-function rollRankByDay(rng: SeededRandom, day: number): AcRank {
-  if (day <= 2) return rng.next() < 0.85 ? AcRank.IRON : AcRank.SILVER;
-  if (day <= 4) return rng.next() < 0.6 ? AcRank.IRON : (rng.next() < 0.5 ? AcRank.SILVER : AcRank.GOLD);
-  if (day <= 6) return rng.next() < 0.3 ? AcRank.IRON : (rng.next() < 0.5 ? AcRank.SILVER : (rng.next() < 0.5 ? AcRank.GOLD : AcRank.RAINBOW));
-  return rng.next() < 0.15 ? AcRank.IRON : (rng.next() < 0.5 ? AcRank.SILVER : (rng.next() < 0.4 ? AcRank.GOLD : AcRank.RAINBOW));
+
+/**
+ * 根据天数计算可用棋盘槽位
+ * 与前端 getMaxSlots 一致
+ */
+function getMaxSlots(day: number): number {
+  if (day >= 3) return 9;
+  if (day === 2) return 7;
+  return 5;
 }
 
-/** 生成起始 9 张手牌 */
+/** 生成起始池 9 张手牌（Bot 完整卡池，所有数值等概率） */
 function generateStartingHand(rng: SeededRandom): AcCard[] {
   const cards: AcCard[] = [];
   const usedKeys = new Set<string>();
   while (cards.length < 9) {
     const suit = rng.pick(ALL_SUITS);
-    const cost = 1; // Bot 起始牌全 1 费
-    const numbers = COST_RANGES[cost];
-    const number = rng.pick(numbers);
+    const number = rng.pick(ALL_NUMBERS);
     const key = `${suit}-${number}`;
     if (!usedKeys.has(key)) {
       usedKeys.add(key);
@@ -94,11 +95,11 @@ function cardScore(card: AcCard): number {
 // ─── Bot 快照生成 ────────────────────────────────────
 
 /**
- * 为单个 Bot 生成完整的 10 天快照
+ * 为单个 Bot 生成快照（默认 15 天，覆盖超过 10 天的场景）
  */
 export function generateBotDaySnapshots(
   botIndex: number,
-  dayCount: number = 10,
+  dayCount: number = 15,
 ): AcSnapshot[] {
   const baseSeed = 100000 + botIndex * 7777;
   const rng = new SeededRandom(baseSeed);
@@ -109,6 +110,8 @@ export function generateBotDaySnapshots(
   let warehouse: AcCard[] = [];
 
   for (let day = 1; day <= dayCount; day++) {
+    const maxSlots = getMaxSlots(day);
+
     // 商店购买：Bot 随机买牌，替换低分牌
     if (day >= 2) {
       const buyCount = rng.nextInt(0, Math.min(2, 5 - warehouse.length));
@@ -133,14 +136,15 @@ export function generateBotDaySnapshots(
       }
     }
 
-    // 按分值降序排列手牌
+    // 按分值降序排列，只取当前天数可用的槽位数
     const sortedHand = [...handCards].sort((a, b) => cardScore(b) - cardScore(a));
+    const activeHand = sortedHand.slice(0, maxSlots);
 
     const snapshot: AcSnapshot = {
       id: `bot-${botIndex}-day-${day}`,
       playerId: `bot_${botIndex}`,
       day,
-      handCards: sortedHand,
+      handCards: activeHand,
       warehouseCards: [...warehouse],
       heroName: botName,
       isBot: true,

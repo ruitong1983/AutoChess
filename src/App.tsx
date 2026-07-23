@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import GamePage from './pages/Game';
 import AuthPage from './pages/AuthPage';
+import GalleryPage from './pages/Gallery';
 import { useAuthStore } from './stores/useAuthStore.js';
 
 // ─── 受保护路由 ──────────────────────────────────────
@@ -36,6 +37,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/gallery" element={<GalleryPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

@@ -1,8 +1,8 @@
 /**
  * 自走棋扑克模式 — 快照服务
  */
-import { AcSnapshotDB, initAcTables, AcSaveDB } from './db/ac-db.js';
-import { generateBotPool } from './bot-generator.js';
+import { AcSnapshotDB, AcBotPlayerDB, initAcTables, AcSaveDB } from './db/ac-db.js';
+import { generateBotPool, BOT_NAMES } from './bot-generator.js';
 import type { AcCard } from '../types/card.js';
 
 // ─── 类型 ────────────────────────────────────────────
@@ -27,13 +27,27 @@ export function initSnapshotService(): void {
   console.log('[ac-snapshot] 快照服务初始化完成');
 }
 
-/** 种子 Bot 数据到 DB */
+/** 种子 Bot 数据到 DB（每次启动覆盖，确保与最新生成逻辑一致）*/
 function seedBotPool(count: number): void {
-  const existing = AcSnapshotDB.getBotByDay(1);
-  if (existing.length >= count) {
-    console.log(`[ac-snapshot] Bot 池已存在 ${existing.length} 个，跳过播种`);
-    return;
+  // 清除旧 Bot 玩家记录和快照
+  const oldBots = AcSnapshotDB.getBotByDay(1);
+  if (oldBots.length > 0) {
+    AcBotPlayerDB.deleteAll();
+    AcSnapshotDB.deleteAllBotSnapshots();
+    console.log(`[ac-snapshot] 已清除 ${oldBots.length} 个旧 Bot 快照`);
   }
+
+  // 写入 Bot 玩家记录
+  const baseSeed = 100000;
+  for (let i = 0; i < count; i++) {
+    AcBotPlayerDB.upsert({
+      id: `bot_${i}`,
+      botName: BOT_NAMES[i % BOT_NAMES.length],
+      seed: baseSeed + i * 7777,
+    });
+  }
+
+  // 生成并写入快照
   const pool = generateBotPool(count);
   const rows = pool.map(s => ({
     id: s.id,
@@ -45,7 +59,7 @@ function seedBotPool(count: number): void {
     isBot: true,
   }));
   AcSnapshotDB.bulkInsert(rows);
-  console.log(`[ac-snapshot] 已播种 ${rows.length} 个 Bot 快照`);
+  console.log(`[ac-snapshot] 已播种 ${count} 个 Bot 玩家、${rows.length} 个 Bot 快照（第 1 天 5 张，第 2 天 7 张，第 3 天起 9 张）`);
 }
 
 // ─── 服务方法 ───────────────────────────────────────
@@ -58,7 +72,7 @@ export const SnapshotService = {
     handCards: AcCard[],
     warehouseCards: AcCard[],
   ): void {
-    if (day < 1 || day > 10) return;
+    if (day < 1) return;
     AcSnapshotDB.upsert({
       id: `${playerId}-day-${day}`,
       playerId,

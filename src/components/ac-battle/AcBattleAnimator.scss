@@ -6,6 +6,18 @@
 
 @use '../../styles/mixins' as *;
 
+// ─── Pixel Candy 战斗色变量映射 ────────────────────
+// 全部对应 DESIGN.md §15 Battle Color Semantics
+// 用于 rgba() 插值（CSS 变量不支持 rgba 插值）
+$cl-attack:  #ff7a8a;   // --color-battle-attack
+$cl-heal:    #34d399;   // --color-battle-heal
+$cl-shield:  #60a5fa;   // --color-battle-shield
+$cl-dot:     #a78bfa;   // --color-battle-dot
+$cl-gold:    #fbbf24;   // --color-gold
+$cl-gold-lt: #fcd34d;   // --color-gold-light
+$cl-error:   #f87171;   // --color-error
+// ─────────────────────────────────────────────────────
+
 /* CD 圆环、卡牌脉冲、浮字 — 布局统一由全局 grid 接管。*/
 
 /* ─── 镜像对撑面板 — 对手/玩家共用 ───────────────── */
@@ -167,7 +179,7 @@
   inset: 0;
   pointer-events: none;
   z-index: 50;
-  background: radial-gradient(ellipse at center, rgba(255, 0, 0, 0.25) 0%, rgba(255, 0, 0, 0.08) 60%, transparent 100%);
+  background: radial-gradient(ellipse at center, rgba($cl-error, 0.25) 0%, rgba($cl-error, 0.08) 60%, transparent 100%);
   animation: anim-fatigue-pulse 1.2s var(--spring-slow) infinite;
 }
 
@@ -175,7 +187,7 @@
   font-size: clamp(0.8rem, 1.2vw, 1.1rem);
   font-weight: 800;
   color: var(--color-battle-attack);
-  text-shadow: 0 0 12px rgba(255, 23, 68, 0.6);
+  text-shadow: 0 0 12px rgba($cl-attack, 0.6);
   text-transform: uppercase;
   letter-spacing: 0.1em;
 }
@@ -188,7 +200,7 @@
   font-size: clamp(1rem, 1.5vw, 1.4rem);
   font-weight: 900;
   color: var(--color-battle-attack);
-  text-shadow: 0 0 16px rgba(255, 23, 68, 0.8), 0 2px 8px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 0 16px rgba($cl-attack, 0.8), 0 2px 8px rgba(0, 0, 0, 0.6);
   white-space: nowrap;
   pointer-events: none;
   z-index: 60;
@@ -226,7 +238,7 @@
   background: var(--proj-color, var(--color-battle-attack));
   box-shadow:
     0 0 8px var(--proj-color, var(--color-battle-attack)),
-    0 0 20px rgba(255, 23, 68, 0.3);
+    0 0 20px rgba($cl-attack, 0.3);
   clip-path: polygon(0% 50%, 30% 0%, 100% 50%, 30% 100%);
   transform-origin: left center;
 }
@@ -239,7 +251,7 @@
   background: radial-gradient(circle at 35% 35%, #a5d6a7, var(--proj-color, var(--color-battle-heal)));
   box-shadow:
     0 0 12px var(--proj-color, var(--color-battle-heal)),
-    0 0 30px rgba(76, 175, 80, 0.25);
+    0 0 30px rgba($cl-heal, 0.25);
   &::after {
     content: '';
     position: absolute;
@@ -248,7 +260,7 @@
     width: 100%;
     height: 100%;
     border-radius: 50%;
-    background: radial-gradient(circle, transparent 40%, rgba(76, 175, 80, 0.15) 70%, transparent 100%);
+    background: radial-gradient(circle, transparent 40%, rgba($cl-heal, 0.15) 70%, transparent 100%);
     transform: translate(-50%, -50%) scale(1.5);
     animation: anim-tail-pulse 0.4s var(--spring) infinite;
   }
@@ -280,7 +292,7 @@
   background: var(--proj-color, var(--color-battle-dot));
   box-shadow:
     0 0 16px var(--proj-color, var(--color-battle-dot)),
-    0 0 40px rgba(255, 145, 0, 0.3);
+    0 0 40px rgba($cl-dot, 0.3);
   filter: blur(0.5px);
   animation: anim-dot-flicker 0.15s ease-in-out infinite alternate;
   &::after {
@@ -289,7 +301,7 @@
     top: -6px; left: -6px;
     width: 36px; height: 36px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(255, 145, 0, 0.2) 0%, transparent 70%);
+    background: radial-gradient(circle, rgba($cl-dot, 0.2) 0%, transparent 70%);
   }
 }
 
@@ -383,10 +395,10 @@
   z-index: 21;
   transform: translate(-50%, -50%);
   background: radial-gradient(ellipse at center,
-    rgba(255, 23, 68, 0.5) 0%,
-    rgba(255, 23, 68, 0.1) 40%,
+    rgba($cl-attack, 0.5) 0%,
+    rgba($cl-attack, 0.1) 40%,
     transparent 60%);
-  border: 2px solid rgba(255, 23, 68, 0.4);
+  border: 2px solid rgba($cl-attack, 0.4);
   border-radius: 0;
   clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
   animation: anim-slash-ring 0.35s ease-out forwards;
@@ -407,7 +419,7 @@
   z-index: 21;
   transform: translate(-50%, -50%);
   border: 3px solid var(--color-battle-heal);
-  box-shadow: 0 0 12px rgba(76, 175, 80, 0.3);
+  box-shadow: 0 0 12px rgba($cl-heal, 0.3);
   animation: anim-heal-wave 0.5s var(--spring) forwards;
 }
 
@@ -447,10 +459,10 @@
   z-index: 21;
   transform: translate(-50%, -50%);
   background: radial-gradient(circle,
-    rgba(255, 145, 0, 0.5) 0%,
-    rgba(255, 87, 34, 0.2) 40%,
+    rgba($cl-dot, 0.5) 0%,
+    rgba($cl-dot, 0.2) 40%,
     transparent 70%);
-  box-shadow: 0 0 20px rgba(255, 145, 0, 0.3);
+  box-shadow: 0 0 20px rgba($cl-dot, 0.3);
   animation: anim-fire-burst 0.45s ease-out forwards;
 }
 
@@ -516,10 +528,10 @@
   transform: translate(-50%, -50%);
   top: 50%;
   left: 50%;
-  border: 2px solid rgba(255, 145, 0, 0.3);
+  border: 2px solid rgba($cl-dot, 0.3);
   box-shadow:
-    0 0 8px rgba(255, 145, 0, 0.15),
-    inset 0 0 8px rgba(255, 145, 0, 0.1);
+    0 0 8px rgba($cl-dot, 0.15),
+    inset 0 0 8px rgba($cl-dot, 0.1);
   animation: anim-burn-ring-spin 3s linear infinite;
 
   &::after {
@@ -527,7 +539,7 @@
     position: absolute;
     inset: 4px;
     border-radius: 50%;
-    border: 1px dashed rgba(255, 145, 0, 0.15);
+    border: 1px dashed rgba($cl-dot, 0.15);
   }
 }
 
@@ -583,16 +595,16 @@
 
   // 己方受击 → 红色调
   &.side-player {
-    background: radial-gradient(ellipse at center, rgba(255, 23, 68, 0.3) 0%, transparent 70%);
+    background: radial-gradient(ellipse at center, rgba($cl-attack, 0.3) 0%, transparent 70%);
   }
 
   // 致命一击 → 更大更亮
   &.is-critical {
-    background: radial-gradient(ellipse at center, rgba(255,255,255,0.6) 0%, rgba(255, 215, 0, 0.2) 40%, transparent 70%);
+    background: radial-gradient(ellipse at center, rgba(255,255,255,0.6) 0%, rgba($cl-gold, 0.2) 40%, transparent 70%);
     animation: anim-impact-flash 0.2s ease-out forwards;
 
     &.side-player {
-      background: radial-gradient(ellipse at center, rgba(255, 23, 68, 0.5) 0%, rgba(255, 0, 0, 0.15) 40%, transparent 70%);
+      background: radial-gradient(ellipse at center, rgba($cl-attack, 0.5) 0%, rgba($cl-error, 0.15) 40%, transparent 70%);
     }
   }
 }
@@ -608,7 +620,7 @@
   inset: 0;
   width: var(--hp-pct, 100%);
   border-radius: 999px;
-  background: linear-gradient(90deg, rgba(183, 28, 28, 0.8) 0%, rgba(255, 87, 34, 0.5) 100%);
+  background: linear-gradient(90deg, rgba($cl-error, 0.8) 0%, rgba($cl-gold, 0.5) 100%);
   transition: none; /* GSAP 驱动物理收缩 */
   z-index: 0;
 }
@@ -627,8 +639,8 @@
 
 @keyframes anim-edge-danger {
   0%   { box-shadow: inset 0 0 0px rgba(255, 0, 0, 0); }
-  20%  { box-shadow: inset 0 0 80px 20px rgba(255, 0, 0, 0.25); }
-  60%  { box-shadow: inset 0 0 60px 15px rgba(255, 0, 0, 0.15); }
+  20%  { box-shadow: inset 0 0 80px 20px rgba($cl-error, 0.25); }
+  60%  { box-shadow: inset 0 0 60px 15px rgba($cl-error, 0.15); }
   100% { box-shadow: inset 0 0 0px rgba(255, 0, 0, 0); }
 }
 
@@ -644,20 +656,20 @@
   border-radius: var(--radius-card, 6px);
   pointer-events: none;
   z-index: 0;
-  background: linear-gradient(135deg, rgba(255, 215, 0, 0.15), transparent 50%, rgba(255, 215, 0, 0.05));
+  background: linear-gradient(135deg, rgba($cl-gold, 0.15), transparent 50%, rgba($cl-gold, 0.05));
   box-shadow:
-    0 0 8px rgba(255, 215, 0, 0.15),
-    inset 0 0 8px rgba(255, 215, 0, 0.05);
+    0 0 8px rgba($cl-gold, 0.15),
+    inset 0 0 8px rgba($cl-gold, 0.05);
   animation: anim-glow-pulse 2s var(--spring-slow) infinite;
 
   &--rainbow {
     background: linear-gradient(135deg,
-      rgba(255, 0, 0, 0.1), rgba(255, 165, 0, 0.1),
+      rgba($cl-error, 0.1), rgba(255, 165, 0, 0.1),
       rgba(255, 255, 0, 0.1), rgba(0, 255, 0, 0.1),
       rgba(0, 0, 255, 0.1), rgba(128, 0, 128, 0.1));
     box-shadow:
-      0 0 12px rgba(255, 215, 0, 0.3),
-      0 0 24px rgba(255, 215, 0, 0.1),
+      0 0 12px rgba($cl-gold, 0.3),
+      0 0 24px rgba($cl-gold, 0.1),
       inset 0 0 12px rgba(255, 255, 255, 0.05);
     animation: anim-rainbow-shift 3s linear infinite;
   }
@@ -684,13 +696,13 @@
 
 @keyframes anim-kill-banner-glow {
   0%, 100% { text-shadow:
-    0 0 20px rgba(255, 215, 0, 0.6),
-    0 0 40px rgba(255, 215, 0, 0.3),
-    0 0 80px rgba(255, 215, 0, 0.15); }
+    0 0 20px rgba($cl-gold, 0.6),
+    0 0 40px rgba($cl-gold, 0.3),
+    0 0 80px rgba($cl-gold, 0.15); }
   50% { text-shadow:
-    0 0 30px rgba(255, 215, 0, 0.8),
-    0 0 60px rgba(255, 215, 0, 0.4),
-    0 0 100px rgba(255, 215, 0, 0.2); }
+    0 0 30px rgba($cl-gold, 0.8),
+    0 0 60px rgba($cl-gold, 0.4),
+    0 0 100px rgba($cl-gold, 0.2); }
 }
 
 .ac-kill-shot {
@@ -710,7 +722,7 @@
   &__text {
     font-size: clamp(2rem, 4vw, 4rem);
     font-weight: 900;
-    color: var(--color-gold-light, #dbb042);
+    color: var(--color-gold-light, #fcd34d);
     text-align: center;
     white-space: nowrap;
     text-transform: uppercase;
@@ -744,7 +756,7 @@
 /* ─── 投射物致命一击增强 ─────────────────────────────── */
 
 .ac-projectile.is-kill-shot {
-  filter: brightness(1.5) drop-shadow(0 0 12px rgba(255, 215, 0, 0.6));
+  filter: brightness(1.5) drop-shadow(0 0 12px rgba($cl-gold, 0.6));
   z-index: 25;
 }
 
@@ -761,7 +773,7 @@
 .ac-hit-flash.is-critical {
   width: 100px;
   height: 100px;
-  background: radial-gradient(circle, rgba(255, 215, 0, 0.6) 0%, rgba(255, 255, 255, 0.3) 30%, transparent 70%);
+  background: radial-gradient(circle, rgba($cl-gold, 0.6) 0%, rgba(255, 255, 255, 0.3) 30%, transparent 70%);
 }
 
 .ac-hit-starburst.is-critical {
@@ -774,9 +786,9 @@
   width: 100px;
   height: 100px;
   background: radial-gradient(ellipse at center,
-    rgba(255, 215, 0, 0.5) 0%,
-    rgba(255, 23, 68, 0.3) 30%,
+    rgba($cl-gold, 0.5) 0%,
+    rgba($cl-attack, 0.3) 30%,
     transparent 60%);
-  border-color: rgba(255, 215, 0, 0.6);
+  border-color: rgba($cl-gold, 0.6);
   animation: anim-slash-ring 0.5s ease-out forwards;
 }

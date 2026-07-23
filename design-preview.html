@@ -6,51 +6,83 @@
 <title>AutoChess Design System — Preview</title>
 <style>
   :root {
-    --color-bg: #0c0808;
-    --color-surface: #1a0e0e;
-    --color-surface-alt: #120a0a;
-    --color-primary: #8b1a1a;
-    --color-primary-hover: #c0392b;
-    --color-secondary: #2a1a1a;
-    --color-secondary-hover: #3a2020;
-    --color-text: #e8e8e8;
-    --color-text-dim: #8899aa;
-    --color-gold: #c8922a;
-    --color-silver: #9a9a9a;
-    --color-success: #2e7d32;
-    --color-warning: #b8860a;
-    --color-error: #9a2020;
-    --color-accent: #c8922a;
-    --color-heart: #c41e3a;
-    --color-diamond: #c8760a;
-    --color-spade: #1c1c2a;
-    --color-club: #2a6e3a;
-    --color-crimson: #8b1a1a;
-    --color-crimson-hover: #c0392b;
-    --color-crimson-glow: rgba(139,26,26,0.35);
-    --color-felt: #1a5c2a;
-    --color-felt-light: #2d7a3e;
-    --color-felt-glow: rgba(26,92,42,0.25);
-    --color-gold-strong: #c8922a;
-    --color-gold-light: #dbb042;
-    --color-gold-glow: rgba(200,146,42,0.35);
-    --color-navy: #1a2a4a;
-    --color-navy-light: #2a4a7a;
-    --glass-bg: rgba(30, 12, 12, 0.68);
-    --glass-bg-alt: rgba(18, 10, 10, 0.6);
-    --glass-border: rgba(255, 255, 255, 0.08);
+    --color-bg: #0f0714;
+    --color-surface: #1e1028;
+    --color-surface-alt: #281635;
+    --color-surface-raised: #382045;
+    --color-primary: #ff7a8a;
+    --color-primary-hover: #ff95a3;
+    --color-secondary: #c084fc;
+    --color-secondary-hover: #d8b4fe;
+    --color-text: #eee6f5;
+    --color-text-dim: #9a8aaa;
+    --color-gold: #fbbf24;
+    --color-silver: #c0c0c0;
+    --color-success: #34d399;
+    --color-warning: #fbbf24;
+    --color-error: #f87171;
+    --color-accent: #fbbf24;
+    --color-heart: #ff7a8a;
+    --color-diamond: #fbbf24;
+    --color-spade: #818cf8;
+    --color-club: #34d399;
+    --color-candy-pink: #ff7a8a;
+    --color-candy-pink-glow: rgba(255,122,138,0.35);
+    --color-candy-purple: #c084fc;
+    --color-candy-yellow: #fbbf24;
+    --color-candy-mint: #34d399;
+    --color-felt: #1a2a3a;
+    --color-felt-light: #2d4a5a;
+    --color-felt-glow: rgba(26,42,58,0.25);
+    --color-gold-light: #fcd34d;
+    --color-gold-glow: rgba(251,191,36,0.35);
+    --glass-bg: rgba(30, 16, 40, 0.72);
+    --glass-bg-alt: rgba(18, 10, 25, 0.65);
+    --glass-bg-hover: rgba(255,255,255,0.06);
+    --glass-border: rgba(255, 122, 138, 0.15);
+    --glass-border-hover: rgba(255, 122, 138, 0.30);
     --glass-blur: 24px;
+    --glass-blur-heavy: 40px;
+    --glass-blur-light: 12px;
+    --elevation-0: none;
     --elevation-1: 0 1px 3px rgba(0,0,0,0.3);
     --elevation-2: 0 4px 12px rgba(0,0,0,0.4);
     --elevation-3: 0 8px 28px rgba(0,0,0,0.5);
     --elevation-4: 0 16px 48px rgba(0,0,0,0.6);
     --spring: cubic-bezier(0.32, 0.72, 0, 1);
+    --spring-slow: cubic-bezier(0.34, 0.78, 0, 1);
+    --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --transition-fast: 0.15s;
+    --transition-normal: 0.25s;
+    --transition-slow: 0.35s;
     --font-mini: clamp(11px, 0.6vw, 13px);
     --font-small: clamp(12px, 0.7vw, 14px);
     --font-body: clamp(14px, 0.9vw, 17px);
+    --font-button: clamp(13px, 0.8vw, 16px);
+    --font-md: clamp(15px, 1vw, 18px);
     --font-lg: clamp(18px, 1.3vw, 24px);
     --font-xl: clamp(24px, 1.8vw, 36px);
+    --gap-tiny: clamp(4px, 0.3vw, 8px);
+    --gap-small: clamp(6px, 0.5vw, 12px);
+    --gap-medium: clamp(10px, 0.8vw, 16px);
+    --gap-large: clamp(12px, 1vw, 20px);
+    --radius-section: 12px;
+    --radius-panel: 14px;
+    --radius-card: clamp(6px, 0.5vw, 10px);
+    --radius-pill: 999px;
+    --radius-btn: 10px;
+    --radius-btn-lg: 14px;
+    --radius-btn-sm: 8px;
     --card-width: clamp(90px, 7.2vw, 155px);
+    --card-height: calc(var(--card-width) * 1.4);
+    --gradient-primary: linear-gradient(135deg, #ff7a8a 0%, #c084fc 100%);
+    --gradient-gold: linear-gradient(135deg, #fcd34d 0%, #fbbf24 50%, #fcd34d 100%);
+    --color-crimson: var(--color-primary);
+    --color-crimson-hover: var(--color-primary-hover);
+    --color-crimson-glow: var(--color-candy-pink-glow);
+    --color-battle-heal: #34d399;
+    --color-battle-shield: #60a5fa;
+    --color-battle-dot: #a78bfa;
   }
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -491,6 +523,8 @@
 <div class="type-row"><div class="type-label">--font-mini · clamp(11px, 0.6vw, 13px)</div><div class="type-sample" style="font-size:var(--font-mini)">The quick brown fox jumps over the lazy dog · 敏捷的棕色狐狸跃过懒狗</div></div>
 <div class="type-row"><div class="type-label">--font-small · clamp(12px, 0.7vw, 14px)</div><div class="type-sample" style="font-size:var(--font-small)">The quick brown fox jumps over the lazy dog</div></div>
 <div class="type-row"><div class="type-label">--font-body · clamp(14px, 0.9vw, 17px) — Base</div><div class="type-sample" style="font-size:var(--font-body)">The quick brown fox jumps over the lazy dog</div></div>
+<div class="type-row"><div class="type-label">--font-button · clamp(13px, 0.8vw, 16px) — Buttons</div><div class="type-sample" style="font-size:var(--font-button);font-weight:500;letter-spacing:0.02em">Button Text · 按钮文字</div></div>
+<div class="type-row"><div class="type-label">--font-md · clamp(15px, 1vw, 18px) — Medium emphasis</div><div class="type-sample" style="font-size:var(--font-md);font-weight:500">Medium Emphasis · 中等强调</div></div>
 <div class="type-row"><div class="type-label">--font-lg · clamp(18px, 1.3vw, 24px) — Weight 600 (bold)</div><div class="type-sample sample-600" style="font-size:var(--font-lg)">Section Title</div></div>
 <div class="type-row"><div class="type-label">--font-xl · clamp(24px, 1.8vw, 36px) — Weight 700 (heavy)</div><div class="type-sample sample-700" style="font-size:var(--font-xl)">♥ A</div></div>
 </div>
@@ -567,6 +601,85 @@
   <span class="badge">999px pill radius</span>
   <span class="badge">Green → yellow → red gradient</span>
   <span class="badge">0.6s spring transition</span>
+</div>
+</div>
+
+<!-- ─── Spacing & Radius ─── -->
+<div class="section animate-in">
+<h2>📏 Spacing &amp; Radius</h2>
+<div style="display:flex;gap:20px;flex-wrap:wrap">
+  <div style="flex:1;min-width:200px">
+    <h3>Gap Tokens</h3>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div style="display:flex;align-items:center;gap:12px;font-size:13px;color:var(--color-text-dim)"><code>--gap-tiny</code><span style="flex:1;border-bottom:1px dashed var(--glass-border)"></span>clamp(4px, 0.3vw, 8px)</div>
+      <div style="display:flex;align-items:center;gap:12px;font-size:13px;color:var(--color-text-dim)"><code>--gap-small</code><span style="flex:1;border-bottom:1px dashed var(--glass-border)"></span>clamp(6px, 0.5vw, 12px)</div>
+      <div style="display:flex;align-items:center;gap:12px;font-size:13px;color:var(--color-text-dim)"><code>--gap-medium</code><span style="flex:1;border-bottom:1px dashed var(--glass-border)"></span>clamp(10px, 0.8vw, 16px)</div>
+      <div style="display:flex;align-items:center;gap:12px;font-size:13px;color:var(--color-text-dim)"><code>--gap-large</code><span style="flex:1;border-bottom:1px dashed var(--glass-border)"></span>clamp(12px, 1vw, 20px)</div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:200px">
+    <h3>Radius Tokens</h3>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div style="display:flex;align-items:center;gap:12px;font-size:13px;color:var(--color-text-dim)"><code>--radius-section</code><span style="flex:1;border-bottom:1px dashed var(--glass-border)"></span>12px</div>
+      <div style="display:flex;align-items:center;gap:12px;font-size:13px;color:var(--color-text-dim)"><code>--radius-panel</code><span style="flex:1;border-bottom:1px dashed var(--glass-border)"></span>14px</div>
+      <div style="display:flex;align-items:center;gap:12px;font-size:13px;color:var(--color-text-dim)"><code>--radius-btn</code><span style="flex:1;border-bottom:1px dashed var(--glass-border)"></span>10px</div>
+      <div style="display:flex;align-items:center;gap:12px;font-size:13px;color:var(--color-text-dim)"><code>--radius-btn-lg</code><span style="flex:1;border-bottom:1px dashed var(--glass-border)"></span>14px</div>
+      <div style="display:flex;align-items:center;gap:12px;font-size:13px;color:var(--color-text-dim)"><code>--radius-btn-sm</code><span style="flex:1;border-bottom:1px dashed var(--glass-border)"></span>8px</div>
+    </div>
+  </div>
+</div>
+<div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
+  <div style="width:60px;height:60px;background:var(--glass-bg);border-radius:var(--radius-section);border:1px solid var(--glass-border);display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--color-text-dim)">section<br>12px</div>
+  <div style="width:60px;height:60px;background:var(--glass-bg);border-radius:var(--radius-panel);border:1px solid var(--glass-border);display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--color-text-dim)">panel<br>14px</div>
+  <div style="width:60px;height:60px;background:var(--glass-bg);border-radius:var(--radius-btn);border:1px solid var(--glass-border);display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--color-text-dim)">btn<br>10px</div>
+  <div style="width:60px;height:60px;background:var(--glass-bg);border-radius:var(--radius-pill);border:1px solid var(--glass-border);display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--color-text-dim)">pill<br>999px</div>
+</div>
+</div>
+
+<!-- ─── Animation ─── -->
+<div class="section animate-in">
+<h2>🎬 Animation System</h2>
+<div style="display:flex;gap:20px;flex-wrap:wrap">
+  <div style="flex:1;min-width:180px">
+    <h3>Spring Curves</h3>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div style="font-size:13px;color:var(--color-text-dim)"><code>--spring</code> — Standard</div>
+      <div style="width:100%;height:4px;background:linear-gradient(90deg,#c8922a,#dbb042);border-radius:2px"></div>
+      <div style="font-size:12px;color:var(--color-text-dim);margin-top:4px"><code>cubic-bezier(0.32, 0.72, 0, 1)</code></div>
+      <div style="font-size:13px;color:var(--color-text-dim);margin-top:8px"><code>--spring-slow</code> — Slow</div>
+      <div style="width:80%;height:4px;background:linear-gradient(90deg,#c8922a,#b8860a);border-radius:2px;opacity:0.7"></div>
+      <div style="font-size:13px;color:var(--color-text-dim);margin-top:8px"><code>--spring-bounce</code> — Bouncy</div>
+      <div style="width:90%;height:4px;background:linear-gradient(90deg,#dbb042,#c8922a);border-radius:2px;opacity:0.8"></div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:180px">
+    <h3>Transition Timing</h3>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div style="font-size:13px;color:var(--color-text-dim)"><code>--transition-fast</code> — 0.15s</div>
+      <div style="font-size:13px;color:var(--color-text-dim)"><code>--transition-normal</code> — 0.25s</div>
+      <div style="font-size:13px;color:var(--color-text-dim)"><code>--transition-slow</code> — 0.35s</div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:180px">
+    <h3>Keyframes</h3>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div style="font-size:13px;color:var(--color-text-dim)"><code>springIn</code> — 0.35s scale 0.9→1.03→1</div>
+      <div style="font-size:13px;color:var(--color-text-dim)"><code>fadeIn</code> — 0.3s opacity</div>
+      <div style="font-size:13px;color:var(--color-text-dim)"><code>slideUp</code> — 0.35s translateY+opacity</div>
+      <div style="font-size:13px;color:var(--color-text-dim)"><code>pulse</code> — 2s infinite</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ─── Battle Colors ─── -->
+<div class="section animate-in">
+<h2>⚔️ Battle Color Semantics</h2>
+<div class="swatch-grid">
+  <div class="swatch-card"><div class="swatch" style="background:#2e7d32"></div><div class="swatch-label"><strong>--color-battle-heal</strong>#2e7d32<br>治疗飘字</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#1a4a7a"></div><div class="swatch-label"><strong>--color-battle-shield</strong>#1a4a7a<br>护盾飘字</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#c41e3a"></div><div class="swatch-label"><strong>--color-battle-attack</strong>#c41e3a<br>攻击飘字</div></div>
+  <div class="swatch-card"><div class="swatch" style="background:#b8860a"></div><div class="swatch-label"><strong>--color-battle-dot</strong>#b8860a<br>DoT 灼烧</div></div>
 </div>
 </div>
 

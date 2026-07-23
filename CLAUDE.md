@@ -32,12 +32,13 @@
 | 5 个窗口 | 5 张牌一组滑窗，德州牌型判定 × 倍率 |
 | 4 花色 | ♥治疗 ♦护盾 ♠攻击 ♣DoT |
 | CD | 牌面数值(秒) → 2s(A)~14s(A) |
-| 星级 | ★黑铁(×1) → ★★白银(×3) → ★★★黄金(×6) → ★★★★彩虹(×12) |
+| 星级 | ★黑铁(×1) → ★★白银(×2) → ★★★黄金(×4) → ★★★★彩虹(×8) |
 | 2合1合成 | 2 张同花色同数值 + 金币 → 升星 |
 | 费用体系 | 1-5 费，数值决定费用，费用决定稀有度 |
-| 对战 | 离线快照 PvP（真人/Bot），战斗独立 20HP |
+| 对战 | 离线快照 PvP（真人/Bot），战斗独立 100 血量 |
 | 胜负 | 胜→下一天，败→扣天数 HP，归零 Game Over |
 | 通关 | 存活 10 天 🏆 |
+| 每日事件 | 每天 2 次事件（上午🌅/下午🌇），选店型购物；事件完进入备战夜晚🌙 |
 
 ## 🚀 开发命令
 
@@ -80,7 +81,7 @@ src/
     ac-board/         # 9 格棋盘（固定 9 槽，每格独立处理拖放）
     ac-shop/          # 商店面板
     ac-warehouse/     # 仓库面板
-    ac-battle/        # 战斗结果 & 事件回放
+    ac-battle/        # 战斗加载/动画回放/结算（镜像对撑布局，含打击感增强）
     ac-preview/       # 窗口牌型预览
     ac-header/        # 顶栏
     ac-layout/        # 三栏布局容器
@@ -89,11 +90,14 @@ src/
     useKeyboardShortcuts.ts
     useDragAndDrop.ts
     useGameAction.ts  # 游戏操作防抖（buy/sell/match/battle 等）
+    useCardFlyAnimation.ts  # GSAP 卡牌飞行入场/消散动画
+    useGoldFloatAnimation.ts  # 金币飘字动画
   services/           # 服务层
     api.ts            # 后端 API 调用封装
     asset-preloader.ts # 卡牌 PNG 预加载（52 张 + 6 张牌背）
   styles/             # 全局样式
     components/       # 局部样式片段（_buttons.scss 等）
+    _fly-animations.scss  # 卡牌飞行/金币飘字动画（GSAP 浮动层 + CSS keyframes）
 e2e/                  # Playwright E2E 测试
   auth.spec.ts       # 认证流程（注册/登录/路由保护）9 个测试
   game-flow.spec.ts  # 游戏流程（商店→匹配→战斗→存档）4 个测试
@@ -111,8 +115,14 @@ docs/                 # 设计文档
 │  /login → AuthPage（登录/注册双标签）         │
 │  /register → AuthPage（默认注册 tab）         │
 │  /game → GamePage（受保护，需登录）           │
+│  /gallery → GalleryPage（组件画册，公开）     │
 │  / → 根据登录态跳转 /game 或 /login          │
 └──────────────────────────────────────────────┘
+
+GalleryPage (pages/Gallery.tsx) — 公开路由 /gallery
+│
+├─ Token 可视化：色板/字号/阴影/圆角/间距
+└─ UI 组件展示：卡牌（4 星级）/ 按钮（5 变体）/ HP 条 / VS 线 / Badge / 辉光 / Toast
 
 GamePage (pages/Game.tsx)
 │
@@ -123,33 +133,39 @@ GamePage (pages/Game.tsx)
 ├─ preloadCardImages          ← 初始化时预加载全部卡牌 PNG
 │
 └─ AcGameLayout               ← 三栏 CSS Grid 容器
-   ├─ AcTopBar                ← 顶栏：天数 / HP / 金币 / 全屏 / 存档
+   ├─ AcTopBar                ← 顶栏：天数 / HP / 金币 / 胜场（无匹配按钮）
    │
-   ├─ [左栏] AcShopPanel      ← 商店（5 张商品 + 购买/刷新）
-   │         AcWarehousePanel ← 仓库（最多 5 张后备牌）
+   ├─ [左栏] 商店/仓库切换按钮
    │
-   ├─ [中栏] AcHandBoard      ← 9 格棋盘（固定 9 槽，null=空位）
+   ├─ [中栏] （上）AcShopPanel  ← 事件选择（上午/下午 × 2店型）/ 购物（5张商品）/ 备战（🌙夜晚+匹配按钮）
+   │         （上）AcWarehouseStrip ← 仓库（最多 5 张后备牌）
+   │         （下）AcHandBoard  ← 9 格棋盘（固定 9 槽，null=空位）
    │                             手牌数组始终 length 9，每格独立监听拖放
+   │                             battle: AcBattleLoading → AcBattleAnimator → AcBattleSettlement
    │            └─ AcCardSlot ×9  ← 单张卡牌（PNG 图片/文本回退）
    │
    └─ [右栏] AcHandPreview    ← 5 窗口德州牌型判定
-             AcBattleResult   ← 胜负结果 + 进入下一天
-             BattleReplay     ← 战斗事件动画回放（4s 播放）
+             AcBattleResult   ← 胜负结果 + 进入下一天（已废弃，由 Settlement 替代）
+             BattleReplay     ← 旧版战斗事件回放（已废弃，由 Animator 替代）
              AcSettingsPanel  ← 设置/快捷键说明
 ```
 
 ### 布局策略
 
 ```
-┌──────────┬──────────────────────────┬──────────┐
-│  左栏     │       中栏 (棋盘)        │  右栏     │
-│ 280px    │       flex: 1           │ 300px    │
-│          │   ┌──────────────┐      │          │
-│ 🛒商店    │   │ [0] [1] [2]  │      │ 📊牌型   │
-│ 仓库      │   │ [3] [4] [5]  │      │ ⚔️对手   │
-│          │   │ [6] [7] [8]  │      │ 🏆结果   │
-│          │   └──────────────┘      │          │
-└──────────┴──────────────────────────┴──────────┘
+┌──────────┬──────────────────────────────────┬──────────┐
+│  左栏     │       中栏                      │  右栏     │
+│ 160px    │       flex: 1                   │ 300px    │
+│          │   ┌──────────────────────┐      │          │
+│ [切换]   │   │  🎲 事件选择/购物/夜晚 │      │ 📊牌型   │
+│ 商店/仓库 │   │  或  📦 仓库(5格)    │      │ ⚔️对手   │
+│          │   ├──────────────────────┤      │ 🏆结果   │
+│          │   │  [0] [1] [2]        │      │          │
+│          │   │  [3] [4] [5]        │      │          │
+│          │   │  [6] [7] [8]        │      │          │
+│          │   └──────────────────────┘      │          │
+└──────────┴──────────────────────────────────┴──────────┘
+ShopPanel 在中心栏上方，棋盘在下方。
 ```
 
 ## ⌨️ 快捷键参考
@@ -157,13 +173,13 @@ GamePage (pages/Game.tsx)
 | 快捷键 | 功能 | 适用阶段 |
 |--------|------|---------|
 | `R` | 刷新商店 | shop |
-| `Space` | 匹配对手 / 开战 | deploy / battle |
+| `Space` | 匹配对手 | preparation |
 | `1`-`9` | 选中对应位置卡牌 | 任意 |
 | `M` | 合成选中的两张牌 | 已选中卡牌 |
 | `W` | 将选中牌移入仓库 | 已选中卡牌 |
 | `S` | 出售选中牌 | 已选中卡牌 |
 | `Escape` | 取消选中 / 关闭菜单 | 任意 |
-| `Enter` | 进入下一天 | result |
+| `Enter` | 进入下一天 | settle / victory |
 
 ## 📐 工程红线
 
@@ -204,6 +220,8 @@ GamePage (pages/Game.tsx)
 | 毛玻璃 | `--glass-*` | `--glass-bg`, `--glass-blur: 24px` |
 | 阴影层级 | `--elevation-*` | `--elevation-1` 到 `--elevation-4` |
 | Spring 动画 | `--spring` | `cubic-bezier(0.32, 0.72, 0, 1)` |
+| 像素步进 | `--pixel-step-*` | `--pixel-step-4: steps(4,end)`（翻牌/升级） |
+| 像素字体 | `--font-pixel-*` | `--font-pixel-heading` (Press Start 2P), `--font-pixel-mono` (VT323) |
 | 语义色 | `--color-*` | `--color-primary`, `--color-gold` |
 
 ### 开发时必须遵循
@@ -215,6 +233,11 @@ GamePage (pages/Game.tsx)
 6. **输入框圆角 10px** — Apple 风格大圆角，不同于默认 8px
 7. **禁用纯色填充** — 面板背景必须半透明 + blur，纯色仅用于背景层 `--color-bg`
 
+### ❗ Pixel Candy 像素调味例外（覆盖上述规则）
+- 规则 2 例外：**游戏内数值反馈**（翻牌/星级升级/弹数字）可使用 `var(--pixel-step-*)` 步进函数代替 `var(--spring)`
+- 规则 5 例外：**游戏内标题和数字**（胜负公告/牌型名称/星级/HP/金币/统计值）可使用 `var(--font-pixel-heading)` 或 `var(--font-pixel-mono)` 代替系统字体
+- 中文/按钮/面板标题/说明文字 **必须保持系统字体**，不应用像素字体
+
 ### 新组件模板
 ```tsx
 // 新的面板/弹窗组件必须：
@@ -222,6 +245,26 @@ GamePage (pages/Game.tsx)
 // 2. 出现动画: springIn
 // 3. 内部元素过渡: var(--spring)
 ```
+
+### 设计 Token 引用
+> 项目完整设计 Token 表见 **[`DESIGN.md`](./DESIGN.md)**（awesome-design-md 格式——色板/字号/间距/阴影/动画全部写死为具体 hex/px 值）。
+> 可视化色板预览见 **[`design-preview.html`](./design-preview.html)**（浏览器打开即可查看所有设计 Token 的实际渲染效果）。
+> 设计规则见 `.claude/rules/apple-hig-design.md`（AI 编码约束）。
+>
+> **🔴 AI 读取指令（必读）：** 在创建新组件或修改 UI 样式前，必须先读取 `DESIGN.md` 中的设计 Token。
+>   - 颜色 → 取 `DESIGN.md §1` 的 hex 值，不要猜测
+>   - 字号 → 用 `§2` 的 `--font-*` 变量体系（含 `§2.3` 像素字体 Token）
+>   - 毛玻璃 / elevation / 动画曲线 → 从 `§4-§5` 取现成 token（像素调味用 `§5.3` 步进变量）
+>   - 按钮 → 用 `§8` 的 `ac-btn` 体系，不自创新按钮样式
+>   - 间距 → 用 `§3` 的 `--gap-*` / `--radius-*` 体系
+>   - 像素调味 → 阅读 `§16 Pixel Accents` 判断是否及如何使用像素元素
+>
+> **修改规范：** 改 token 时：`DESIGN.md` → `global.scss` → `design-preview.html` 三步顺序执行。`DESIGN.md` 是 Token 的源代码真相，global.scss 是编译后的 CSS 变量，两者必须保持同步。
+>
+> **💡 人类使用指引：** 给 AI 下 UI 指令时加上 **"按 DESIGN.md"** 即可触发 token 驱动流程。
+>   - 示例："按 DESIGN.md 做一个商店面板" → AI 自动读 §1 取色、§4 取毛玻璃、§3 取间距
+>   - 示例："按 DESIGN.md 改这个按钮，用金色强调" → AI 从 §1 取 `--color-gold: #c8922a`
+>   - 优先用 DESIGN.md 的 token 名（如 `--color-gold`）而非自然语言描述色值
 
 ## 📋 领域规则
 

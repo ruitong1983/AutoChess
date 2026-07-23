@@ -10,7 +10,7 @@ import type { AcSnapshot } from '../types/snapshot.js';
 import type { BattleResult } from '../types/golem.js';
 import type { AcCard } from '../types/card.js';
 import type { AuthResponse } from '../types/auth.js';
-import type { OwnedCardInfo, ShopRequestBody } from '../types/protocol.js';
+import type { OwnedCardInfo, ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ShopGenerateResponse, ShopType, ExtractRequest, ExtractResponse, FuseRequest, FuseResponse } from '../types/protocol.js';
 
 // ─── 自定义错误类型 ────────────────────────────────
 
@@ -58,11 +58,52 @@ export interface ShopResponse {
   items: ShopItem[];
 }
 
-/** 获取商店商品列表 */
+/** 获取商店商品列表（旧接口，保留向后兼容） */
 export function fetchShop(day: number, ownedCards: OwnedCardInfo[] = []): Promise<ShopResponse> {
   return request<ShopResponse>(AC_API_PATHS.SHOP, {
     method: 'POST',
     body: JSON.stringify({ day, ownedCards } satisfies ShopRequestBody),
+  });
+}
+
+// ─── 商店多店型系统 ──────────────────────────────────
+
+/** 获取今日可选商店选项 */
+export function fetchShopOptions(day: number): Promise<ShopOptionsResponse> {
+  return request<ShopOptionsResponse>(AC_API_PATHS.SHOP_OPTIONS, {
+    method: 'POST',
+    body: JSON.stringify({ day } satisfies ShopOptionsRequest),
+  });
+}
+
+/** 选定店类型后生成商店商品 */
+export function fetchShopGenerate(
+  day: number,
+  shopType: ShopType,
+  ownedCards: OwnedCardInfo[] = [],
+  _isRefresh?: boolean,
+): Promise<ShopGenerateResponse> {
+  return request<ShopGenerateResponse>(AC_API_PATHS.SHOP_GENERATE, {
+    method: 'POST',
+    body: JSON.stringify({ day, shopType, ownedCards } satisfies ShopGenerateRequest),
+  });
+}
+
+// ─── 萃取/融合 API ──────────────────────────────────
+
+/** 执行萃取操作 */
+export function fetchExtract(data: ExtractRequest): Promise<ExtractResponse> {
+  return request<ExtractResponse>('/api/shop/extract', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/** 执行融合操作 */
+export function fetchFuse(data: FuseRequest): Promise<FuseResponse> {
+  return request<FuseResponse>('/api/shop/fuse', {
+    method: 'POST',
+    body: JSON.stringify(data),
   });
 }
 

@@ -1,12 +1,23 @@
 /**
  * 自走棋扑克模式 — 德州牌型判定器
  *
- * 纯函数，零外部依赖。输入 5 张牌 → 输出德州牌型 + 倍率。
+ * 纯函数，零外部依赖。输入 5 张牌 → 输出德州牌型 + 倍率 + 关键牌索引 + 溢出规则。
  * 9 张牌 → 5 个滑动窗口。
  */
 import type { AcCard } from '../types/card.js';
 import { AcHandType, HAND_TYPE_MULTIPLIERS, HAND_TYPE_NAMES_CN } from '../types/golem.js';
-import type { WindowResult } from '../types/golem.js';
+import type { WindowResult, OverflowRule } from '../types/golem.js';
+
+// ─── HandResult 类型 ──────────────────────────────────
+
+export interface HandResult {
+  handType: AcHandType;
+  multiplier: number;
+  /** 窗口内关键牌的偏移索引（0-4） */
+  keyCardIndices: number[];
+  /** 溢出规则（null = 无溢出） */
+  overflowRule: OverflowRule | null;
+}
 
 // ─── 判定辅助 ────────────────────────────────────────
 
@@ -21,12 +32,77 @@ function isStraight(numbers: number[]): boolean {
   return false;
 }
 
-function countByNumber(cards: AcCard[]): Array<{ number: number; count: number }> {
-  const map = new Map<number, number>();
-  for (const c of cards) map.set(c.number, (map.get(c.number) ?? 0) + 1);
+function countByNumber(cards: AcCard[]): Array<{ number: number; count: number; indices: number[] }> {
+  const map = new Map<number, number[]>();
+  for (let i = 0; i < cards.length; i++) {
+    const arr = map.get(cards[i].number) ?? [];
+    arr.push(i);
+    map.set(cards[i].number, arr);
+  }
   return [...map.entries()]
-    .map(([number, count]) => ({ number, count }))
+    .map(([number, indices]) => ({ number, count: indices.length, indices }))
     .sort((a, b) => b.count - a.count || b.number - a.number);
+}
+
+// ─── 关键牌索引辅助 ──────────────────────────────────
+
+function getPairIndices(cards: AcCard[]): number[] {
+  return countByNumber(cards).find(g => g.count === 2)?.indices ?? [];
+}
+
+function getTwoPairIndices(cards: AcCard[]): number[] {
+  return countByNumber(cards)
+    .filter(g => g.count === 2)
+    .flatMap(g => g.indices);
+}
+
+function getThreeOfAKindIndices(cards: AcCard[]): number[] {
+  return countByNumber(cards).find(g => g.count === 3)?.indices ?? [];
+}
+
+function getFourOfAKindIndices(cards: AcCard[]): number[] {
+  return countByNumber(cards).find(g => g.count === 4)?.indices ?? [];
+}
+
+// ─── 溢出规则生成 ────────────────────────────────────
+
+function getOverflowRule(handType: AcHandType, cards: AcCard[]): OverflowRule | null {
+  switch (handType) {
+    case AcHandType.ONE_PAIR:
+      return { type: 'adjacent', multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.ONE_PAIR] };
+
+    case AcHandType.TWO_PAIR:
+      return { type: 'even', multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.TWO_PAIR] };
+
+    case AcHandType.THREE_OF_A_KIND:
+      return { type: 'odd', multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.THREE_OF_A_KIND] };
+
+    case AcHandType.STRAIGHT: {
+      const numbers = cards.map(c => c.number);
+      const min = Math.min(...numbers);
+      const max = Math.max(...numbers);
+      // A-2-3-4-5 小顺子特殊处理
+      const actualMin = min === 2 && max === 14 ? 2 : min;
+      const actualMax = min === 2 && max === 14 ? 5 : max;
+      return {
+        type: 'range',
+        multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.STRAIGHT],
+        rangeMin: actualMin,
+        rangeMax: actualMax,
+      };
+    }
+
+    case AcHandType.FLUSH:
+      return {
+        type: 'suit',
+        multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.FLUSH],
+        suit: cards[0].suit,
+      };
+
+    // 高牌 / 葫芦 / 四条 / 同花顺 / 皇家同花顺 → 无溢出
+    default:
+      return null;
+  }
 }
 
 // ─── 牌型判定 ────────────────────────────────────────
@@ -75,23 +151,97 @@ function isOnePair(cards: AcCard[]): boolean {
 
 /**
  * 判定 5 张牌的德州牌型
+ * 返回牌型、倍率、关键牌索引和溢出规则。
  */
-export function evaluateHand(cards: AcCard[]): { handType: AcHandType; multiplier: number } {
+export function evaluateHand(cards: AcCard[]): HandResult {
   if (cards.length !== 5) {
     throw new Error(`evaluateHand requires exactly 5 cards, got ${cards.length}`);
   }
 
-  if (isRoyalFlush(cards))  return { handType: AcHandType.ROYAL_FLUSH, multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.ROYAL_FLUSH] };
-  if (isStraightFlush(cards)) return { handType: AcHandType.STRAIGHT_FLUSH, multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.STRAIGHT_FLUSH] };
-  if (isFourOfAKind(cards))  return { handType: AcHandType.FOUR_OF_A_KIND, multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.FOUR_OF_A_KIND] };
-  if (isFullHouse(cards))    return { handType: AcHandType.FULL_HOUSE, multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.FULL_HOUSE] };
-  if (isFlush(cards))        return { handType: AcHandType.FLUSH, multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.FLUSH] };
-  if (isStraightFn(cards))   return { handType: AcHandType.STRAIGHT, multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.STRAIGHT] };
-  if (isThreeOfAKind(cards)) return { handType: AcHandType.THREE_OF_A_KIND, multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.THREE_OF_A_KIND] };
-  if (isTwoPair(cards))      return { handType: AcHandType.TWO_PAIR, multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.TWO_PAIR] };
-  if (isOnePair(cards))      return { handType: AcHandType.ONE_PAIR, multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.ONE_PAIR] };
+  if (isRoyalFlush(cards)) {
+    return {
+      handType: AcHandType.ROYAL_FLUSH,
+      multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.ROYAL_FLUSH],
+      keyCardIndices: [0, 1, 2, 3, 4],
+      overflowRule: null,
+    };
+  }
+  if (isStraightFlush(cards)) {
+    return {
+      handType: AcHandType.STRAIGHT_FLUSH,
+      multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.STRAIGHT_FLUSH],
+      keyCardIndices: [0, 1, 2, 3, 4],
+      overflowRule: null,
+    };
+  }
+  if (isFourOfAKind(cards)) {
+    return {
+      handType: AcHandType.FOUR_OF_A_KIND,
+      multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.FOUR_OF_A_KIND],
+      keyCardIndices: getFourOfAKindIndices(cards),
+      overflowRule: null,
+    };
+  }
+  if (isFullHouse(cards)) {
+    return {
+      handType: AcHandType.FULL_HOUSE,
+      multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.FULL_HOUSE],
+      keyCardIndices: [0, 1, 2, 3, 4],
+      overflowRule: null,
+    };
+  }
+  if (isFlush(cards)) {
+    const handType = AcHandType.FLUSH;
+    return {
+      handType,
+      multiplier: HAND_TYPE_MULTIPLIERS[handType],
+      keyCardIndices: [0, 1, 2, 3, 4],
+      overflowRule: getOverflowRule(handType, cards),
+    };
+  }
+  if (isStraightFn(cards)) {
+    const handType = AcHandType.STRAIGHT;
+    return {
+      handType,
+      multiplier: HAND_TYPE_MULTIPLIERS[handType],
+      keyCardIndices: [0, 1, 2, 3, 4],
+      overflowRule: getOverflowRule(handType, cards),
+    };
+  }
+  if (isThreeOfAKind(cards)) {
+    const handType = AcHandType.THREE_OF_A_KIND;
+    return {
+      handType,
+      multiplier: HAND_TYPE_MULTIPLIERS[handType],
+      keyCardIndices: getThreeOfAKindIndices(cards),
+      overflowRule: getOverflowRule(handType, cards),
+    };
+  }
+  if (isTwoPair(cards)) {
+    const handType = AcHandType.TWO_PAIR;
+    return {
+      handType,
+      multiplier: HAND_TYPE_MULTIPLIERS[handType],
+      keyCardIndices: getTwoPairIndices(cards),
+      overflowRule: getOverflowRule(handType, cards),
+    };
+  }
+  if (isOnePair(cards)) {
+    const handType = AcHandType.ONE_PAIR;
+    return {
+      handType,
+      multiplier: HAND_TYPE_MULTIPLIERS[handType],
+      keyCardIndices: getPairIndices(cards),
+      overflowRule: getOverflowRule(handType, cards),
+    };
+  }
 
-  return { handType: AcHandType.HIGH_CARD, multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.HIGH_CARD] };
+  return {
+    handType: AcHandType.HIGH_CARD,
+    multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.HIGH_CARD],
+    keyCardIndices: [],
+    overflowRule: null,
+  };
 }
 
 /**
@@ -114,12 +264,27 @@ export function evaluateWindows(cards: (AcCard | null)[]): WindowResult[] {
   const results: WindowResult[] = [];
   const maxStart = cards.length - 5;
   for (let start = 0; start <= maxStart; start++) {
-    const windowCards = cards.slice(start, start + 5).filter((c): c is AcCard => c !== null);
-    if (windowCards.length < 5) {
-      results.push({ startIndex: start, handType: AcHandType.HIGH_CARD, multiplier: 1, cards: windowCards });
+    const windowCards = cards.slice(start, start + 5);
+    const validCards = windowCards.filter((c): c is AcCard => c !== null);
+    if (validCards.length < 5) {
+      results.push({
+        startIndex: start,
+        handType: AcHandType.HIGH_CARD,
+        multiplier: 1,
+        cards: validCards,
+        keyCardWindowIndices: [],
+        overflowRule: null,
+      });
     } else {
-      const { handType, multiplier } = evaluateHand(windowCards);
-      results.push({ startIndex: start, handType, multiplier, cards: windowCards });
+      const { handType, multiplier, keyCardIndices, overflowRule } = evaluateHand(validCards);
+      results.push({
+        startIndex: start,
+        handType,
+        multiplier,
+        cards: validCards,
+        keyCardWindowIndices: keyCardIndices,
+        overflowRule,
+      });
     }
   }
   return results;

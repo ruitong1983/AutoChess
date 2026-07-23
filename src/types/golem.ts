@@ -46,12 +46,31 @@ export const HAND_TYPE_NAMES_CN: Record<AcHandType, string> = {
   [AcHandType.ROYAL_FLUSH]: '皇家同花顺',
 };
 
+/** 溢出规则类型 */
+export type OverflowRuleType = 'adjacent' | 'even' | 'odd' | 'range' | 'suit';
+
+/** 溢出规则定义（纯数据，无逻辑） */
+export interface OverflowRule {
+  type: OverflowRuleType;
+  multiplier: number;
+  /** 顺子区间最小值 (exclusive) */
+  rangeMin?: number;
+  /** 顺子区间最大值 (exclusive) */
+  rangeMax?: number;
+  /** 同花 */
+  suit?: import('./card.js').AcSuit;
+}
+
 /** 窗口结算结果 */
 export interface WindowResult {
   startIndex: number;
   handType: AcHandType;
   multiplier: number;
   cards: import('./card.js').AcCard[];
+  /** 窗口内关键牌在该窗口中的偏移索引（0-4） */
+  keyCardWindowIndices: number[];
+  /** 溢出规则（null = 无溢出） */
+  overflowRule: OverflowRule | null;
 }
 
 // ─── 战斗状态 ──────────────────────────────────
@@ -64,8 +83,6 @@ export interface CardBattleStats {
   effectType: import('./card.js').AcEffectType;
   /** CD（秒）= 牌面数值 */
   cooldown: number;
-  /** 费用等级 */
-  cost: number;
 }
 
 /** 英雄战斗状态 */

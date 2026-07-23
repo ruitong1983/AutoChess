@@ -1,91 +1,110 @@
-# Feature: 用户登录 & 注册系统
+# Feature: 取消商店刷新 1-5 费系统
 
-## 影响范围
-- [x] 类型定义 — 新增 `src/types/auth.ts`（用户/令牌/请求/响应类型）
-- [x] 后端 — 新增 `src/server/auth.ts`（注册/登录/验证路由 + `ac_users` 表）
-- [x] 前端 — 新增登录注册页面 + AuthStore + 受保护路由
-- [x] 依赖 — 新增 `bcryptjs` + `jsonwebtoken` + `@types/bcryptjs` + `@types/jsonwebtoken`
+## 需求契约
 
-## 设计概要
-
+```yaml
+feature: "取消商店刷新的 1-5 费系统"
+user: "end-user"
+successCriteria:
+  - "商店卡牌生成不再使用费用等级，所有数值 2-14 等概率出现"
+  - "商店售价仅基于星级，不再基于费用等级"
+  - "卡牌 UI 不再显示费用标签 [cost]"
+  - "Bot 生成器不再使用费用体系"
+  - "战斗引擎和卡牌详情中移除 cost 字段"
+  - "存档兼容旧数据（忽略废弃的 cost 字段）"
+boundaryConditions:
+  empty: "无空状态影响"
+  error: "旧数据中的 cost 字段自动忽略，不报错"
+  edgeCases:
+    - "Bot 起始牌不再全 1 费，改为均匀随机"
+    - "出售价需要重新计算（统一基准）"
+    - "合成费（MERGE_COST）保持不变，是独立系统"
+    - "存档兼容性：旧存档的 cost 字段会被 TypeScript 忽略"
+impactAreas:
+  - types
+  - engine
+  - frontend
+  - docs
+simplestApproach: |
+  1. 删除 AcCost 类型及 getCost/COST_RANGES/AC_COST_NAMES
+  2. 商店生成改为直接均匀随机选数值 (2-14)
+  3. 售价公式改为：统一基准价 × 星级倍率
+  4. UI 移除费用显示
+  5. Bot 生成改为均匀随机选数值
+  6. 战斗/卡牌详情移除 cost 字段
+rejectScope:
+  - "不改动星级系统（AcRank）"
+  - "不改动合成费（MERGE_COST）"
+  - "不改动花色/战斗效果系统"
+  - "不改动手牌容量/渐进解锁"
 ```
-┌─────────────┐     ┌──────────────────┐     ┌──────────┐
-│  LoginPage   │────▶│   App.tsx 路由    │────▶│ GamePage │
-│  /login      │     │  / → 登录检查     │     │  /game   │
-│  /register   │     │  /login → 登录页   │     └──────────┘
-└─────────────┘     │  /register → 注册  │
-                    │  /game → 游戏（需   │
-                    │   token 验证）      │
-                    └──────────────────┘
+
+## 方案契约
+
+### 影响范围
+
+- [x] 类型定义
+- [x] 引擎层（纯函数）
+- [x] 前端/组件
+- [ ] 后端 API/路由（不变）
+- [x] 文档
+- [ ] 素材（不变）
+
+### 关键决策
+
+**统一基准价（黑铁★）：3 金币**
+
+定价公式：
+```
+售价 = 统一基准价(3) × 星级倍率
+    ★ 黑铁 = 3 × 1 = 3 金
+    ★★ 白银 = 3 × 3 = 9 金
+    ★★★ 黄金 = 3 × 6 = 18 金
+    ★★★★ 彩虹 = 3 × 12 = 36 金
+
+出售价 = floor(售价 / 2)
+    ★ 黑铁 = 1 金
+    ★★ 白银 = 4 金
+    ★★★ 黄金 = 9 金
+    ★★★★ 彩虹 = 18 金
 ```
 
-**认证方案：** bcryptjs 密码哈希 + JWT（无状态令牌，存 localStorage）
+**定义 `SHOP_BASE_PRICE = 3` 常量**在 `shop-generator.ts` 中，`store` 也引用同一常量。
 
-## 实现步骤
+### 文档影响
 
-### 1. 安装依赖
-```bash
-npm install bcryptjs jsonwebtoken
-npm install -D @types/bcryptjs @types/jsonwebtoken
-```
+| 文档 | 改动要点 |
+|------|---------|
+| docs/design.md | 删除/替换所有费用相关章节（§1.3, §1.5, §5.2, §5.3, §5.4 中的费用引用） |
 
-### 2. 类型定义（`src/types/auth.ts`）
-- `AcUser` — 用户信息（id, username, createdAt）
-- `LoginRequest` / `RegisterRequest` — 请求体
-- `AuthResponse` — 登录/注册成功响应（token + user）
-- `AuthApiPaths` — 认证 API 路径常量
+### 实现步骤
 
-### 3. 后端：数据库（`src/server/db/ac-db.ts`）
-- `ac_users` 表：`id TEXT PK, username TEXT UNIQUE, password_hash TEXT, created_at INTEGER`
-- `AcUserDB` CRUD：`create(user)`, `findByUsername(username)`, `findById(id)`
+| # | 领域 | 标题 | 描述 | 涉及文件 | 依赖 |
+|---|------|------|------|---------|------|
+| 1 | types | 删除费用类型定义 | 删除 AcCost 类型、getCost()、AC_COST_NAMES、COST_RANGES；保留 MERGE_COST（合成费独立） | `src/types/card.ts` | - |
+| 2 | engine | 重写商店生成器 | COST_WEIGHTS → 直接均匀随机选数值；calcCardPrice → 统一基准价×星级；新增 SHOP_BASE_PRICE 常量；删除 calcSellPrice | `src/server/shop-generator.ts` | 1 |
+| 3 | engine | 重写 Bot 生成器 | randomCard 移除费用逻辑，改为均匀随机选数值；generateStartingHand 移除全1费逻辑 | `src/server/bot-generator.ts` | 1 |
+| 4 | types | 移除 golem 中 cost 字段 | BattleCardState 中删除 cost: number | `src/types/golem.ts` | 1 |
+| 5 | engine | 移除战斗引擎中 cost | battle-resolver 移除 getCost 引用和 CardState.cost 字段 | `src/server/battle-resolver.ts` | 1,4 |
+| 6 | engine | 移除卡牌详情中 cost | cardDetailCalculator 删除 cost 字段和相关计算 | `src/utils/cardDetailCalculator.ts` | 1 |
+| 7 | store | 修改出售价公式 | sellCard 中 `getCost(card.number) * card.rank` → 引入 SHOP_BASE_PRICE；移除 getCost import | `src/stores/useAutoChessStore.ts` | 1,2 |
+| 8 | frontend | 移除卡牌费用显示 | AcCardSlot 移除 `[{cost}]` 显示、getCost 引用和 cost class | `src/components/ac-card/AcCardSlot.tsx` | 1 |
+| 9 | frontend | 移除费用相关样式 | 删除 `.ac-card__cost` 相关样式 | `src/components/ac-card/AcCardSlot.scss` | 8 |
+| 10 | docs | 更新设计文档 | 删除/替换费用体系全部内容 | `docs/design.md` | 全部 |
 
-### 4. 后端：认证路由（`src/server/auth.ts`）
-- `POST /api/auth/register` — 注册（校验用户名/密码 → 哈希 → 写库 → 返回 JWT）
-- `POST /api/auth/login` — 登录（查用户 → 校验密码 → 返回 JWT）
-- `GET /api/auth/me` — 验证令牌 / 获取当前用户（中间件解析 JWT）
-- JWT 中间件 `authenticateToken` 用于需要登录的 API
+### 验证方案
 
-### 5. 后端：集成到入口（`src/server/index.ts`）
-- 导入并挂载 auth 路由
-- `initAcTables()` 中确保 `ac_users` 表创建
+| 类型 | 描述 | 命令 |
+|------|------|------|
+| typecheck | 类型检查 | npm run typecheck |
+| build | 前端构建 | npm run build |
+| test | 服务端测试 | npm test |
+| components | 组件测试 | npm run test:components |
 
-### 6. 前端：AuthStore（`src/stores/useAuthStore.ts`）
-- Zustand store 管理登录态
-- 字段：`user`, `token`, `loading`, `error`
-- 操作：`login()`, `register()`, `logout()`, `loadSession()`（从 localStorage 恢复）
-- 持久化 token 到 localStorage
+### 风险点
 
-### 7. 前端：AuthPage 组件（`src/pages/AuthPage.tsx`）
-- 登录/注册双标签页切换
-- 表单：用户名输入 + 密码输入 + 确认密码（仅注册）
-- 提交按钮 + loading 态 + 错误提示
-- 深色主题，与游戏风格统一
-- 登录成功后自动跳转 `/game`
-
-### 8. 前端：AuthPage 样式（`src/pages/auth-page.scss`）
-- PC 优先，垂直居中卡片布局
-- 标签 navigator + 表单元素
-- hover 态、focus-visible 态
-
-### 9. 前端：`App.tsx` 路由重构
-- `/login` → AuthPage（默认 tab=登录）
-- `/register` → AuthPage（默认 tab=注册）
-- `/game` → GamePage（受保护，无 token 重定向到 `/login`）
-- `/` → 重定向到 `/game`（有 token）或 `/login`（无 token）
-
-### 10. 前端：API 服务层扩展（`src/services/api.ts`）
-- `authLogin(data)` → POST `/api/auth/login`
-- `authRegister(data)` → POST `/api/auth/register`
-- `authMe()` → GET `/api/auth/me`（带 Authorization header）
-
-### 11. 存档绑定（`src/stores/useAutoChessStore.ts`）
-- 保存/加载时附带当前用户 token
-- 加载存档按 playerId 关联
-
-## 验证方式
-- [ ] `npm run typecheck` 类型检查通过
-- [ ] `npm run build` 前端构建通过
-- [ ] 手动测试：注册 → 登录 → 进入游戏 → 刷新保持登录
-
-## 文档影响识别
-- `docs/design.md` — 新增"用户系统"章节
+| 风险 | 缓解措施 |
+|------|---------|
+| 旧存档读取时引用了已删除的类型 | 存档 SaveData 不包含 AcCost 字段，纯类型层面移除不影响运行时 |
+| 统一基准价 3 金可能太贵/太便宜 | 原 1 费黑铁 2 金现在变 3 金稍贵，但原 5 费黑铁 10 金变 3 金大幅降价，整体经济更宽松；可在后续调整 |
+| Bot 战斗力可能变化 | Bot 之前有费用偏向（天数越高用高费），改为均匀随机后所有数值等概率，Bot 强度可能微调但整体影响有限 |

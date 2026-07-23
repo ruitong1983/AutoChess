@@ -2,41 +2,206 @@
  * 自走棋扑克模式 — 商店面板
  *
  * 支持：
- * - 购买卡牌（按钮点击）
+ * - 选店模式（shop-choice）：展示 2 个店选项
+ * - 购物模式（shop）：展示 5 张商品 + 刷新 + 离开
+ * - 萃取模式（shop+extract）：拖1张牌→均分为2张
+ * - 融合模式（shop+fuse）：拖2张同花色同星级→合1张
+ * - 购买卡牌（点击）
  * - 刷新商店
- * - 从手牌/仓库拖入出售（text/plain → sellCard, warehouse-move → sellCard）
+ * - 从手牌/仓库拖入出售
+ * - 商品的 staggered 入场动画
  */
-import { useState } from 'react';
-import type { ShopItem } from '../../types/store.js';
+import { useRef, useState, useCallback } from 'react';
+import type { ShopItem, ShopType } from '../../types/protocol.js';
+import type { HandCard } from '../../types/store.js';
+import type { AcCard, AcRank } from '../../types/card.js';
 import { AcCardSlot } from '../ac-card/AcCardSlot.js';
 import './AcShopPanel.scss';
 
-export interface AcShopPanelProps {
-  items: ShopItem[];
-  gold: number;
-  onBuy: (idx: number) => void;
-  onRefresh: () => void;
-  /** 从手牌拖入出售 */
-  onSellFromHand?: (handIdx: number) => void;
-  /** 从仓库拖入出售 */
-  onSellFromWarehouse?: (warehouseIdx: number) => void;
+// ─── 萃取/融合费用 ──────────────────────────────────
+
+/** 萃取费用：★=1, ★★=2, ★★★=4, ★★★★=8 */
+export function calcExtractFee(rank: AcRank): number {
+  return rank;
 }
 
-export function AcShopPanel({ items, gold, onBuy, onRefresh, onSellFromHand, onSellFromWarehouse }: AcShopPanelProps) {
-  const [dragOver, setDragOver] = useState(false);
+/** 融合费用：★=2, ★★=4, ★★★=8, ★★★★=16 */
+export function calcFuseFee(rank: AcRank): number {
+  return rank * 2;
+}
 
-  /** 拖拽开始 — 将商店索引通过 MIME 类型 shop-buy 传递 */
+// ─── 店类型展示信息 ──────────────────────────────────
+
+const SHOP_DISPLAY: Record<ShopType, { icon: string; name: string; desc: string }> = {
+  red:     { icon: '🔴', name: '红牌店', desc: '仅 ♥♦ 红色花色' },
+  black:   { icon: '⚫', name: '黑牌店', desc: '仅 ♠♣ 黑色花色' },
+  small:   { icon: '2️⃣', name: '小牌店', desc: '仅 2-6 数值' },
+  medium:  { icon: '7️⃣', name: '中牌店', desc: '仅 7-10 数值' },
+  large:   { icon: '🔟', name: '大牌店', desc: '仅 JQKA 数值' },
+  silver:  { icon: '⚪', name: '白银店', desc: '仅 ★★ 白银' },
+  gold:    { icon: '🟡', name: '黄金店', desc: '仅 ★★★ 黄金' },
+  rainbow: { icon: '🌈', name: '彩虹店', desc: '仅 ★★★★ 彩虹' },
+  extract: { icon: '✂️', name: '萃取店', desc: '1 张牌 → 均分 2 张' },
+  fuse:    { icon: '🔗', name: '融合店', desc: '2 张同花同星 → 合 1 张' },
+};
+
+// ─── 槽位条目 ──────────────────────────────────────
+
+interface SlotEntry {
+  card: AcCard;
+  source: 'hand' | 'warehouse';
+  index: number;
+}
+
+// ─── Props 类型 ──────────────────────────────────────
+
+export interface AcShopPanelProps {
+  /** 商店商品列表（购物模式） */
+  items: (ShopItem | null)[];
+  gold: number;
+  /** 当前店类型（null=未选店，选店模式） */
+  shopType: ShopType | null;
+  /** 今日商店选项（选店模式展示用） */
+  shopOptions: [ShopType, ShopType] | null;
+  /** 今天是否已刷新 */
+  hasRefreshedToday?: boolean;
+  /** 今日剩余事件次数 */
+  eventsRemaining?: number;
+
+  // ── 选店 ──
+  onSelectShop?: (type: ShopType) => void;
+
+  // ── 购买/刷新/离开 ──
+  onBuy: (idx: number) => void;
+  onRefresh?: () => void;
+  onLeaveShop?: () => void;
+
+  // ── 备战匹配 ──
+  onMatch?: () => void;
+
+  // ── 出售 ──
+  onSellFromHand?: (handIdx: number) => void;
+  onSellFromWarehouse?: (warehouseIdx: number) => void;
+
+  // ── 萃取/融合 ──
+  /** 手牌列表（萃取/融合选牌用，仅在提取/融合店时需要） */
+  handCards?: HandCard[];
+  /** 仓库列表 */
+  warehouseCards?: AcCard[];
+  /** 执行萃取 */
+  onExtract?: (card: AcCard) => void;
+  /** 执行融合 */
+  onFuse?: (cardA: AcCard, cardB: AcCard) => void;
+  /** 操作进行中（API 调用 + 动画） */
+  isTransforming?: boolean;
+  /** 萃取/融合结果卡（操作完成后填充，用于展示） */
+  resultCards?: AcCard[];
+  /** 点击结果卡拿走 */
+  onTakeResult?: (idx: number) => void;
+}
+
+// ─── 组件 ────────────────────────────────────────────
+
+export function AcShopPanel({
+  items, gold, shopType, shopOptions, hasRefreshedToday, eventsRemaining,
+  onSelectShop, onBuy, onRefresh, onLeaveShop, onMatch,
+  onSellFromHand, onSellFromWarehouse,
+  handCards, warehouseCards, onExtract, onFuse,
+  isTransforming, resultCards, onTakeResult,
+}: AcShopPanelProps) {
+  const [dragOver, setDragOver] = useState(false);
+  // 选店模式：点击确认动画
+  const [selectedShop, setSelectedShop] = useState<ShopType | null>(null);
+
+  // ── 萃取/融合内部状态 ─────────────────────────
+  /** 萃取槽位 */
+  const [extractSlot, setExtractSlot] = useState<SlotEntry | null>(null);
+  /** 融合双槽位 */
+  const [fuseSlots, setFuseSlots] = useState<[SlotEntry | null, SlotEntry | null]>([null, null]);
+
+  // 在组件卸载或结果出现时重置槽位
+  const prevShopType = useRef(shopType);
+  if (prevShopType.current !== shopType) {
+    prevShopType.current = shopType;
+    setExtractSlot(null);
+    setFuseSlots([null, null]);
+  }
+
+  // ── 验证萃取条件 ───────────────────────────────
+  const freeSlots = handCards
+    ? (9 - handCards.filter(Boolean).length) + (warehouseCards ? 5 - warehouseCards.length : 0)
+    : 0;
+
+  const canExtract = extractSlot !== null
+    && extractSlot.card.number > 3
+    && gold >= calcExtractFee(extractSlot.card.rank)
+    && freeSlots >= 1
+    && !isTransforming;
+
+  const extractDisabledReason = extractSlot
+    ? extractSlot.card.number <= 3
+      ? '点数 2/3 不可萃取'
+      : gold < calcExtractFee(extractSlot.card.rank)
+        ? `金币不足（需 ${calcExtractFee(extractSlot.card.rank)}）`
+        : freeSlots < 1
+          ? '没有空位'
+          : ''
+    : '请拖入卡牌';
+
+  // ── 验证融合条件 ───────────────────────────────
+  const [slotA, slotB] = fuseSlots;
+  const fuseSameSuit = slotA && slotB && slotA.card.suit === slotB.card.suit;
+  const fuseSameRank = slotA && slotB && slotA.card.rank === slotB.card.rank;
+  const fuseSum = slotA && slotB ? slotA.card.number + slotB.card.number : 0;
+  const fuseSumOk = fuseSum <= 14;
+  const fuseFee = slotA ? calcFuseFee(slotA.card.rank) : 0;
+
+  const canFuse = slotA !== null
+    && slotB !== null
+    && fuseSameSuit
+    && fuseSameRank
+    && fuseSumOk
+    && gold >= fuseFee
+    && freeSlots >= 1
+    && !isTransforming;
+
+  // ── 跟踪 items 变化 → 触发 staggered 重播 ────
+  const prevItemsKey = useRef('');
+  const [animVersion, setAnimVersion] = useState(0);
+  const currentKey = items.map(c => c?.card?.id ?? '').join(',');
+  if (currentKey !== prevItemsKey.current) {
+    prevItemsKey.current = currentKey;
+    setAnimVersion(v => v + 1);
+  }
+
+  // ── 拖拽开始：商店商品 ────────────────────────
   const handleDragStart = (idx: number, e: React.DragEvent) => {
     e.dataTransfer.setData('shop-buy', String(idx));
     e.dataTransfer.effectAllowed = 'move';
   };
 
-  /** 检查拖拽类型：手牌(text/plain) 或 仓库(warehouse-move) 拖入出售 */
+  /** 检查拖拽类型：手牌(text/plain) 或 仓库(warehouse-move) */
   const isValidSellDrag = (types: readonly string[] | DOMStringList): boolean => {
     return Array.from(types).some(t => t === 'text/plain' || t === 'warehouse-move');
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
+  // ── 查看卡牌数据 ──────────────────────────────
+  const lookupCard = useCallback((_types: readonly string[] | DOMStringList, data: DataTransfer): SlotEntry | null => {
+    const handIdx = data.getData('text/plain');
+    if (handIdx !== '' && handCards) {
+      const card = handCards[parseInt(handIdx, 10)];
+      if (card) return { card, source: 'hand' as const, index: parseInt(handIdx, 10) };
+    }
+    const whIdx = data.getData('warehouse-move');
+    if (whIdx !== '' && warehouseCards) {
+      const card = warehouseCards[parseInt(whIdx, 10)];
+      if (card) return { card, source: 'warehouse' as const, index: parseInt(whIdx, 10) };
+    }
+    return null;
+  }, [handCards, warehouseCards]);
+
+  // ── 出售区拖拽 ────────────────────────────────
+  const handleSellDragOver = (e: React.DragEvent) => {
     if (isValidSellDrag(e.dataTransfer.types)) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
@@ -54,59 +219,413 @@ export function AcShopPanel({ items, gold, onBuy, onRefresh, onSellFromHand, onS
     e.preventDefault();
     setDragOver(false);
 
-    // 从手牌拖入（text/plain 携带手牌索引）
     const handIdx = e.dataTransfer.getData('text/plain');
     if (handIdx !== '' && onSellFromHand) {
       onSellFromHand(parseInt(handIdx, 10));
       return;
     }
 
-    // 从仓库拖入（warehouse-move 携带仓库索引）
     const whIdx = e.dataTransfer.getData('warehouse-move');
     if (whIdx !== '' && onSellFromWarehouse) {
       onSellFromWarehouse(parseInt(whIdx, 10));
     }
   };
 
+  // ── 萃取/融合槽位拖拽 ─────────────────────────
+  const handleSlotDragOver = (e: React.DragEvent) => {
+    if (isValidSellDrag(e.dataTransfer.types)) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+    }
+  };
+
+  const handleExtractSlotDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const entry = lookupCard(e.dataTransfer.types, e.dataTransfer);
+    if (!entry) return;
+    setExtractSlot(prev => prev?.card.id === entry.card.id ? prev : entry);
+  };
+
+  const handleFuseSlotDrop = (slotIdx: number) => (e: React.DragEvent) => {
+    e.preventDefault();
+    const entry = lookupCard(e.dataTransfer.types, e.dataTransfer);
+    if (!entry) return;
+    setFuseSlots(prev => {
+      const next: [SlotEntry | null, SlotEntry | null] = [...prev];
+      // 如果该槽位已有同张卡，跳过
+      if (next[slotIdx]?.card.id === entry.card.id) return prev;
+      // 如果另一槽位已有同张卡，跳过（防同一张卡放入两个槽）
+      const otherIdx = slotIdx === 0 ? 1 : 0;
+      if (next[otherIdx]?.card.id === entry.card.id) return prev;
+      next[slotIdx] = entry;
+      return next;
+    });
+  };
+
+  /** 点击清空槽位 */
+  const handleClearSlot = (slotIdx: number) => {
+    setFuseSlots(prev => {
+      const next: [SlotEntry | null, SlotEntry | null] = [...prev];
+      next[slotIdx] = null;
+      return next;
+    });
+  };
+
+  const handleClearExtractSlot = () => setExtractSlot(null);
+
+  // ── 执行操作 ──────────────────────────────────
+  const handleDoExtract = () => {
+    if (!canExtract || !extractSlot || !onExtract) return;
+    onExtract(extractSlot.card);
+  };
+
+  const handleDoFuse = () => {
+    if (!canFuse || !slotA || !slotB || !onFuse) return;
+    onFuse(slotA.card, slotB.card);
+  };
+
+  // ── 选店模式（翻牌动画）─────────────────────────
+  if (!shopType && shopOptions) {
+    return (
+      <div className="ac-section ac-shop ac-shop--choose">
+        <div className="ac-shop__title-row">
+          <strong className="ac-shop__title-text">
+            {eventsRemaining === 2 ? '🌅 上午选择' : '🌇 下午选择'}
+            {eventsRemaining !== undefined && (
+              <span className="ac-shop__event-count">（{eventsRemaining}/2）</span>
+            )}
+          </strong>
+        </div>
+        <div className="ac-shop__options">
+          {shopOptions.map((type) => {
+            const info = SHOP_DISPLAY[type] || { icon: '🃏', name: type, desc: '' };
+            const isSelected = selectedShop === type;
+            return (
+              <button
+                key={type}
+                className={`ac-shop__option-card${isSelected ? ' is-confirmed' : ''}`}
+                onClick={() => {
+                  if (selectedShop) return; // 防双击
+                  setSelectedShop(type);
+                  // 短暂动画后执行选择
+                  setTimeout(() => onSelectShop?.(type), 300);
+                }}
+              >
+                <div className="ac-shop__option-flipper">
+                  <div className="ac-shop__option-front">
+                    <span className="ac-shop__option-back-icon">🃏</span>
+                    <span className="ac-shop__option-back-text">点击翻开</span>
+                  </div>
+                  <div className="ac-shop__option-back">
+                    <span className="ac-shop__option-icon">{info.icon}</span>
+                    <span className="ac-shop__option-name">{info.name}</span>
+                    <span className="ac-shop__option-desc">{info.desc}</span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // ── 萃取 操作界面（结果展示之前） ──────────────
+  if (shopType === 'extract' && !resultCards) {
+    return (
+      <div className={`ac-section ac-shop ac-shop--operation ${isTransforming ? 'is-transforming' : ''}`}>
+        {/* 标题栏 */}
+        <div className="ac-shop__title-row">
+          <strong className="ac-shop__title-text">
+            ✂️ 萃取店
+          </strong>
+          {onLeaveShop && (
+            <button className="ac-btn ac-btn--secondary" onClick={onLeaveShop} style={{ marginLeft: 'auto' }}>
+              🚪 离开
+            </button>
+          )}
+        </div>
+
+        {/* 操作说明 */}
+        <div className="ac-shop__op-hint">
+          从手牌或仓库拖入一张卡牌
+        </div>
+
+        {/* 萃取槽位 */}
+        <div className="ac-shop__op-slots">
+          <div
+            className={`ac-shop__op-slot ${extractSlot ? 'is-filled' : ''}`}
+            onDragOver={handleSlotDragOver}
+            onDrop={handleExtractSlotDrop}
+            onClick={extractSlot ? handleClearExtractSlot : undefined}
+            title={extractSlot ? '点击取消' : '拖入卡牌'}
+          >
+            {extractSlot ? (
+              <div className="ac-shop__op-slot-card">
+                <AcCardSlot card={extractSlot.card} />
+                <span className="ac-shop__op-slot-remove" onClick={handleClearExtractSlot}>✕</span>
+              </div>
+            ) : (
+              <span className="ac-shop__op-slot-empty">📥 拖入</span>
+            )}
+          </div>
+        </div>
+
+        {/* 操作按钮 */}
+        <div className="ac-shop__op-actions">
+          {extractSlot && (
+            <div className="ac-shop__op-fee">
+              费用：🪙{calcExtractFee(extractSlot.card.rank)}
+            </div>
+          )}
+          <button
+            className="ac-btn ac-btn--primary"
+            disabled={!canExtract}
+            onClick={handleDoExtract}
+          >
+            {isTransforming ? '✨ 萃取中...' : '✂️ 萃取'}
+          </button>
+          {!canExtract && extractSlot && extractDisabledReason && (
+            <div className="ac-shop__op-reason">{extractDisabledReason}</div>
+          )}
+        </div>
+
+        {/* 拖拽出售提示 */}
+        {onSellFromHand && (
+          <div
+            className={`ac-shop__sell-zone ${dragOver ? 'is-drag-over' : ''}`}
+            onDragOver={handleSellDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            {dragOver ? '📥 松开出售' : '📤 拖牌到此处出售'}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── 融合 操作界面（结果展示之前） ──────────────
+  if (shopType === 'fuse' && !resultCards) {
+    return (
+      <div className={`ac-section ac-shop ac-shop--operation ${isTransforming ? 'is-transforming' : ''}`}>
+        {/* 标题栏 */}
+        <div className="ac-shop__title-row">
+          <strong className="ac-shop__title-text">
+            🔗 融合店
+          </strong>
+          {onLeaveShop && (
+            <button className="ac-btn ac-btn--secondary" onClick={onLeaveShop} style={{ marginLeft: 'auto' }}>
+              🚪 离开
+            </button>
+          )}
+        </div>
+
+        {/* 操作说明 */}
+        <div className="ac-shop__op-hint">
+          拖入两张<strong>同花色 · 同星级</strong>卡牌
+        </div>
+
+        {/* 融合双槽位 */}
+        <div className="ac-shop__op-slots ac-shop__op-slots--double">
+          {[0, 1].map((slotIdx) => {
+            const slotCard = fuseSlots[slotIdx];
+            return (
+              <div
+                key={slotIdx}
+                className={`ac-shop__op-slot ${slotCard ? 'is-filled' : ''}`}
+                onDragOver={handleSlotDragOver}
+                onDrop={handleFuseSlotDrop(slotIdx)}
+              >
+                {slotCard ? (
+                  <div className="ac-shop__op-slot-card">
+                    <AcCardSlot card={slotCard.card} />
+                    <span
+                      className="ac-shop__op-slot-remove"
+                      onClick={() => handleClearSlot(slotIdx)}
+                    >✕</span>
+                  </div>
+                ) : (
+                  <span className="ac-shop__op-slot-empty">📥 {slotIdx + 1}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* 条件提示 */}
+        {slotA && slotB && !fuseSameSuit && (
+          <div className="ac-shop__op-reason">❌ 花色不同</div>
+        )}
+        {slotA && slotB && fuseSameSuit && !fuseSameRank && (
+          <div className="ac-shop__op-reason">❌ 星级不同</div>
+        )}
+        {slotA && slotB && fuseSameSuit && fuseSameRank && !fuseSumOk && (
+          <div className="ac-shop__op-reason">❌ 点数之和 {fuseSum} 超过 14</div>
+        )}
+
+        {/* 操作按钮 */}
+        <div className="ac-shop__op-actions">
+          {slotA && (
+            <div className="ac-shop__op-fee">
+              费用：🪙{calcFuseFee(slotA.card.rank)}
+              {slotB && fuseSameSuit && fuseSameRank && fuseSumOk && (
+                <span className="ac-shop__op-preview">
+                  → {slotA.card.number} + {slotB.card.number} = {fuseSum}
+                </span>
+              )}
+            </div>
+          )}
+          <button
+            className="ac-btn ac-btn--primary"
+            disabled={!canFuse}
+            onClick={handleDoFuse}
+          >
+            {isTransforming ? '✨ 融合中...' : '🔗 融合'}
+          </button>
+        </div>
+
+        {/* 拖拽出售提示 */}
+        {onSellFromHand && (
+          <div
+            className={`ac-shop__sell-zone ${dragOver ? 'is-drag-over' : ''}`}
+            onDragOver={handleSellDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            {dragOver ? '📥 松开出售' : '📤 拖牌到此处出售'}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── 结果展示模式（萃取/融合完成后展示结果卡） ──
+  if (resultCards && resultCards.length > 0 && onTakeResult) {
+    const isExtract = resultCards.length === 2;
+    return (
+      <div className={`ac-section ac-shop ${dragOver ? 'is-drag-over' : ''}`}>
+        <div className="ac-shop__title-row">
+          <strong className="ac-shop__title-text">
+            {isExtract ? '✂️ 萃取结果' : '🔗 融合结果'}
+          </strong>
+          <span className="ac-shop__hint">点击卡牌领取（免费）</span>
+          <div className="ac-shop__spacer" />
+          {onLeaveShop && (
+            <button className="ac-btn ac-btn--secondary" onClick={onLeaveShop}>
+              🚪 离开
+            </button>
+          )}
+        </div>
+
+        <div className="ac-shop__items">
+          {resultCards.map((card, i) => (
+            <div
+              key={`result-${i}`}
+              className="ac-shop__item"
+              style={{ animationDelay: `${i * 100 + 300}ms` }}
+            >
+              <div
+                className="ac-shop__card ac-shop__card--result"
+                onClick={() => onTakeResult(i)}
+              >
+                <AcCardSlot card={card} />
+              </div>
+              <span className="ac-shop__price">免费</span>
+            </div>
+          ))}
+        </div>
+
+        {onSellFromHand && (
+          <div
+            className={`ac-shop__sell-zone ${dragOver ? 'is-drag-over' : ''}`}
+            onDragOver={handleSellDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            {dragOver ? '📥 松开出售' : '📤 拖牌到此处出售'}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── 购物模式 ───────────────────────────────────
   return (
     <div
       className={`ac-section ac-shop ${dragOver ? 'is-drag-over' : ''}`}
-      onDragOver={handleDragOver}
+      onDragOver={handleSellDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <div className="ac-section__title">
-        <strong>🛒 商店</strong>
-        <span className="ac-shop__hint" style={{ fontSize: 'clamp(10px, 0.5vw, 12px)', color: 'rgba(255,255,255,0.4)', marginLeft: '6px' }}>
-          拖牌出售
-        </span>
-        <span className="ac-shop__gold">🪙 {gold}</span>
-        <button className="ac-btn ac-btn--small" onClick={onRefresh} style={{ marginLeft: 'auto' }}>
-          🔄 刷新 (2金)
-        </button>
+      {/* ── 标题栏 ────────────────────────────────── */}
+      <div className="ac-shop__title-row">
+        <strong className="ac-shop__title-text">
+          {onMatch ? '🌙 夜晚' : shopType ? SHOP_DISPLAY[shopType]?.name ?? '🛒 商店' : '🛒 商店'}
+        </strong>
+        {!onMatch && <span className="ac-shop__hint">拖牌出售</span>}
+        <div className="ac-shop__spacer" />
+        {onRefresh && shopType && (
+          <button
+            className="ac-btn ac-btn--primary"
+            onClick={onRefresh}
+            disabled={hasRefreshedToday || gold < 2}
+          >
+            🔄 {hasRefreshedToday ? '已刷新' : '刷新 (2金)'}
+          </button>
+        )}
+        {onLeaveShop && shopType && (
+          <button className="ac-btn ac-btn--secondary" onClick={onLeaveShop} style={{ marginLeft: 8 }}>
+            🚪 离开
+          </button>
+        )}
       </div>
+
+      {/* ── 商品列表（staggered 入场）───────────────── */}
       <div className="ac-shop__items">
         {Array.from({ length: 5 }).map((_, i) => {
           const item = items && i < items.length ? items[i] : null;
+          const canAfford = item ? gold >= item.price : false;
+
           return (
-            <div key={`shop-${i}`} className="ac-shop__item">
+            <div
+              key={`shop-${animVersion}-${i}`}
+              className="ac-shop__item"
+              style={{ animationDelay: `${i * 60}ms` }}
+            >
               {item ? (
                 <div
                   className="ac-shop__card"
                   draggable
                   onDragStart={(e) => handleDragStart(i, e)}
-                  onClick={() => gold >= item.price && onBuy(i)}
+                  onClick={() => canAfford && onBuy(i)}
+                  style={{ opacity: canAfford ? 1 : 0.5 }}
                 >
                   <AcCardSlot card={item.card} />
                 </div>
               ) : (
                 <div className="ac-shop__card ac-shop__card--empty" />
               )}
-              <span className="ac-shop__price">{item ? `🪙${item.price}` : ' '}</span>
+              <span className="ac-shop__price">
+                {item ? `🪙${item.price}` : ' '}
+              </span>
             </div>
           );
         })}
       </div>
+
+      {/* ── 拖拽出售提示 / 备战匹配 ────────────────── */}
+      {onMatch ? (
+        <div className="ac-shop__prep-actions">
+          <button className="ac-btn ac-btn--primary ac-btn--lg" onClick={onMatch}>
+            ⚔️ 匹配对手
+          </button>
+        </div>
+      ) : (
+        <div className="ac-shop__sell-zone">
+          {dragOver ? '📥 松开出售' : '📤 拖牌到此处出售'}
+        </div>
+      )}
     </div>
   );
 }

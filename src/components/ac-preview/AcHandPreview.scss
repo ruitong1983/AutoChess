@@ -1,9 +1,37 @@
-/* ─── 窗口牌型预览（Apple 风格）─────────────────── */
+/* ─── 窗口牌型预览（游戏分数板风格）─────────────── */
+
+@use '../../styles/mixins' as *;
+
+.ac-preview__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: clamp(6px, 0.4vw, 10px);
+  padding-bottom: clamp(6px, 0.4vw, 10px);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.ac-preview__title {
+  @include section-title;
+  font-size: var(--font-small);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.ac-preview__best-badge {
+  font-size: clamp(10px, 0.55vw, 12px);
+  font-weight: 700;
+  color: var(--color-gold);
+  background: rgba(251, 191, 36, 0.12);
+  padding: 2px 8px;
+  border-radius: 4px;
+  @include tabular-numbers;
+}
 
 .ac-preview__windows {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .ac-preview__window {
@@ -11,46 +39,87 @@
   align-items: center;
   gap: 8px;
   padding: clamp(4px, 0.3vw, 8px) clamp(8px, 0.5vw, 12px);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.02);
   font-size: clamp(12px, 0.7vw, 14px);
-  transition: background 0.2s var(--spring), border-color 0.2s var(--spring),
-              box-shadow 0.2s var(--spring);
+  @include spring-transition((background, border-color, box-shadow));
+  border: 1px solid transparent;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.05);
   }
 
+  // 最佳牌型 — 金色高亮行
   &.is-best {
-    background: rgba(255, 215, 0, 0.1);
-    border: 1px solid rgba(255, 215, 0, 0.25);
-    box-shadow: 0 0 12px rgba(255, 215, 0, 0.08);
+    background: rgba(251, 191, 36, 0.08);
+    border-color: rgba(251, 191, 36, 0.2);
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.06);
+
+    .ac-preview__window-num {
+      color: var(--color-gold);
+    }
   }
 }
 
 .ac-preview__window-num {
   color: var(--color-text-dim);
-  min-width: 32px;
+  min-width: 28px;
+  font-size: clamp(10px, 0.55vw, 12px);
+  @include tabular-numbers;
 }
 
 .ac-preview__window-type {
   flex: 1;
+  font-weight: 500;
+  color: var(--color-text);
+  // 最佳牌型名称用像素显示字体
+  &.is-best-type {
+    font-family: var(--font-pixel-heading);
+    font-size: clamp(11px, 0.65vw, 14px);
+    letter-spacing: 0.04em;
+  }
 }
 
 .ac-preview__window-mult {
   color: var(--color-gold);
-  font-weight: bold;
-  font-family: monospace;
+  font-weight: 700;
+  @include tabular-numbers;
+  min-width: 32px;
+  text-align: right;
+}
+
+.ac-preview__overflow {
+  font-size: clamp(9px, 0.5vw, 11px);
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(251, 191, 36, 0.12);
+  color: var(--color-accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ac-preview__keys {
+  font-size: clamp(8px, 0.45vw, 10px);
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(251, 191, 36, 0.1);
+  color: var(--color-gold);
 }
 
 .ac-preview__best {
-  margin-top: 8px;
-  padding: clamp(6px, 0.4vw, 10px);
+  margin-top: clamp(8px, 0.6vw, 12px);
+  padding: clamp(8px, 0.5vw, 12px);
   text-align: center;
-  font-size: clamp(13px, 0.8vw, 16px);
-  font-weight: bold;
-  color: var(--color-gold);
-  border-top: 1px solid var(--glass-border);
+  font-family: var(--font-pixel-heading);
+  font-size: clamp(13px, 0.85vw, 17px);
+  font-weight: 400;
+  background: var(--gradient-gold);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  border-top: 1px solid rgba(251, 191, 36, 0.15);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .ac-preview__hint {

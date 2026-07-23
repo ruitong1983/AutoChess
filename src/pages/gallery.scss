@@ -1,0 +1,497 @@
+/* ─── 组件画册 Gallery（Apple 毛玻璃风格）────────── */
+
+@use '../styles/mixins' as *;
+
+/* ─── 页面布局 ────────────────────────────────── */
+
+.ac-gallery {
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+/* ─── Header + Tab 导航 ───────────────────────── */
+
+.ac-gallery__header {
+  flex-shrink: 0;
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border-bottom: 1px solid var(--glass-border);
+  padding: clamp(16px, 1.5vw, 28px) clamp(24px, 2.5vw, 48px) 0;
+}
+
+.ac-gallery__header-inner {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: clamp(12px, 1.2vw, 20px);
+}
+
+.ac-gallery__title {
+  font-size: clamp(20px, 1.6vw, 28px);
+  font-weight: 800;
+  color: var(--color-text);
+  text-wrap: balance;
+  letter-spacing: -0.01em;
+}
+
+.ac-gallery__subtitle {
+  font-size: var(--font-body);
+  color: var(--color-text-dim);
+}
+
+.ac-gallery__back-link {
+  margin-left: auto;
+  font-size: var(--font-button);
+  color: var(--color-primary);
+  text-decoration: none;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 10px;
+  transition: background 0.25s var(--spring);
+  white-space: nowrap;
+
+  &:hover {
+    background: rgba(233, 69, 96, 0.1);
+  }
+}
+
+/* ─── Tab 导航 ────────────────────────────────── */
+
+.ac-gallery__tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0;
+}
+
+.ac-gallery__tab {
+  padding: clamp(8px, 0.5vw, 12px) clamp(16px, 1.2vw, 24px);
+  font-size: var(--font-button);
+  font-weight: 600;
+  color: var(--color-text-dim);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: color 0.25s var(--spring), border-color 0.25s var(--spring);
+
+  &:hover {
+    color: var(--color-text);
+  }
+
+  &.is-active {
+    color: var(--color-primary);
+    border-bottom-color: var(--color-primary);
+  }
+}
+
+/* ─── 滚动主区域 ──────────────────────────────── */
+
+.ac-gallery__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: clamp(20px, 2vw, 36px) clamp(24px, 2.5vw, 48px);
+  -webkit-overflow-scrolling: touch;
+}
+
+.ac-gallery__section {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(24px, 2.5vw, 40px);
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+/* ─── 区块卡片 ────────────────────────────────── */
+
+.ac-gallery__block {
+  @include glass-panel(var(--glass-blur-light));
+  border-radius: var(--radius-panel);
+  padding: clamp(16px, 1.5vw, 28px);
+  animation: springIn 0.35s var(--spring) both;
+
+  &:nth-child(2) { animation-delay: 40ms; }
+  &:nth-child(3) { animation-delay: 80ms; }
+  &:nth-child(4) { animation-delay: 120ms; }
+  &:nth-child(5) { animation-delay: 160ms; }
+  &:nth-child(6) { animation-delay: 200ms; }
+  &:nth-child(7) { animation-delay: 240ms; }
+}
+
+.ac-gallery__block-title {
+  font-size: var(--font-lg);
+  font-weight: 700;
+  color: var(--color-text);
+  margin-bottom: clamp(12px, 1vw, 18px);
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+  padding-bottom: clamp(8px, 0.5vw, 12px);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+/* ─── 子分组 ──────────────────────────────────── */
+
+.ac-gallery__subgroup {
+  margin-bottom: 16px;
+}
+
+.ac-gallery__subgroup-title {
+  font-size: var(--font-small);
+  font-weight: 600;
+  color: var(--color-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+}
+
+/* ─── 色板 ────────────────────────────────────── */
+
+.ac-gallery__swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: clamp(8px, 0.6vw, 12px);
+}
+
+.ac-gallery__swatch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ac-gallery__swatch-box {
+  width: 100%;
+  height: clamp(48px, 3.5vw, 64px);
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  transition: transform 0.25s var(--spring);
+  cursor: pointer;
+
+  &:hover {
+    transform: scale(1.05);
+  }
+}
+
+.ac-gallery__swatch-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ac-gallery__swatch-name {
+  font-size: var(--font-small);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.ac-gallery__swatch-var {
+  font-size: clamp(10px, 0.5vw, 11px);
+  font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+  color: var(--color-text-dim);
+}
+
+.ac-gallery__swatch-desc {
+  font-size: clamp(10px, 0.5vw, 11px);
+  color: rgba(255, 255, 255, 0.35);
+}
+
+/* ─── 渐变 ────────────────────────────────────── */
+
+.ac-gallery__gradient-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.ac-gallery__gradient-box {
+  height: clamp(48px, 3vw, 64px);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-small);
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.8);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* ─── 字号表 ──────────────────────────────────── */
+
+.ac-gallery__token-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ac-gallery__token-row {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 1.5vw, 24px);
+  padding: clamp(8px, 0.5vw, 12px) 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+
+  &:last-child { border-bottom: none; }
+}
+
+.ac-gallery__token-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 160px;
+  flex-shrink: 0;
+}
+
+.ac-gallery__token-name {
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.ac-gallery__token-var {
+  font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+  font-size: clamp(10px, 0.5vw, 11px);
+  color: var(--color-text-dim);
+}
+
+.ac-gallery__token-desc {
+  font-size: clamp(10px, 0.5vw, 11px);
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.ac-gallery__token-demo {
+  flex: 1;
+  color: var(--color-text);
+  padding: 4px 0;
+  white-space: nowrap;
+}
+
+/* ─── 阴影 ────────────────────────────────────── */
+
+.ac-gallery__elevation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 16px;
+}
+
+.ac-gallery__elevation-card {
+  background: var(--color-surface);
+  border-radius: 12px;
+  padding: clamp(16px, 1.2vw, 24px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.ac-gallery__elevation-name {
+  font-size: var(--font-small);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.ac-gallery__elevation-desc {
+  font-size: clamp(10px, 0.5vw, 11px);
+  color: var(--color-text-dim);
+}
+
+/* ─── 圆角 ────────────────────────────────────── */
+
+.ac-gallery__radius-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 12px;
+}
+
+.ac-gallery__radius-card {
+  background: var(--color-surface);
+  padding: clamp(12px, 0.8vw, 16px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--glass-border);
+  text-align: center;
+}
+
+.ac-gallery__radius-name {
+  font-size: var(--font-small);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.ac-gallery__radius-var {
+  font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+  font-size: clamp(10px, 0.5vw, 11px);
+  color: var(--color-text-dim);
+}
+
+/* ─── 间距 ────────────────────────────────────── */
+
+.ac-gallery__gap-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ac-gallery__gap-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.ac-gallery__gap-label {
+  font-weight: 700;
+  color: var(--color-text);
+  min-width: 50px;
+}
+
+.ac-gallery__gap-var {
+  font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+  font-size: clamp(10px, 0.5vw, 11px);
+  color: var(--color-text-dim);
+  min-width: 140px;
+}
+
+.ac-gallery__gap-demo {
+  flex: 1;
+}
+
+.ac-gallery__gap-block {
+  width: 24px;
+  height: 24px;
+  background: var(--color-primary);
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+/* ─── 组件展示 ────────────────────────────────── */
+
+.ac-gallery__component-row {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1vw, 20px);
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+
+  &:last-child { margin-bottom: 0; }
+}
+
+.ac-gallery__component-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.ac-gallery__component-label {
+  font-size: var(--font-mini);
+  color: var(--color-text-dim);
+  text-align: center;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.ac-gallery__label {
+  font-size: var(--font-small);
+  color: var(--color-text-dim);
+  font-weight: 500;
+}
+
+/* ─── 面板示例 ────────────────────────────────── */
+
+.ac-gallery__panel-demo {
+  @include glass-panel;
+  border-radius: 12px;
+  padding: clamp(16px, 1.5vw, 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  p {
+    font-size: var(--font-body);
+    color: var(--color-text);
+  }
+}
+
+.ac-gallery__panel-hint {
+  font-size: var(--font-small) !important;
+  color: var(--color-text-dim) !important;
+}
+
+/* ─── HP 条展示 ──────────────────────────────── */
+
+.ac-gallery__hps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ac-gallery__hp-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ac-gallery__hp-label {
+  font-size: var(--font-small);
+  color: var(--color-text-dim);
+  min-width: 100px;
+  flex-shrink: 0;
+}
+
+/* ─── 辉光展示 ────────────────────────────────── */
+
+.ac-gallery__glow-grid {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ac-gallery__glow-demo {
+  width: clamp(100px, 8vw, 140px);
+  height: clamp(80px, 6vw, 100px);
+  border-radius: 12px;
+  background: var(--color-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: var(--font-small);
+  color: var(--color-text);
+}
+
+/* ─── Toast 展示 ──────────────────────────────── */
+
+.ac-gallery__toast-demos {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+
+  .ac-toast {
+    position: static; /* 取消 fixed 定位 */
+    transform: none;
+    left: auto;
+    top: auto;
+  }
+}
+
+/* ─── 空牌位（复用 mixin 风格）─────────────────── */
+
+.ac-gallery__empty-slot {
+  width: var(--card-width, clamp(64px, 5vw, 100px));
+  height: var(--card-height, calc(clamp(64px, 5vw, 100px) * 1.4));
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1.5px dashed rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+
+/* ─── 引用全局样式（HP/VS/Button 依赖）────────── */
+
+/* 毛玻璃面板默认背景 — 覆盖静态 relative（来自 ac-toast 修复） */
+.ac-battle-vs {
+  max-width: 400px;
+}

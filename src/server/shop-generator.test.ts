@@ -8,7 +8,7 @@ import assert from 'node:assert';
 import { AcRank, AcSuit } from '../types/card.js';
 import type { AcNumber } from '../types/card.js';
 import type { OwnedCardInfo } from '../types/protocol.js';
-import { generateShop, calcCardPrice, calcSellPrice, SHOP_BASE_PRICE } from './shop-generator.js';
+import { generateShop, calcCardPrice, calcSellPrice, SHOP_BASE_PRICE, getTodayOptions, getUnlockedShops, generateShopByType, extractCard, fuseCards } from './shop-generator.js';
 
 describe('generateShop', () => {
   it('生成 5 件商品', () => {
@@ -157,3 +157,336 @@ describe('generateShop backward compatibility', () => {
     }
   });
 });
+
+// ─── 多店型系统测试 ──────────────────────────────────
+
+describe('getTodayOptions', () => {
+  it('Day 1 返回 2 种 Day1 解锁的店型', () => {
+    const options = getTodayOptions(1);
+    assert.strictEqual(options.length, 2);
+    const unlocked = getUnlockedShops(1);
+    for (const opt of options) {
+      assert.ok(unlocked.includes(opt), `${opt} 应在 Day1 解锁`);
+    }
+  });
+
+  it('Day 2+ 不会出现昨日已出现的店型', () => {
+    for (let day = 2; day <= 10; day++) {
+      const today = getTodayOptions(day);
+      const yesterday = getTodayOptions(day - 1);
+      for (const y of yesterday) {
+        assert.ok(!today.includes(y), `Day ${day} 不应出现昨日的 ${y}`);
+      }
+    }
+  });
+
+  it('Day 1 总是选已解锁店型', () => {
+    for (let day = 1; day <= 3; day++) {
+      const options = getTodayOptions(day);
+      const unlocked = getUnlockedShops(day);
+      for (const opt of options) {
+        assert.ok(unlocked.includes(opt), `${opt} 应在 Day ${day} 已解锁`);
+      }
+    }
+  });
+});
+
+describe('generateShopByType', () => {
+  it('红牌店仅出 ♥♦ 花色', () => {
+    const shop = generateShopByType(5, 'red', [], 42);
+    assert.strictEqual(shop.length, 5);
+    for (const item of shop) {
+      assert.ok(item.card.suit === 'heart' || item.card.suit === 'diamond',
+        `红牌店不应出现 ${item.card.suit}`);
+    }
+  });
+
+  it('黑牌店仅出 ♠♣ 花色', () => {
+    const shop = generateShopByType(5, 'black', [], 42);
+    for (const item of shop) {
+      assert.ok(item.card.suit === 'spade' || item.card.suit === 'club',
+        `黑牌店不应出现 ${item.card.suit}`);
+    }
+  });
+
+  it('小牌店仅出 2-6', () => {
+    const shop = generateShopByType(5, 'small', [], 42);
+    for (const item of shop) {
+      assert.ok(item.card.number >= 2 && item.card.number <= 6,
+        `小牌店不应出现 ${item.card.number}`);
+    }
+  });
+
+  it('中牌店仅出 7-10', () => {
+    const shop = generateShopByType(5, 'medium', [], 42);
+    for (const item of shop) {
+      assert.ok(item.card.number >= 7 && item.card.number <= 10,
+        `中牌店不应出现 ${item.card.number}`);
+    }
+  });
+
+  it('大牌店仅出 11-14', () => {
+    const shop = generateShopByType(5, 'large', [], 42);
+    for (const item of shop) {
+      assert.ok(item.card.number >= 11 && item.card.number <= 14,
+        `大牌店不应出现 ${item.card.number}`);
+    }
+  });
+
+  it('白银店仅出 ★★', () => {
+    const shop = generateShopByType(5, 'silver', [], 42);
+    for (const item of shop) {
+      assert.strictEqual(item.card.rank, AcRank.SILVER,
+        `白银店不应出现 ${item.card.rank}`);
+    }
+  });
+
+  it('黄金店仅出 ★★★', () => {
+    const shop = generateShopByType(7, 'gold', [], 42);
+    for (const item of shop) {
+      assert.strictEqual(item.card.rank, AcRank.GOLD,
+        `黄金店不应出现 ${item.card.rank}`);
+    }
+  });
+
+  it('彩虹店仅出 ★★★★', () => {
+    const shop = generateShopByType(10, 'rainbow', [], 42);
+    for (const item of shop) {
+      assert.strictEqual(item.card.rank, AcRank.RAINBOW,
+        `彩虹店不应出现 ${item.card.rank}`);
+    }
+  });
+
+  it('相同种子产生相同结果', () => {
+    const shop1 = generateShopByType(5, 'red', [], 12345);
+    const shop2 = generateShopByType(5, 'red', [], 12345);
+    assert.strictEqual(shop1.length, shop2.length);
+    for (let i = 0; i < shop1.length; i++) {
+      assert.strictEqual(shop1[i].card.suit, shop2[i].card.suit);
+      assert.strictEqual(shop1[i].card.number, shop2[i].card.number);
+    }
+  });
+
+  it('同花色同点数在 5 件商品中不重复', () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const shop = generateShopByType(5, 'red', [], seed);
+      const keys = new Set<string>();
+      for (const item of shop) {
+        const key = `${item.card.suit}-${item.card.number}`;
+        assert.ok(!keys.has(key), `种子 ${seed} 出现重复: ${key}`);
+        keys.add(key);
+      }
+    }
+  });
+});
+
+describe('generateShopByType alignment', () => {
+  it('红牌店+星级对齐：玩家有 ♥7★★ 时商店 ♥7 升到 ★★', () => {
+    const owned: OwnedCardInfo[] = [
+      { suit: AcSuit.HEART, number: 7 as AcNumber, rank: AcRank.SILVER },
+    ];
+    let verified = false;
+    for (let seed = 1; seed <= 500; seed++) {
+      const baseline = generateShopByType(5, 'red', [], seed);
+      const aligned = generateShopByType(5, 'red', owned, seed);
+      const baseCard = baseline.find(i => i.card.suit === 'heart' && i.card.number === 7);
+      const alignedCard = aligned.find(i => i.card.suit === 'heart' && i.card.number === 7);
+      if (baseCard && alignedCard && baseCard.card.rank < AcRank.SILVER) {
+        assert.strictEqual(alignedCard.card.rank, AcRank.SILVER,
+          `种子 ${seed}: 应对齐到 ★★ (原 ${baseCard.card.rank})`);
+        verified = true;
+        break;
+      }
+    }
+    assert.ok(verified, '未找到可对齐的 ♥7 测试样本（500 个种子应足够）');
+  });
+
+  it('白银店不对齐：固定 ★★ 店不执行星级对齐', () => {
+    const owned: OwnedCardInfo[] = [
+      { suit: AcSuit.SPADE, number: 10 as AcNumber, rank: AcRank.IRON },
+    ];
+    // 白银店 fixedRank=SILVER，玩家的低星不应降低商店牌
+    for (let seed = 1; seed <= 100; seed++) {
+      const shop = generateShopByType(5, 'silver', owned, seed);
+      const matched = shop.find(i => i.card.suit === 'spade' && i.card.number === 10);
+      if (matched) {
+        // 固定 ★★ 店不受对齐影响（也没有低星影响，因为 always SILVER）
+        assert.strictEqual(matched.card.rank, AcRank.SILVER);
+      }
+    }
+  });
+});
+
+describe('generateShopByType exclusion', () => {
+  it('白银店+满星排除：玩家有 ★★★★ 同款时不出', () => {
+    const owned: OwnedCardInfo[] = [
+      { suit: AcSuit.SPADE, number: 10 as AcNumber, rank: AcRank.RAINBOW },
+    ];
+    for (let seed = 1; seed <= 100; seed++) {
+      const shop = generateShopByType(10, 'silver', owned, seed);
+      const found = shop.some(i => i.card.suit === 'spade' && i.card.number === 10);
+      assert.ok(!found, `种子 ${seed}: 白银店不应出现已满星的 ♠10`);
+    }
+  });
+});
+
+// ─── 萃取测试 ───────────────────────────────────────
+
+describe('extractCard', () => {
+  it('偶数 4 → 2+2', () => {
+    const result = extractCard(mockCard(AcSuit.HEART, 4, AcRank.IRON));
+    assert.strictEqual(result.cardA.number, 2);
+    assert.strictEqual(result.cardB.number, 2);
+    assert.strictEqual(result.cardA.suit, AcSuit.HEART);
+    assert.strictEqual(result.cardB.suit, AcSuit.HEART);
+    assert.strictEqual(result.cardA.rank, AcRank.IRON);
+    assert.strictEqual(result.cardB.rank, AcRank.IRON);
+  });
+
+  it('奇数 7 → 3+4', () => {
+    const result = extractCard(mockCard(AcSuit.SPADE, 7, AcRank.SILVER));
+    assert.strictEqual(result.cardA.number, 3);
+    assert.strictEqual(result.cardB.number, 4);
+    assert.strictEqual(result.cardA.suit, AcSuit.SPADE);
+    assert.strictEqual(result.cardB.suit, AcSuit.SPADE);
+  });
+
+  it('14 → 7+7', () => {
+    const result = extractCard(mockCard(AcSuit.CLUB, 14, AcRank.GOLD));
+    assert.strictEqual(result.cardA.number, 7);
+    assert.strictEqual(result.cardB.number, 7);
+  });
+
+  it('均分 10 → 5+5', () => {
+    const result = extractCard(mockCard(AcSuit.DIAMOND, 10, AcRank.IRON));
+    assert.strictEqual(result.cardA.number, 5);
+    assert.strictEqual(result.cardB.number, 5);
+  });
+
+  it('花色不变', () => {
+    const result = extractCard(mockCard(AcSuit.HEART, 9, AcRank.IRON));
+    assert.strictEqual(result.cardA.suit, AcSuit.HEART);
+    assert.strictEqual(result.cardB.suit, AcSuit.HEART);
+  });
+
+  it('向下对齐：玩家有同牌低星时降级', () => {
+    const owned: OwnedCardInfo[] = [
+      { suit: AcSuit.HEART, number: 4 as AcNumber, rank: AcRank.IRON },
+    ];
+    const result = extractCard(mockCard(AcSuit.HEART, 8, AcRank.SILVER), owned);
+    assert.strictEqual(result.cardA.rank, AcRank.IRON);
+    assert.strictEqual(result.cardB.rank, AcRank.IRON);
+  });
+
+  it('向下对齐：玩家有同牌高星时不升级（只降不升）', () => {
+    const owned: OwnedCardInfo[] = [
+      { suit: AcSuit.SPADE, number: 3 as AcNumber, rank: AcRank.GOLD },
+    ];
+    const result = extractCard(mockCard(AcSuit.SPADE, 5, AcRank.SILVER), owned);
+    assert.strictEqual(result.cardA.rank, AcRank.SILVER);
+  });
+
+  it('向下对齐：玩家无同牌时保持自然星级', () => {
+    const owned: OwnedCardInfo[] = [
+      { suit: AcSuit.HEART, number: 10 as AcNumber, rank: AcRank.SILVER },
+    ];
+    const result = extractCard(mockCard(AcSuit.CLUB, 7, AcRank.GOLD), owned);
+    assert.strictEqual(result.cardA.rank, AcRank.GOLD);
+    assert.strictEqual(result.cardB.rank, AcRank.GOLD);
+  });
+
+  it('ID 不重复（连续调用生成不同 ID）', () => {
+    const r1 = extractCard(mockCard(AcSuit.HEART, 10, AcRank.IRON));
+    const r2 = extractCard(mockCard(AcSuit.HEART, 10, AcRank.IRON));
+    assert.notStrictEqual(r1.cardA.id, r2.cardA.id);
+    assert.notStrictEqual(r1.cardB.id, r2.cardB.id);
+  });
+});
+
+// ─── 融合测试 ───────────────────────────────────────
+
+describe('fuseCards', () => {
+  it('2+3=5 同花色同星级', () => {
+    const result = fuseCards(
+      mockCard(AcSuit.HEART, 2, AcRank.IRON),
+      mockCard(AcSuit.HEART, 3, AcRank.IRON),
+    );
+    assert.strictEqual(result.card.number, 5);
+    assert.strictEqual(result.card.suit, AcSuit.HEART);
+    assert.strictEqual(result.card.rank, AcRank.IRON);
+  });
+
+  it('7+7=14 边界值', () => {
+    const result = fuseCards(
+      mockCard(AcSuit.SPADE, 7, AcRank.SILVER),
+      mockCard(AcSuit.SPADE, 7, AcRank.SILVER),
+    );
+    assert.strictEqual(result.card.number, 14);
+  });
+
+  it('保留花色', () => {
+    const result = fuseCards(
+      mockCard(AcSuit.DIAMOND, 5, AcRank.IRON),
+      mockCard(AcSuit.DIAMOND, 6, AcRank.IRON),
+    );
+    assert.strictEqual(result.card.suit, AcSuit.DIAMOND);
+  });
+
+  it('向下对齐：玩家有同牌低星时降级', () => {
+    const owned: OwnedCardInfo[] = [
+      { suit: AcSuit.CLUB, number: 7 as AcNumber, rank: AcRank.IRON },
+    ];
+    const result = fuseCards(
+      mockCard(AcSuit.CLUB, 3, AcRank.SILVER),
+      mockCard(AcSuit.CLUB, 4, AcRank.SILVER),
+      owned,
+    );
+    assert.strictEqual(result.card.rank, AcRank.IRON);
+  });
+
+  it('向下对齐：玩家无同牌时保持自然星级', () => {
+    const owned: OwnedCardInfo[] = [
+      { suit: AcSuit.HEART, number: 3 as AcNumber, rank: AcRank.GOLD },
+    ];
+    const result = fuseCards(
+      mockCard(AcSuit.SPADE, 5, AcRank.SILVER),
+      mockCard(AcSuit.SPADE, 6, AcRank.SILVER),
+      owned,
+    );
+    assert.strictEqual(result.card.rank, AcRank.SILVER);
+  });
+});
+
+// ─── 店类型解锁测试 ─────────────────────────────────
+
+describe('ShopType unlock for extract/fuse', () => {
+  it('fusion 第 2 天解锁', () => {
+    const day1 = getUnlockedShops(1);
+    assert.ok(!day1.includes('fuse'), 'Day1 不应解锁融合店');
+    const day2 = getUnlockedShops(2);
+    assert.ok(day2.includes('fuse'), 'Day2 应解锁融合店');
+  });
+
+  it('extract 第 3 天解锁', () => {
+    const day2 = getUnlockedShops(2);
+    assert.ok(!day2.includes('extract'), 'Day2 不应解锁萃取店');
+    const day3 = getUnlockedShops(3);
+    assert.ok(day3.includes('extract'), 'Day3 应解锁萃取店');
+  });
+
+  it('extract/fuse 出现在 Day3+ 的 options 中', () => {
+    const unlocked = getUnlockedShops(3);
+    assert.ok(unlocked.includes('extract'));
+    assert.ok(unlocked.includes('fuse'));
+  });
+});
+
+/** 测试辅助：创建一张模拟卡牌 */
+function mockCard(suit: AcSuit, number: number, rank: AcRank): import('../types/card.js').AcCard {
+  return {
+    id: `mock-${suit}-${number}-${rank}-${Math.random()}`,
+    suit,
+    number: number as AcNumber,
+    rank,
+  };
+}

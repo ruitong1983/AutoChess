@@ -5,9 +5,10 @@
  * 适合 battle / result 阶段展示。
  */
 import type { ReactNode } from 'react';
-import type { AcCard } from '../../types/card.js';
 import type { AcSnapshot } from '../../types/snapshot.js';
 import type { HandCard } from '../../types/store.js';
+import { getMaxSlots } from '../../stores/useAutoChessStore.js';
+import { centerPadSlots } from '../../utils/padSlots.js';
 import { AcCardSlot } from '../ac-card/AcCardSlot.js';
 import { AcHandBoard } from '../ac-board/AcHandBoard.js';
 import './AcBattleField.scss';
@@ -17,7 +18,6 @@ export interface AcBattleFieldProps {
   playerCards: HandCard[];
   selectedIdx: number | null;
   onCardClick: (idx: number) => void;
-  onCardContextMenu?: (idx: number) => void;
   onCardDragStart?: (idx: number, e: React.DragEvent) => void;
   onCardDragOver?: (e: React.DragEvent) => void;
   onCardDrop?: (targetIdx: number, e: React.DragEvent) => void;
@@ -29,18 +29,8 @@ export interface AcBattleFieldProps {
   playerHp?: number;
   opponentHp?: number;
   maxHp?: number;
-}
-
-/**
- * 将 AcCard[] 补齐为固定 9 槽 (AcCard | null)[]
- * 不满 9 张时右侧留空
- */
-function padHand(cards: AcCard[]): (AcCard | null)[] {
-  const result: (AcCard | null)[] = [];
-  for (let i = 0; i < 9; i++) {
-    result.push(cards[i] ?? null);
-  }
-  return result;
+  /** 玩家名称（默认"玩家"） */
+  playerName?: string;
 }
 
 export function AcBattleField({
@@ -48,7 +38,6 @@ export function AcBattleField({
   playerCards,
   selectedIdx,
   onCardClick,
-  onCardContextMenu,
   onCardDragStart,
   onCardDragOver,
   onCardDrop,
@@ -58,8 +47,10 @@ export function AcBattleField({
   playerHp,
   opponentHp,
   maxHp: maxHpProp,
+  playerName = '玩家',
 }: AcBattleFieldProps) {
-  const opponentCards = padHand(opponent.handCards);
+  const oppMaxSlots = getMaxSlots(opponent.day);
+  const opponentCards = centerPadSlots(opponent.handCards, oppMaxSlots);
   const maxHp = maxHpProp ?? 20;
   const oppPct = opponentHp != null ? Math.max(0, Math.min(100, (opponentHp / maxHp) * 100)) : 100;
   const playerPct = playerHp != null ? Math.max(0, Math.min(100, (playerHp / maxHp) * 100)) : 100;
@@ -78,7 +69,7 @@ export function AcBattleField({
               className="ac-battlefield__hp-fill"
               style={{ '--hp-pct': `${oppPct}%` } as React.CSSProperties}
             />
-            <span className="ac-battlefield__hp-text">❤️ {opponentHp}/{maxHp}</span>
+            <span className="ac-battlefield__hp-text">❤️ {Math.round(opponentHp)}/{maxHp}</span>
           </div>
         )}
         <div className="ac-battlefield__cards">
@@ -101,13 +92,12 @@ export function AcBattleField({
         <span className="ac-battlefield__vs">⚔️ VS</span>
       </div>
 
-      {/* ── 玩家区域 ────────────────────────────── */}
+      {/* ── 玩家区域（镜像对撑 — 顺序与对手颠倒）─────────── */}
       <div className="ac-battlefield__side ac-battlefield__side--player">
         <AcHandBoard
           cards={playerCards}
           selectedIdx={selectedIdx}
           onCardClick={onCardClick}
-          onCardContextMenu={onCardContextMenu}
           onCardDragStart={onCardDragStart}
           onCardDragOver={onCardDragOver}
           onCardDrop={onCardDrop}
@@ -120,9 +110,12 @@ export function AcBattleField({
               className="ac-battlefield__hp-fill"
               style={{ '--hp-pct': `${playerPct}%` } as React.CSSProperties}
             />
-            <span className="ac-battlefield__hp-text">❤️ {playerHp}/{maxHp}</span>
+            <span className="ac-battlefield__hp-text">❤️ {Math.round(playerHp)}/{maxHp}</span>
           </div>
         )}
+        <div className="ac-battlefield__side-header">
+          <span className="ac-battlefield__hero-name">🟢 {playerName}</span>
+        </div>
       </div>
 
       {/* ── 底部操作区 ──────────────────────────── */}

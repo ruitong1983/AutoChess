@@ -1,6 +1,6 @@
 # ♟️ 自走棋扑克模式重构设计
 
-> **建立日期:** 2026-07-21 | **最后更新:** 2026-07-22 | **近期:** 商店星级对齐（匹配玩家已有卡牌自动升星 + 满星排除）
+> **建立日期:** 2026-07-21 | **最后更新:** 2026-07-23 | **近期:** 动画系统完整升级（11 项优化：购买飞行/合成升星/阶段过渡/出售消散/金币 bounce/匹配呼吸/商店翻牌/仓库入场/结算 count-up/星级步进/选店确认）
 > **状态:** 实现中
 > **关联设计文档:** [旧版玩法设计](../../02-gameplay/auto-chess-mode.md)（待更新）
 
@@ -21,11 +21,19 @@
 ### 0.2 核心体验循环
 
 ```
-第N天 → 商店买牌 → 9张排阵 → 匹配对手 → 确认开战 → ⚔️自动战斗 → 结算
-                ↑                                                     │
-                └───── 胜→wins+1, 第 N+1 天 ←──── 败→扣天数HP→HP>0 ──┘
-                                                         HP≤0 → 💀 Game Over
-                                                   累计 10 胜 → 🏆 通关
+第N天 → 上午选择（事件1/2） → 事件一（购物） → 🚪 离开
+                                                    │
+                      ┌──────────────────────────────┘
+                      ▼
+              下午选择（事件2/2） → 事件二（购物） → 🚪 离开
+                                                    │
+                      ┌──────────────────────────────┘
+                      ▼
+                  🌙 夜晚（备战） → ⚔️ 匹配对手 → 自动战斗 → 结算
+                      ↑                                        │
+                      └──── 胜→wins+1, 第 N+1 天 ←─── 败→扣天数HP→HP>0 ──┘
+                                                              HP≤0 → 💀 Game Over
+                                                        累计 10 胜 → 🏆 通关
 ```
 
 ### 0.3 八张牌 → 九张牌重构原因
@@ -280,7 +288,170 @@ t = 每秒: 所有 DoT 层同时造成伤害
 
 > **空位（null）处理：** 棋盘 9 槽中允许有空位（`null`），对应位置的卡牌不参与战斗模拟（不初始化、不触发 CD、不产生效果）。窗口判定中，包含空位的窗口会先过滤空位，有效牌不足 5 张的窗口降级为高牌（×1）。
 
+### 3.7 动画系统总览
+
+游戏动画体系分为三层：
+
+| 层 | 技术 | 作用域 | 文件 |
+|----|------|--------|------|
+| **战斗动画** | GSAP + CSS Keyframes | 战斗回放（AcBattleAnimator） | `AcBattleAnimator.tsx/scss` |
+| **UI 动画** | GSAP + CSS 过渡 | 购买/出售/合成/金币等 | `Game.tsx`, 各组件 hook |
+| **入场/反馈** | CSS Keyframes + `var(--spring)` | 面板出现/按钮呼吸/星级变化等 | 各组件 `.scss` 文件 |
+
+#### 3.7.1 UI 动画工具系统
+
+`src/hooks/useCardFlyAnimation.ts` — 卡牌飞行入场 Hook
+- `flyCard(fromSelector, toSelector, opts?)`：从源选择器位置飞到目标位置，抛物线弧 + 落点弹性 bounce
+- 购买时从商店卡位置飞向棋盘/仓库落点（GSAP timeline 3 段）
+- 出售时缩小旋转消散 + 金币飘向计数器
+
+`src/hooks/useGoldFloatAnimation.ts` — 金币飘字工具
+- `spawnGoldFloat(x, y, amount, type)`：在屏幕任意位置创建"+🪙X"/"-🪙X"飘字，CSS animation 自动上浮消散
+- 买入时红色 (`is-spend`)，出售时绿色 (`is-earn`)
+
+#### 3.7.2 UI 交互动画清单
+
+| 场景 | 动画 | 技术 | 位置 |
+|------|------|------|------|
+| **购买卡牌** | 抛物线飞行 + 落点弹性 bounce + 金币飘字 | GSAP timeline | `Game.tsx` `handleBuyCard` |
+| **出售卡牌** | 缩小旋转消散 + 金币飘向计数器 | GSAP | `Game.tsx` `handleSellWithAnim` |
+| **合成升星** | 被合牌粒子消散 → 金色辉光爆发 → 目标弹入 bounce | GSAP | `Game.tsx` `handleMergeWithAnim` |
+| **金币变化** | 缩放脉冲 `scale(1→1.25→0.95→1)` | CSS keyframe | `AcTopBar.scss` `gold-bounce` |
+| **匹配按钮** | 粉辉光呼吸 `2.5s` 循环，hover 暂停 | CSS keyframe | `AcShopPanel.scss` `match-breathe` |
+| **商店翻牌** | `springIn` 增加 `rotateY(-5deg)` 翻牌感 | CSS keyframe | `global.scss` `springIn` |
+| **仓库入场** | `springIn` 弹性入场 | CSS keyframe | `AcWarehousePanel.scss` |
+| **星级变化** | 像素步进 `star-pop` `scale(0.5→1.3→1)` | CSS keyframe | `AcCardSlot.scss` |
+| **选店确认** | 金色辉光爆发 `300ms` + 延迟路由 | CSS keyframe | `AcShopPanel.scss` `confirm-glow` |
+| **阶段过渡** | `phase-enter` `scale(0.96)` + 透明度渐显 | CSS keyframe | `game.scss` `ac-phase-wrap` |
+| **结算统计** | GSAP `0→N` count-up 数字滚动 | GSAP | `AcBattleSettlement.tsx` |
+
+所有 UI 动画遵循：
+- 基础设施层：GSAP v3（仅战斗和关键 UI 动效用），`transform + opacity` 只
+- 表现层：CSS `var(--spring)` 弹性曲线 + `var(--pixel-step-*)` 像素步进
+- `prefers-reduced-motion: reduce` 支持（战斗动画已集成）
+
+### 3.8 战斗动画（GSAP）
+
+战斗回放使用 `AcBattleAnimator` 组件驱动，包含以下动画效果：
+
+#### 3.7.1 入场序列（GSAP stagger）
+- 对手卡牌从上方弹入（`y: -60` → 0, `back.out(1.7)` stagger 0.05s）
+- 己方卡牌从下方弹入（`y: 60` → 0, `back.out(1.7)` stagger 0.05s）
+- VS 文字缩放进入（`scale: 0.5→1`, `back.out(2)`, delay 0.3s）
+
+#### 3.7.2 触发脉冲（GSAP timeline）
+每张卡牌 CD 走完时触发 GSAP timeline：
+1. **放大** — `scale: 1.15`（0.1s, `power2.out`）
+2. **弹性恢复** — `scale: 1`（0.5s, `elastic.out(1,0.4)`）
+3. **阵营震动** — 对方面板 shake 6 帧（`x: ±5→±4→±3→0`，仅攻击触发时）
+
+#### 3.7.3 胜利/失败庆祝
+战斗结束时自动判定胜负并播放：
+- **胜利**：己方卡牌 GSAP stagger 弹跳 3 轮（`y: -18`, yoyo），对方卡牌渐暗（`opacity: 0.4`, `grayscale(0.6)`）
+- **败北**：己方卡牌暗淡（`grayscale(0.7) brightness(0.5)`），对方微弱闪光
+
+#### 3.7.4 prefers-reduced-motion
+监听 `window.matchMedia('(prefers-reduced-motion: reduce)')`，为 true 时跳过所有 GSAP 动画（仅保留关键帧 CSS 浮字动画）。
+
+#### 3.7.5 投射弹道系统（GSAP 抛物线）
+
+每张卡牌 CD 触发时，在特效层（`.ac-animator__fx-container`）中创建投射物 DOM，经 GSAP 抛物线弧线飞向目标：
+
+| 效果 | 投射物造型 | 飞行时间 | 抛物线弧高 | 自转 |
+|------|-----------|---------|-----------|------|
+| ♠ **ATTACK** | 菱形红色刀光（`clip-path: polygon`） | 0.3-0.4s | 60px | 0.5 圈 |
+| ♥ **HEAL** | 绿色光球 + 彗尾辉光 | 0.3-0.4s | 60px | 1 圈 |
+| ♦ **SHIELD** | 蓝色六边形碎片（`clip-path`） | 0.3-0.4s | 60px | 0.8 圈 |
+| ♣ **DOT** | 橙色火焰弹（`blur` + 闪烁） | 0.3-0.4s | 60px | 1.5 圈 |
+| **FATIGUE** | 红色闪电箭（`clip-path` 锯齿） | 0.3-0.4s | — | 0.2 圈 |
+
+**弹道实现：** GSAP `timeline.onUpdate` 中实时计算 `Math.sin(p * PI) * arcHeight` 生成抛物线弧线，同时叠加旋转 `p * 360 * rotation` 和末端缩放 `1 - p * 0.3`。飞行速度因效果类型略有随机抖动（`0.3 + Math.random() * 0.1`）。
+
+#### 3.7.6 命中爆炸粒子
+
+投射物到达目标时触发多阶段命中效果：
+
+1. **白色闪光** — 圆形径向渐变 `anim-hit-flash` 0.35s
+2. **星爆** — 五角星形 `clip-path`，效果色填充，旋转扩散 0.4s
+3. **类型专属特效**：
+   - ATTACK → 菱形红色溅射环 `anim-slash-ring`
+   - HEAL → 绿色波形扩散 `anim-heal-wave`
+   - SHIELD → 蓝色护盾光环 `anim-shield-ring`
+   - DOT → 火焰爆燃 `anim-fire-burst`
+4. **粒子喷射** — 6-10 个粒子沿圆周飞散，类型专属形状（攻击菱形/治疗圆点/护盾方块/DoT 火星），GSAP 随机角度 + 距离扩散
+
+粒子数量上限 `MAX_PARTICLES = 60`，类型专属：ATTACK 10 个、DOT 8 个、SHIELD 6 个、HEAL 4 个。
+
+#### 3.7.7 🎯 Hit-Stop 打击停顿
+
+**核心打击感机制。** 命中时动画时钟短暂冻结，让玩家"感受"到冲击力：
+
+- **时钟暂停**：RAF 循环维护 `pauseTotalRef`，命中时通过 `pendingHitStopRef` 累加暂停时间（ms），`simTime = (rawElapsed - pauseTotalRef) / 1000` 在暂停期间不推进
+- **持续时间**：普通攻击 100ms / 大伤害(≥80) 120ms / 致命一击 160ms
+- **视觉覆盖层**：Hit-Stop 同时全屏闪光（`.ac-impact-flash`），攻击方侧白色径向渐变，受击方侧红色调，致命一击金色更大更亮
+- **副作用**：冻结期间所有 GSAP 动画自然暂停（`simTime` 不推进、React 不更新状态）
+
+**为什么有效：** 格斗游戏核心原理——冲击瞬间的停顿让大脑有时间"处理"这一击的重量感。100ms 的停顿足以产生冲击感但不会让玩家觉得卡顿。
+
+#### 3.7.8 🎯 卡牌受击形变（Squash + Stretch）
+
+攻击/DoT 命中目标卡牌时，目标卡牌产生物理形变：
+
+1. **压扁**（0.08s）：`scaleX: 1.2, scaleY: 0.8` — 横向拉伸纵向压缩，模拟软体受击
+2. **反弹**（0.1s）：`scaleX: 1.05, scaleY: 0.95` — 略微过冲
+3. **弹性归位**（0.25s）：`elastic.out(1, 0.3)` — 物理弹性恢复
+
+同时卡牌亮度脉冲：`brightness(1) → 1.8 → 1`，大伤害时饱和度提升 + 色相偏移。
+
+**治疗/护盾效果**使用相反的"充盈"动画：卡牌外发光（`box-shadow` 效果色）0.3s 然后淡出。
+
+#### 3.7.9 🎯 HP 双层残留条（Ghost Bar）
+
+制造"伤害残留感"的关键设计：
+
+- **即时层**（`.ac-hp-fill`）：HP 变化瞬间跳变到当前值
+- **Ghost 层**（`.ac-hp-ghost`）：使用 GSAP `tween` 从旧值缓慢收缩到新值（0.5s, `power2.out`），显示"刚被扣掉"的伤害量
+- 治疗效果时 ghost 立即跟随（无延迟）
+- Ghost 层呈现暗红色渐变（`rgba(183,28,28,0.8) → rgba(255,87,34,0.5)`），在即时层下方绘制
+
+视觉层次（从底到顶）：Ghost 残留条 → 即时 HP 条 → 护盾条 → HP 文字。
+
+#### 3.7.10 🎯 终结技慢动作（Kill Shot）
+
+当攻击/DoT 伤害使对方 HP ≤ 0 时触发：
+
+1. **慢动作**：`slowMoRef.factor = 0.2` 使动画时间推进减速为正常的 20%（600ms 持续）
+2. **金色横幅**：全屏居中 "⚡ 致命一击!" / "💀 被击杀!" 文字，`springIn` 弹入 + 辉光呼吸动画
+3. **赢家高亮**：胜利方卡牌 `brightness(1.3) + drop-shadow(0 0 16px gold)`
+4. **输家下坠**：败方卡牌 `opacity: 0.3 + grayscale(0.8) + y: 20`，0.6s stagger 下坠
+
+#### 3.7.11 DoT 燃烧环
+
+被施加 DoT 的卡牌槽上显示持续旋转的燃烧环（`.ac-burn-ring`）：
+
+- 橙红色虚线圆环，超出卡牌边缘 8px
+- `animation: spin 3s linear infinite` 持续旋转
+- 内层虚线环反向旋转，制造火焰湍流感
+- 通过 `BurnRingEntry[]` 状态追踪，`Set<cardId>` 去重
+
+#### 3.7.12 🎯 大伤害屏幕反馈
+
+当单次伤害 ≥ 80 时：
+- 屏幕边缘红色辉光边框（`.ac-edge-danger`），`inset box-shadow` 动画 0.5s
+- 伤害数字 2x 尺寸 + 金色边框 + 旋转弹射弹出（`.is-critical` 修饰符）
+- 粒子数量翻倍（`isCritical = true` → count × 2，距离 × 1.5）
+- 屏幕震动强度加倍（repeat 10 vs 5）
+- 投射物飞行速度减慢（致命一击 0.6s vs 0.3s）
+
+#### 3.7.13 牌面星级辉光
+
+高星级卡牌在战斗中有额外视觉提示：
+- ★★ 白银（rank ≥ 4）：金色渐变轮廓 + 脉动动画
+- ★★★★ 彩虹（rank ≥ 8）：彩虹渐变轮廓 + 色相循环
+
 ---
+
+
 
 ## 四、血量与胜负
 
@@ -314,7 +485,7 @@ t = 每秒: 所有 DoT 层同时造成伤害
 
 ---
 
-## 五、经济与商店
+## 五、经济与商店（含多店型系统）
 
 ### 5.1 经济流动
 
@@ -322,8 +493,8 @@ t = 每秒: 所有 DoT 层同时造成伤害
 |------|------|
 | 起始金币 | 30（Day 1）|
 | 每日自动收入 | 10（Day 2+）|
-| 商店刷新 | 每次 5 张 |
-| 刷新花费 | 2 金币（可选） |
+| 商店刷新 | 每次 5 张，每天限一次 |
+| 刷新花费 | 2 金币（可选，每天限一次） |
 | **10 天总收入** | **30 + 10×9 = 120 金** |
 | **15 天总收入** | **30 + 10×14 = 170 金** |
 
@@ -423,6 +594,261 @@ Step 7 — **星级对齐**：如果玩家已有同花色同数值的卡牌，�
 | 🛡️ **稳健** | 优先凑成战力牌型，追 1 个 ★★★★ | ~15 金可刷新 |
 | ⚡ **运营** | 追 1 个核心 ★★★★，其余位置填对子 | ~5 金 |
 | 💫 **追梦** | 冲 A ★★★★ | 几乎 0 金，全靠赢 |
+
+### 5.8 商店多店型系统
+
+从商店星级对齐的基础上，引入**多店型系统**——每天进入商店时从 2 种店型中选择一家，每家店有专属的生成规则（花色/数值/星级限定），且每天仅允许刷新一次（不可无限刷新）。
+
+#### 5.8.1 整体流程
+
+每天有 **2 次事件机会**（上午 + 下午），每次事件从 2 种店型中选一。事件用完后进入备战（夜晚）。
+
+```
+advanceDay → eventsRemaining=2, shopOptions=新 2 店型
+  │
+  ▼ 🌅 上午选择（事件 2/2）
+  │
+  ├─ 选一家店 → shop（购物·浏览/刷新/购买）
+  │     └─ 🚪 离开 → eventsRemaining=1, shopType=null
+  │
+  ▼ 🌇 下午选择（事件 1/2）
+  │
+  ├─ 选一家店 → shop（购物·浏览/刷新/购买）
+  │     └─ 🚪 离开 → eventsRemaining=0
+  │
+  ▼ 🌙 夜晚（preparation 备战状态）
+  │
+  ├─ 自由操作：拖拽换位 | 合成 | 仓库调牌
+  │  （不可买牌，不可回商店）
+  │
+  └─ [⚔️ 匹配对手] → 战斗 → 结算 → advanceDay 回到 shop-choice
+```
+
+#### 5.8.2 阶段状态机
+
+| 阶段 | phase 值 | shopType | eventsRemaining | 说明 |
+|------|---------|----------|---------------|------|
+| **选店** | `'shop-choice'` | `null` | 2 或 1 | 展示两个店选项供玩家二选一；标题依值显示"上午"/"下午" |
+| **购物** | `'shop'` | 店类型 ID | 不变 | 在选定的店中浏览/购买/刷新；若 shopType 为 `'extract'`/`'fuse'` 则渲染服务操作界面 |
+| **备战（夜晚）** | `'preparation'` | 店类型 ID（保留）| 0 | 已离店，可调阵容但不可买牌；商店面板显示"🌙 夜晚"+匹配按钮 |
+| **游戏结束** | `'gameover'` | — | — | 局外 HP 归零 |
+
+#### 5.8.3 店类型一览
+
+| ID | 图标 | 名称 | 花色限定 | 数值限定 | 星级规则 | 解锁 | 类别 |
+|-----|------|------|---------|---------|---------|------|------|
+| `red` | 🔴 | 红牌店 | ♥♦ 仅红色 | 2-14 全 | 按天数概率 + 星级对齐 | Day1 | 购物 |
+| `black` | ⚫ | 黑牌店 | ♠♣ 仅黑色 | 2-14 全 | 按天数概率 + 星级对齐 | Day1 | 购物 |
+| `small` | 2️⃣ | 小牌店 | 全花色 | **2-6** | 按天数概率 + 星级对齐 | Day1 | 购物 |
+| `medium` | 7️⃣ | 中牌店 | 全花色 | **7-10** | 按天数概率 + 星级对齐 | Day1 | 购物 |
+| `large` | 🔟 | 大牌店 | 全花色 | **11-14** | 按天数概率 + 星级对齐 | Day1 | 购物 |
+| `silver` | ⚪ | 白银店 | 全花色 | 2-14 全 | **仅★★** + 满星排除 | Day2 | 购物 |
+| `gold` | 🟡 | 黄金店 | 全花色 | 2-14 全 | **仅★★★** + 满星排除 | Day5 | 购物 |
+| `rainbow` | 🌈 | 彩虹店 | 全花色 | 2-14 全 | **仅★★★★** + 满星排除 | Day8 | 购物 |
+| `fuse` | 🔗 | 融合店 | — | — | **服务店**（见 §5.8.9） | Day2 | **服务** |
+| `extract` | ✂️ | 萃取店 | — | — | **服务店**（见 §5.8.9） | Day3 | **服务** |
+
+**生成规则说明：**
+- **购物类店**：出售 5 张商品牌，受花色/数值/星级规则约束
+- **服务类店**：不售商品，玩家放入自己的卡牌执行操作（萃取/融合），详见 §5.8.9
+- **按天数概率 + 星级对齐**（红/黑/小/中/大店）：保持现有逻辑——按天数 roll 星级概率（`STAR_WEIGHTS` 表），命中后执行星级对齐（匹配玩家已有卡牌自动升星）+ 满星排除（已有 ★★★★ 的牌型不出现在商店）
+- **仅 N 星 + 满星排除**（白银/黄金/彩虹店）：固定只出该星级，不做星级对齐。但当玩家已有某牌型 ★★★★ 时，该牌型被排除（不进入商店）
+
+#### 5.8.4 配对算法（后端确定性）
+
+每天进入商店时，后端通过确定性算法决定今天出现哪 2 种店型：
+
+```typescript
+// 所有店类型
+type ShopType = 'red' | 'black' | 'small' | 'medium' | 'large' | 'silver' | 'gold' | 'rainbow' | 'extract' | 'fuse';
+
+// 店类型解锁天数
+const SHOP_TYPE_UNLOCK: Record<ShopType, number> = {
+  red: 1, black: 1, small: 1, medium: 1, large: 1,
+  silver: 2, gold: 5, rainbow: 8,
+  extract: 3, fuse: 2,
+};
+
+// 获取当前天数已解锁的店类型
+function getUnlockedShops(day: number): ShopType[] {
+  return Object.entries(SHOP_TYPE_UNLOCK)
+    .filter(([, d]) => day >= d).map(([t]) => t as ShopType);
+}
+
+// 从数组中随机选 2 个不重复元素
+function pickTwo<T>(arr: T[], rng: SeededRandom): [T, T] {
+  const idx1 = Math.floor(rng.next() * arr.length);
+  let idx2 = Math.floor(rng.next() * (arr.length - 1));
+  if (idx2 >= idx1) idx2++;
+  return [arr[idx1], arr[idx2]];
+}
+
+// 确定某一天的原始店选项（仅用于回溯昨日）
+function getShopOptionsForDay(day: number): [ShopType, ShopType] {
+  const unlocked = getUnlockedShops(day);
+  return pickTwo(unlocked, new SeededRandom(day * 7919));
+}
+
+// 今天给玩家的选项 = 排除昨天实际出现的两家
+function getTodayOptions(day: number): [ShopType, ShopType] {
+  const unlocked = getUnlockedShops(day);
+  if (day <= 1) return getShopOptionsForDay(1);
+  // 递归排除昨天实际展示的选项（而非原始选项）
+  const yesterdayOptions = getTodayOptions(day - 1);
+  const available = unlocked.filter(s => !yesterdayOptions.includes(s));
+  if (available.length < 2) return pickTwo(unlocked, new SeededRandom(day * 7919));
+  return pickTwo(available, new SeededRandom(day * 7919));
+}
+```
+
+**规则：**
+1. 从当前天数已解锁的店池中**确定性随机**抽 2 种（种子 `day * 7919`）
+2. 昨日**实际出现**的 2 种店今天不出现（递归排除，保证连续三天不同店型）
+3. 同一天全服玩家的选项一致
+4. 安全兜底：可用池不足 2 种时退回到全池选择
+
+#### 5.8.5 价格体系（保持不变）
+
+| 项目 | 价格 |
+|------|------|
+| 购买单牌 | 3金 × 星级倍率（★=3, ★★=6, ★★★=12, ★★★★=24） |
+| 刷新商店 | **2金**（每天仅限一次） |
+| 出售给商店 | floor(3 × 星级倍率 / 2) |
+| 每日自动收入 | **+10金** |
+
+#### 5.8.6 Store 新状态字段
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `shopType` | `ShopType \| null` | 当前店类型 ID，`null` 表示未选店（`shop-choice` 阶段） |
+| `shopOptions` | `[ShopType, ShopType] \| null` | 今日可选的两个店选项（来自 `/api/shop/options`） |
+| `hasRefreshedToday` | `boolean` | 今天是否已使用刷新机会，`advanceDay` 重置 |
+
+**阶段类型扩展：** `phase` 从 `'shop' | 'gameover'` 扩展为 `'shop-choice' | 'shop' | 'preparation' | 'gameover'`
+
+**存档兼容：** 新字段加入 `saveToLocal()`；`loadFromLocal()` 读档时重置 `shopType=null, hasRefreshedToday=false`，从 `shop-choice` 阶段开始。
+
+#### 5.8.7 API 设计
+
+| 方法 | 路径 | 请求体 | 返回 |
+|------|------|--------|------|
+| POST | `/api/shop/options` | `{ day: number }` | `{ options: [string, string] }` |
+| POST | `/api/shop/generate` | `{ day, shopType, ownedCards, isRefresh? }` | `{ items: ShopItem[] }` |
+| POST | `/api/shop/extract` | `{ card, ownedCards }` | `{ cardA, cardB }` |
+| POST | `/api/shop/fuse` | `{ cardA, cardB, ownedCards }` | `{ card }` |
+
+- **`/api/shop/options`**：获取当天可选的 2 种店型（后端按天数+种子确定性计算）
+- **`/api/shop/generate`**：选定店型后获取 5 张商品。`isRefresh=true` 表示刷新（同店型换 5 张），`ownedCards` 用于星级对齐和满星排除
+- **`/api/shop/extract`**：执行萃取操作，服务端校验点数合法性后返回 2 张结果卡
+- **`/api/shop/fuse`**：执行融合操作，服务端校验同花色/同星级/和≤14 后返回结果卡
+
+#### 5.8.8 交互说明
+
+**选店 UI：** 商店面板原位展示两个"店卡"（店名 + 图标 + 简短说明），横向居中排列。标题按 `eventsRemaining` 显示"🌅 上午选择"或"🌇 下午选择"。
+
+**选店翻牌动画：** 店卡默认显示牌背（蔷薇 Casino 暗纹 + "点击翻开"提示），CSS 3D transform（`perspective(1000px)` `backface-visibility: hidden`）实现 hover 翻转 180° 显示内容，动画曲线 `var(--spring)`。
+
+**每日双事件：** 每天有 2 次事件机会（`eventsRemaining: 2`）。每次事件中玩家选一店型购物，离开后若仍有剩余事件则回到选店阶段（清空 `shopType`/`shopItems`，保留 `shopOptions` 供再次选择）。两次事件用完后进入备战（夜晚）。
+
+**离开商店：** 点击"离开商店"按钮后：
+- `eventsRemaining > 0` → 回到 `shop-choice`，清空 `shopType`/`shopItems`，计数器减一
+- `eventsRemaining = 0` → 进入 `preparation` 备战（商店面板显示"🌙 夜晚"）
+
+备战阶段（夜晚）中玩家可以：
+- 自由拖拽调阵（棋盘卡牌换位）
+- 合成卡牌
+- 仓库管理（移牌到场上 / 场上移入仓库）
+- ✓ 不可购买商店牌
+- ✓ 不可再次进入商店
+- ✓ 不可刷新
+
+**匹配对手：** 备战阶段（夜晚）中，商店面板底部显示"⚔️ 匹配对手"按钮（顶栏不再显示匹配按钮）。点击触发匹配流程（与原有流程一致）。
+
+#### 5.8.9 萃取/融合商店（服务店）
+
+萃取店（`extract`）和融合店（`fuse`）属于**服务店**——不贩售商品牌，而是提供卡牌转化服务。它们在选店二选一中与其他购物店并列出现，交互流程相同（翻牌→选店→操作→离开）。
+
+---
+
+**萃取店（✂️，Day3 解锁）**
+
+| 属性 | 规则 |
+|------|------|
+| 服务 | 1 张牌 → 均分为 2 张 |
+| 门槛 | 点数 **>3** 的卡牌；2 和 3 不可萃取 |
+| 收费 | ★=1 金, ★★=2 金, ★★★=4 金, ★★★★=8 金 |
+| 均分规则 | 偶数→ n/2 + n/2，奇数→ floor(n/2) + ceil(n/2) |
+| 花色 | 不变（两张结果卡与输入花色相同） |
+| 自然星级 | 与输入卡相同 |
+| 向下对齐 | 结果星级 = min(自然星, 玩家已有同花色同数值牌的最高星)，只降不升 |
+| 领取 | 两张结果卡展示在商店格中，玩家**选择一张带走**（免费），另一张消失 |
+| 离开 | 也可放弃结果直接离开，已消耗的金币和原卡**不可回退** |
+| 一次访问 | 进店只能做一次萃取操作，完成后可领取或离开 |
+
+**均分示例：**
+
+| 输入 | 输出 |
+|:----:|:----:|
+| 4 | 2 + 2 |
+| 5 | 2 + 3 |
+| 7 | 3 + 4 |
+| 8 | 4 + 4 |
+| 14 | 7 + 7 |
+
+---
+
+**融合店（🔗，Day2 解锁）**
+
+| 属性 | 规则 |
+|------|------|
+| 服务 | 2 张牌 → 合为 1 张 |
+| 门槛 | **同花色** + **同星级** + 点数之和 **≤ 14** |
+| 收费 | ★=2 金, ★★=4 金, ★★★=8 金, ★★★★=16 金 |
+| 输出数值 | 两张输入卡点数之和 |
+| 花色 | 不变（两张输入卡花色必须相同） |
+| 自然星级 | 等于输入卡星级（两张必须相同） |
+| 向下对齐 | 结果星级 = min(自然星, 玩家已有同花色同数值牌的最高星)，只降不升 |
+| 领取 | 融合结果卡展示在商店格中，玩家**点击带走**（免费），或放弃离开 |
+| 不可回退 | 点击融合按钮即时消耗两张输入卡和金币，放弃也不退还 |
+| 一次访问 | 进店只能做一次融合操作 |
+
+---
+
+**操作交互流程（萃取/融合通用）：**
+
+1. 选店时选择萃取/融合店（与其他店型一样翻牌二选一）
+2. 进入操作界面：显示拖拽槽位（萃取 1 个 / 融合 2 个）+ 手牌/仓库区
+3. 玩家从手牌或仓库**拖拽卡牌到槽位**中
+4. 槽位填充后自动校验条件（萃取：>3点数 / 融合：同花色·同星级·和≤14）
+5. 条件满足且金币充裕→操作按钮亮起；否则灰色并显示原因
+6. 点击**"萃取"/"融合"**按钮 → 调用 API（`POST /api/shop/extract` 或 `/api/shop/fuse`）
+7. API 返回结果 → 扣除金币 + 移除原卡 + 魔法动效（`magicTransform` CSS 脉冲动画）
+8. 结果卡出现在商店格子中 → 玩家**点击领取**（放入手牌/仓库）或点**"离开"**放弃
+9. 取卡后自动离开商店（遵循 `leaveShop` 逻辑：有事件则回选店，否则进备战）
+
+**API：**
+
+| 方法 | 路径 | 请求体 | 返回 |
+|------|------|--------|------|
+| POST | `/api/shop/extract` | `{ card, ownedCards }` | `{ cardA, cardB }` |
+| POST | `/api/shop/fuse` | `{ cardA, cardB, ownedCards }` | `{ card }` |
+
+服务端对请求进行校验（点数/花色/星级/和），确保操作合法性。
+
+**星级对齐规则（仅用于萃取/融合结果卡）：**
+
+```typescript
+// 向下对齐：结果星级 = min(自然星级, 玩家同牌最高星)
+// 与购物店的"星级对齐"方向相反——购物店只能升，服务店只能降
+function alignDown(card: AcCard, ownedCards: OwnedCardInfo[]): AcCard {
+  const match = ownedCards.find(c => c.suit === card.suit && c.number === card.number);
+  if (!match) return card;
+  const alignedRank = Math.min(card.rank, match.rank);
+  return alignedRank < card.rank
+    ? { ...card, rank: alignedRank }
+    : card;
+}
+```
 
 ---
 
@@ -828,6 +1254,7 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **登录页** | `/login` → `AuthPage.tsx` | 登录表单（用户名+密码） |
 | **注册页** | `/register` → `AuthPage.tsx` tab 切换 | 注册表单（含确认密码） |
 | **游戏页** | `/game` → `Game.tsx` | 主游戏界面，受保护路由 |
+| **组件画册** | `/gallery` → `Gallery.tsx` | 设计 Token 可视化 + UI 组件全集展示（公开路由）|
 | **根路由** | `/` | 根据登录态自动跳转 `/game` 或 `/login` |
 
 ### 13.2 UI 组件 / 面板
@@ -835,7 +1262,7 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | 术语 | 组件文件 | 说明 | 别名 |
 |------|---------|------|------|
 | **两栏布局** | `AcGameLayout.tsx` | 左栏(340px) + 中栏(flex:1) CSS Grid | 游戏布局 |
-| **顶栏** | `AcTopBar.tsx` | 天数/筹码/金币/全屏/存档 | TopBar, 状态栏 |
+| **顶栏** | `AcTopBar.tsx` | 天数/筹码/金币/胜场（无匹配按钮） | TopBar, 状态栏 |
 | **商店面板** | `AcShopPanel.tsx` | 左栏上部/中栏上部，5 张商品卡牌 + 售价 | 商店, ShopPanel |
 | **仓库面板** | `AcWarehousePanel.tsx` | 左栏下部/中栏上部，最多 5 张后备牌 | 仓库, WarehousePanel |
 | **棋盘** | `AcHandBoard.tsx` | 中栏，固定 9 槽(3×3)，支持悬停牌型预览 + 右键详情 | 手牌区, HandBoard |
@@ -845,9 +1272,9 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **战斗动画** | `AcBattleAnimator.tsx` | 战斗回放（4s），CD 圆环+触发脉冲+浮字，镜像对撑布局 | Animator |
 | **战斗结算** | `AcBattleSettlement.tsx` | 胜负公告+战斗统计+下一天按钮，替代旧 AcBattleResult | Settlement |
 | **战斗结果** | `AcBattleResult.tsx` | 旧版胜负展示（已废弃，被 Settlement 替代）| BattleResult |
-| **战斗回放** | `BattleReplay.tsx` | 战斗事件动画（4s 播放）| Replay |
 | **对手信息** | （棋盘区复用）| 对手 9 张牌阵展示 | OpponentBoard |
 | **设置面板** | `AcSettingsPanel.tsx` | 快捷键说明/设置 | Settings |
+| **组件画册** | `Gallery.tsx` | 设计 Token（色板/字号/阴影/圆角/间距）可视化 + UI 组件展示（/gallery） | Gallery |
 | **右键菜单** | `AcContextMenu.tsx` | 已废弃，由 AcCardDetail 替代 | ContextMenu |
 | **确认弹窗** | `AcConfirmModal.tsx` | 购买/合成等二次确认 | ConfirmModal |
 | **卡牌明细计算** | `utils/cardDetailCalculator.ts` | 计算单牌的战斗数值明细（窗口参与/倍率叠加/最终效果），纯函数 | CardDetailCalculator |
@@ -856,7 +1283,9 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 
 | 术语 | 值 | 说明 |
 |------|-----|------|
-| **商店阶段** | `phase='shop'` `battlePhase='idle'` | 买牌、刷新、排阵（🛒 可操作），点击匹配后自动开战 |
+| **选店阶段** | `phase='shop-choice'` `shopType=null` | 每日上午/下午各一次（`eventsRemaining` 控制），展示 2 种店型供玩家二选一；标题显示"🌅 上午选择"或"🌇 下午选择" |
+| **购物阶段** | `phase='shop'` `shopType!==null` | 在选定的店型中浏览 5 张商品、购买、刷新（每天限一次）|
+| **备战阶段（夜晚）** | `phase='preparation'` `shopType!==null` | 已离开商店，可自由排阵/合成/仓库管理，不可买牌或回商店；商店面板显示"🌙 夜晚"+ 匹配按钮 |
 | **加载阶段** | `battlePhase='loading'` | VS 加载画面（1.5s 最短显示），期间自动完成匹配 + 战斗计算 |
 | **回放阶段** | `battlePhase='replaying'` | 战斗动画回放（4s CD 圆环 + 浮字），对手/玩家卡牌实时 HP |
 | **结算阶段** | `battlePhase='settle'` | 左栏展示胜负公告+战斗统计+下一天按钮，中栏展示对局阵容（AcBattleField 静态镜像对撑）|
@@ -881,6 +1310,9 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **玩家终局 HP** | `battlePlayerHp` | `number` | 战斗结束时玩家剩余 HP（进度条用）|
 | **对手终局 HP** | `battleOpponentHp` | `number` | 战斗结束时对手剩余 HP（进度条用）|
 | **选中牌索引** | `selectedHandIdx` | `number \| null` | 棋盘选中的卡牌位置 |
+| **店类型** | `shopType` | `string \| null` | 选的店型 ID（如 `'red'`/`'small'`），`null`=未选店 |
+| **今日已刷新** | `hasRefreshedToday` | `boolean` | 今天是否已消耗刷新机会 |
+| **剩余事件** | `eventsRemaining` | `number` | 今日剩余事件次数（初始 2，每次离开商店递减）；0=进入备战 |
 
 ### 13.5 卡牌系统
 
@@ -903,6 +1335,21 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **冷却时间** | `cooldown` (CD) | = 牌面数值（秒），满自动触发 |
 
 **卡牌简写表示：** `♥5★`（红桃5黑铁）、`♠A★★★★`（黑桃A彩虹）
+
+### 13.5a 商店店类型
+
+| 术语 | ID | 说明 |
+|------|-----|------|
+| **红牌店** | `red` | 🔴 仅出现 ♥♦ 红色花色，按天数星级 + 对齐 |
+| **黑牌店** | `black` | ⚫ 仅出现 ♠♣ 黑色花色，按天数星级 + 对齐 |
+| **小牌店** | `small` | 2️⃣ 仅出现 2-6 小数值，按天数星级 + 对齐 |
+| **中牌店** | `medium` | 7️⃣ 仅出现 7-10 中数值，按天数星级 + 对齐 |
+| **大牌店** | `large` | 🔟 仅出现 JQKA 大数值，按天数星级 + 对齐 |
+| **白银店** | `silver` | ⚪ 仅出现 ★★ 白银星级 + 满星排除，Day2 解锁 |
+| **黄金店** | `gold` | 🟡 仅出现 ★★★ 黄金星级 + 满星排除，Day5 解锁 |
+| **彩虹店** | `rainbow` | 🌈 仅出现 ★★★★ 彩虹星级 + 满星排除，Day8 解锁 |
+| **融合店** | `fuse` | 🔗 服务店：2 张同花色同星级→合并为 1 张，Day2 解锁 |
+| **萃取店** | `extract` | ✂️ 服务店：1 张牌→均分为 2 张，Day3 解锁 |
 
 ### 13.6 牌型与窗口
 
@@ -957,7 +1404,7 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **出售** | `sellCard(idx, fromWarehouse)` | 300ms | 卖牌换金 |
 | **合成** | `mergeCards(idx1, idx2)` | 500ms | 2★→★★→★★★→★★★★ |
 | **刷新商店** | `refreshShop` | 800ms | 花 2 金 |
-| **匹配** | `match` | 1000ms | 匹配对手（网络请求）|
+| **匹配** | `match` | 1000ms | 匹配对手（网络请求，仅备战阶段在商店面板操作）|
 | **战斗** | `battle` | 500ms | 自动战斗 |
 | **下一天** | `nextDay` | 1000ms | 进入下一天 |
 | **选中** | `setSelectedHandIdx(idx)` | — | 点击棋盘卡牌选中 |
@@ -970,7 +1417,7 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | 快捷键 | 功能 | 适用阶段 |
 |--------|------|---------|
 | `R` | 刷新商店 | `shop` |
-| `Space` | 匹配/开战 | `deploy` / `battle` |
+| `Space` | 匹配对手 | `preparation` |
 | `1`-`9` | 选中对应棋盘位 | 任意 |
 | `M` | 合成已选两张牌 | 已选中 |
 | `W` | 移入选中的牌到仓库 | 已选中 |
@@ -998,6 +1445,8 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **用户信息** | `AcUser` | `{id, username, ...}` |
 | **操作防抖** | `useGameAction` | 防止快速点击/API 重放的 hook |
 | **卡牌预加载** | `asset-preloader.ts` | 初始化预加载 52+6 张 PNG |
+| **卡牌飞行动画** | `useCardFlyAnimation` | 购买/出售卡牌的 GSAP 飞入/消散动画 |
+| **金币飘字动画** | `useGoldFloatAnimation` | 买入/出售时 "+🪙X"/"-🪙X" 飘字 |
 | **窗口结算** | `WindowResult` | 单窗口牌型判定结果 |
 | **窗口预览** | `WindowPreview` | 客户端展示用简化版 |
 

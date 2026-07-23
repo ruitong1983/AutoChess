@@ -32,12 +32,6 @@ describe('AcCardSlot', () => {
     expect(stars?.textContent).toBe('★★★');
   });
 
-  it('shows cost overlay in image mode', () => {
-    const { container } = render(<AcCardSlot card={baseCard} />);
-    const cost = container.querySelector('.ac-card__cost');
-    expect(cost?.textContent).toBe('[5]');
-  });
-
   it('applies selected class when selected', () => {
     const { container } = render(<AcCardSlot card={baseCard} selected />);
     expect((container.firstElementChild as HTMLElement)?.className?.includes('is-selected')).toBe(true);

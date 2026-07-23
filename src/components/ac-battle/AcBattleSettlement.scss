@@ -1,0 +1,154 @@
+/* ─── 战斗结算画面（Apple 毛玻璃风格 · Pixel Candy 像素调味）─ */
+
+@use '../../styles/mixins' as *;
+
+@keyframes settlement-enter {
+  0%   { opacity: 0; transform: translateY(30px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes result-flash {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+/* 像素风步进闪烁（用于胜负公告文字） */
+@keyframes pixel-result-flash {
+  0%   { opacity: 0; transform: scale(0.8); }
+  25%  { opacity: 1; transform: scale(1.15); }
+  50%  { opacity: 1; transform: scale(1.1); }
+  75%  { opacity: 1; transform: scale(1); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.ac-battle-settlement {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(12px, 1.2vh, 20px);
+  padding: clamp(24px, 2.5vw, 40px);
+  border-radius: 24px;
+  @include glass-panel(var(--glass-blur-heavy));
+  width: 100%;
+
+  // 整体 entrance
+  animation: settlement-enter 0.4s var(--spring) both;
+
+  // ─── 胜负风格 ─────────────────────────────────
+  &.is-win {
+    border-color: rgba(76, 175, 80, 0.4);
+    box-shadow: 0 0 40px rgba(76, 175, 80, 0.08);
+  }
+
+  &.is-lose {
+    border-color: rgba(239, 83, 80, 0.4);
+    box-shadow: 0 0 40px rgba(239, 83, 80, 0.08);
+  }
+
+  // ─── 胜负公告（stagger: 第 1 批）───────────────
+  &__header {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    animation: settlement-enter 0.35s var(--spring) 0ms both;
+  }
+
+  &__result {
+    font-family: var(--font-pixel-heading);
+    font-size: clamp(1.3rem, 2.2vw, 2.2rem);
+    font-weight: 400;
+    letter-spacing: 0.06em;
+    animation: pixel-result-flash 0.6s var(--pixel-step-4) 0.2s both;
+
+    .is-win & { color: var(--color-success); }
+    .is-lose & { color: var(--color-error); }
+  }
+
+  &__time {
+    font-family: var(--font-pixel-mono);
+    font-size: clamp(0.8rem, 0.9vw, 1rem);
+    color: rgba(255, 255, 255, 0.5);
+    letter-spacing: 0.04em;
+  }
+
+  // ─── 统计面板（stagger: 第 2 批）───────────────
+  &__stats {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(4px, 0.3vh, 8px);
+    width: 100%;
+    padding: clamp(16px, 1.2vw, 22px);
+    border-radius: 16px; // concentric: outer 24px - padding ~8px, inner 16px works
+    background: rgba(0, 0, 0, 0.2);
+    backdrop-filter: blur(var(--glass-blur-light, 12px));
+    -webkit-backdrop-filter: blur(var(--glass-blur-light, 12px));
+    animation: settlement-enter 0.35s var(--spring) 80ms both;
+  }
+
+  &__stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: clamp(3px, 0.2vh, 6px) 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  &__stat-label {
+    font-size: clamp(0.75rem, 0.8vw, 0.9rem);
+    color: rgba(255, 255, 255, 0.6);
+    font-weight: 500;
+  }
+
+  &__stat-value {
+    font-family: var(--font-pixel-mono);
+    font-size: clamp(0.9rem, 1vw, 1.1rem);
+    font-weight: 400;
+    color: #fff;
+    letter-spacing: 0.02em;
+
+    &.is-damage { color: var(--color-error); }
+    &.is-heal   { color: var(--color-success); }
+    &.is-shield { color: var(--color-battle-shield); }
+  }
+
+  &__divider {
+    height: 1px;
+    background: linear-gradient(
+      to right,
+      transparent,
+      rgba(255, 255, 255, 0.1) 30%,
+      rgba(255, 255, 255, 0.1) 70%,
+      transparent
+    );
+    margin: clamp(4px, 0.3vh, 8px) 0;
+  }
+
+  // ─── 通关 / 按钮（stagger: 第 3 批）────────────
+  &__final {
+    text-align: center;
+    animation: settlement-enter 0.35s var(--spring) 160ms both;
+
+    h2 {
+      font-family: var(--font-pixel-heading);
+      font-size: clamp(1.2rem, 1.6vw, 1.8rem);
+      font-weight: 400;
+      margin-bottom: 6px;
+      animation: pixel-result-flash 0.6s var(--pixel-step-4) 0.3s both;
+    }
+
+    p {
+      font-size: clamp(0.8rem, 0.9vw, 1rem);
+      color: var(--color-text-dim);
+    }
+  }
+
+  &__btn {
+    animation: settlement-enter 0.4s var(--spring) 160ms both;
+  }
+}

@@ -1,3 +1,7 @@
+/* ─── 动画插件样式 ──────────────────────────────────── */
+
+@use 'fly-animations';
+
 /* ─── 棋盘格暗纹背景 ────────────────────────────── */
 
 @use 'mixins' as *;
@@ -13,6 +17,25 @@
   background-size: 40px 40px;
   pointer-events: none;
   z-index: 0;
+}
+
+/* ─── 阶段过渡动画 ──────────────────────────────── */
+
+@keyframes phase-enter {
+  0%   { opacity: 0; transform: scale(0.96); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes phase-exit {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.93); }
+}
+
+.ac-phase-wrap {
+  animation: phase-enter 0.35s var(--spring) both;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ─── 中栏等分布局（商店上 / 棋盘下）───────────── */
@@ -81,7 +104,7 @@
   inset: 0;
   width: var(--hp-pct, 100%);
   border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, #9a2020, var(--color-warning) 50%, var(--color-success));
+  background: linear-gradient(90deg, var(--color-error), var(--color-warning) 50%, var(--color-success));
   transition: width 0.6s var(--spring);
 }
 

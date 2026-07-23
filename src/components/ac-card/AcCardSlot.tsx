@@ -1,11 +1,12 @@
 /**
  * 自走棋扑克模式 — 卡牌渲染组件（PC 版）
  *
- * 支持：PNG 图片渲染（回退文本）、hover 放大、选中态、星级光泽、拖拽、右键菜单
+ * 支持：PNG 图片渲染（回退文本）、hover 放大、选中态、星级光泽、
+ * 拖拽、右键详情、窗口高亮。
  */
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import type { AcCard } from '../../types/card.js';
-import { AcRank, getCost, AC_NUMBER_NAMES, AC_RANK_NAMES } from '../../types/card.js';
+import { AcRank, AC_NUMBER_NAMES, AC_RANK_NAMES } from '../../types/card.js';
 import './AcCardSlot.scss';
 
 // ─── 图片映射 ────────────────────────────────────────
@@ -51,20 +52,31 @@ const RANK_CLASS: Record<AcRank, string> = {
 export interface AcCardSlotProps {
   card: AcCard;
   onClick?: () => void;
-  onContextMenu?: () => void;
+  /** 右键点击（打开卡牌详情） */
+  onRightClick?: () => void;
+  /** 鼠标悬停进入 */
+  onHover?: () => void;
+  /** 鼠标悬停离开 */
+  onHoverLeave?: () => void;
   onDragStart?: (e: React.DragEvent) => void;
   onDragOver?: (e: React.DragEvent) => void;
   onDrop?: (e: React.DragEvent) => void;
   selected?: boolean;
   size?: 'normal' | 'small' | 'large';
   dataIndex?: number;
+  /** 窗口高亮态：该牌在悬停所激活的窗口中 */
+  isHighlighted?: boolean;
+  /** 窗口暗淡态：该牌不在当前悬停所激活的窗口中 */
+  isDimmed?: boolean;
 }
 
 // ─── 组件 ────────────────────────────────────────────
 
 export function AcCardSlot({
-  card, onClick, onContextMenu, onDragStart, onDragOver, onDrop,
+  card, onClick, onRightClick, onHover, onHoverLeave,
+  onDragStart, onDragOver, onDrop,
   selected, size = 'normal', dataIndex,
+  isHighlighted, isDimmed,
 }: AcCardSlotProps) {
   const [imgLoaded, setImgLoaded] = useState(true);
   const [imgError, setImgError] = useState(false);
@@ -72,15 +84,43 @@ export function AcCardSlot({
   const suitSymbol = SUIT_SYMBOL[card.suit] ?? '?';
   const numStr = AC_NUMBER_NAMES[card.number] ?? String(card.number);
   const color = SUIT_COLOR[card.suit] ?? '#fff';
-  const cost = getCost(card.number);
-  const starCount = card.rank === 12 ? 4 : card.rank === 6 ? 3 : card.rank === 3 ? 2 : 1;
+  const starCount = card.rank >= 8 ? 4 : card.rank >= 4 ? 3 : card.rank >= 2 ? 2 : 1;
   const showImg = imgLoaded && !imgError;
+
+  // ── 右键处理 ─────────────────────────────────────────
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onRightClick?.();
+  }, [onRightClick]);
+
+  // ── 悬停处理 ─────────────────────────────────────────
+  const handleMouseEnter = useCallback(() => {
+    onHover?.();
+  }, [onHover]);
+
+  const handleMouseLeave = useCallback(() => {
+    onHoverLeave?.();
+  }, [onHoverLeave]);
+
+  // ── 合成 className ───────────────────────────────────
+  const classParts = [
+    'ac-card',
+    RANK_CLASS[card.rank] ?? '',
+    selected ? 'is-selected' : '',
+    isHighlighted ? 'is-window-highlight' : '',
+    isDimmed ? 'is-window-dim' : '',
+    `size-${size}`,
+  ];
+  const className = classParts.filter(Boolean).join(' ');
 
   return (
     <div
-      className={`ac-card ${RANK_CLASS[card.rank] ?? ''} ${selected ? 'is-selected' : ''} size-${size} cost-${cost}`}
+      className={className}
       onClick={onClick}
-      onContextMenu={(e) => { e.preventDefault(); onContextMenu?.(); }}
+      onContextMenu={handleContextMenu}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       draggable={!!onDragStart}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
@@ -99,14 +139,12 @@ export function AcCardSlot({
             draggable={false}
           />
           <div className="ac-card__rank-overlay">
-            <span className="ac-card__cost">[{cost}]</span>
             <span className="ac-card__stars">{'★'.repeat(starCount)}</span>
           </div>
         </>
       ) : (
         <>
           <div className="ac-card__top">
-            <span className="ac-card__cost">[{cost}]</span>
             <span className="ac-card__stars">{'★'.repeat(starCount)}</span>
           </div>
           <div className="ac-card__center">

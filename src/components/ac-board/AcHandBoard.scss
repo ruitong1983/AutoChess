@@ -8,9 +8,9 @@
   border-radius: var(--radius-panel);
   padding: clamp(12px, 1vw, 20px);
   @include spring-transition((background, border-color));
-  // 牌桌绿色毛毡底纹（Casino Luxe — 增强至 12%）
-  background-image: linear-gradient(135deg, rgba(26, 92, 42, 0.12) 0%, transparent 50%),
-                    radial-gradient(ellipse at center, rgba(26, 92, 42, 0.08) 0%, transparent 70%);
+  // 牌桌深蓝绿毡底纹（Pixel Candy）
+  background-image: linear-gradient(135deg, rgba(26, 42, 58, 0.12) 0%, transparent 50%),
+                    radial-gradient(ellipse at center, rgba(26, 42, 58, 0.08) 0%, transparent 70%);
 }
 
 /* ─── 棋盘包装容器（相对定位，弧线以此定位）─────── */
@@ -44,7 +44,7 @@
 .ac-hand-board__locked {
   width: var(--card-width, clamp(64px, 5vw, 100px));
   height: var(--card-height, calc(clamp(64px, 5vw, 100px) * 1.4));
-  border-radius: 10px;
+  border-radius: var(--radius-card);
   background: rgba(0, 0, 0, 0.35);
   border: 1.5px dashed rgba(255, 255, 255, 0.06);
   flex-shrink: 0;
@@ -73,12 +73,12 @@
     border-color: rgba(255, 255, 255, 0.2);
   }
 
-  // 拖拽悬停：酒红光晕（Casino Luxe — 代替金色）
+  // 拖拽悬停：粉色辉光（Pixel Candy）
   &.is-hover {
-    background: rgba(139, 26, 26, 0.12);
-    border-color: var(--color-crimson);
-    box-shadow: 0 0 16px 2px rgba(139, 26, 26, 0.25),
-                inset 0 0 20px rgba(139, 26, 26, 0.06);
+    background: rgba(255, 122, 138, 0.12);
+    border-color: var(--color-primary);
+    box-shadow: 0 0 16px 2px rgba(255, 122, 138, 0.25),
+                inset 0 0 20px rgba(255, 122, 138, 0.06);
     transform: scale(1.03);
   }
 

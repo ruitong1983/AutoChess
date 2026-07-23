@@ -44,11 +44,11 @@
   animation: springIn $duration var(--spring);
 }
 
-// === 拖拽悬停高亮（酒红光晕 · Casino Luxe） ===
+// === 拖拽悬停高亮（粉色辉光 · Pixel Candy） ===
 @mixin drag-hover-glow {
-  outline: 2px solid rgba(139, 26, 26, 0.3);
+  outline: 2px solid rgba(255, 122, 138, 0.3);
   outline-offset: -2px;
-  background: rgba(139, 26, 26, 0.06);
+  background: rgba(255, 122, 138, 0.06);
 }
 
 // === 金色强调文字（牌型/标题/大数字） ===

@@ -16,13 +16,10 @@ export type AcNumber = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
 /** 星级倍率 */
 export enum AcRank {
   IRON = 1,       // ★ 黑铁 ×1
-  SILVER = 3,     // ★★ 白银 ×3
-  GOLD = 6,       // ★★★ 黄金 ×6
-  RAINBOW = 12,   // ★★★★ 彩虹 ×12
+  SILVER = 2,     // ★★ 白银 ×2
+  GOLD = 4,       // ★★★ 黄金 ×4
+  RAINBOW = 8,    // ★★★★ 彩虹 ×8
 }
-
-/** 费用等级（由数值决定）*/
-export type AcCost = 1 | 2 | 3 | 4 | 5;
 
 /** 自走棋卡牌 */
 export interface AcCard {
@@ -36,21 +33,13 @@ export interface AcCard {
   rank: AcRank;
 }
 
-/** 从数值推导费用 */
-export function getCost(number: AcNumber): AcCost {
-  if (number >= 2 && number <= 4) return 1;
-  if (number >= 5 && number <= 7) return 2;
-  if (number >= 8 && number <= 10) return 3;
-  if (number >= 11 && number <= 13) return 4;
-  return 5; // 14 (A)
-}
-
 /** 花色对应的战斗属性 */
 export enum AcEffectType {
   HEAL = 'heal',        // ♥ 治疗
   SHIELD = 'shield',    // ♦ 护盾
   ATTACK = 'attack',    // ♠ 攻击
   DOT = 'dot',          // ♣ DoT
+  FATIGUE = 'fatigue',  // ⏰ 超时疲劳（真实伤害，每秒递增）
 }
 
 /** 从花色推导效果类型 */
@@ -89,34 +78,16 @@ export const AC_RANK_NAMES_EN: Record<AcRank, string> = {
   [AcRank.RAINBOW]: 'Rainbow',
 };
 
-/** 费用名称 */
-export const AC_COST_NAMES: Record<AcCost, string> = {
-  1: '1费',
-  2: '2费',
-  3: '3费',
-  4: '4费',
-  5: '5费',
-};
-
 /** 牌面显示名 */
 export const AC_NUMBER_NAMES: Record<AcNumber, string> = {
   2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8',
   9: '9', 10: '10', 11: 'J', 12: 'Q', 13: 'K', 14: 'A',
 };
 
-/** 获取数值范围的费用映射 */
-export const COST_RANGES: Record<AcCost, AcNumber[]> = {
-  1: [2, 3, 4],
-  2: [5, 6, 7],
-  3: [8, 9, 10],
-  4: [11, 12, 13],
-  5: [14],
-};
-
-/** 合成合成费 */
+/** 合成合成费（已取消收费，全部免费） */
 export const MERGE_COST: Record<AcRank, number> = {
-  [AcRank.IRON]: 0,     // 不需要合成
-  [AcRank.SILVER]: 2,   // ★→★★
-  [AcRank.GOLD]: 4,     // ★★→★★★
-  [AcRank.RAINBOW]: 8,  // ★★★→★★★★
+  [AcRank.IRON]: 0,
+  [AcRank.SILVER]: 0,
+  [AcRank.GOLD]: 0,
+  [AcRank.RAINBOW]: 0,
 };

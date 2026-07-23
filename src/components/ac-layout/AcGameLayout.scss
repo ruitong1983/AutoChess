@@ -24,8 +24,10 @@
 .ac-game__header {
   grid-column: 1 / -1;
   padding: clamp(8px, 0.6vw, 14px) clamp(12px, 1vw, 24px);
-  background: #120808; // 深酒红实心（Casino Luxe — 替代毛玻璃）
-  border-bottom: 1px solid rgba(200, 146, 42, 0.2); // 暗金底边
+  background: rgba(20, 8, 32, 0.82); // 半透明深紫
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 122, 138, 0.2); // 粉色底边
   display: flex;
   align-items: center;
   gap: 16px;
@@ -41,12 +43,12 @@
   gap: clamp(10px, 0.8vw, 16px);
   overflow-y: auto;
   border-right: 1px solid var(--glass-border);
-  background: rgba(22, 33, 62, 0.85); // Firefox fallback
+  background: rgba(18, 10, 25, 0.85); // Firefox fallback — Pixel Candy 深紫
   @include glass-panel(var(--glass-blur), var(--glass-bg-alt));
-  // Casino Luxe — 暖红 tint
+  // Pixel Candy — 粉色 tint
   background-image: radial-gradient(
     ellipse at 40% 30%,
-    rgba(139, 26, 26, 0.08) 0%,
+    rgba(255, 122, 138, 0.08) 0%,
     transparent 70%
   );
 }
@@ -83,12 +85,12 @@
   gap: clamp(10px, 0.8vw, 16px);
   overflow-y: auto;
   border-left: 1px solid var(--glass-border);
-  background: rgba(22, 33, 62, 0.85); // Firefox fallback
+  background: rgba(18, 10, 25, 0.85); // Firefox fallback — Pixel Candy 深紫
   @include glass-panel(var(--glass-blur), var(--glass-bg-alt));
-  // Casino Luxe — 深蓝 tint
+  // Pixel Candy — 紫色 tint
   background-image: radial-gradient(
     ellipse at 60% 30%,
-    rgba(20, 40, 80, 0.08) 0%,
+    rgba(192, 132, 252, 0.08) 0%,
     transparent 70%
   );
 }
@@ -96,7 +98,7 @@
 // ─── 通用区块（毛玻璃卡片）────────────────────────
 
 .ac-section {
-  background: rgba(26, 26, 46, 0.92); // Firefox fallback
+  background: rgba(30, 16, 40, 0.92); // Firefox fallback — Pixel Candy 深紫
   @include section-panel;
 }
 

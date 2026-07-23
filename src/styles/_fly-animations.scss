@@ -1,0 +1,67 @@
+/* ─── 卡牌飞行入场浮动层（由 useCardFlyAnimation 创建）─── */
+
+@use 'mixins' as *;
+
+.ac-fly-container {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 300;
+  overflow: hidden;
+}
+
+.ac-fly-card {
+  position: absolute;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  box-shadow: var(--elevation-3), 0 0 20px rgba(255, 122, 138, 0.2);
+  will-change: transform, opacity;
+}
+
+.ac-fly-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+  outline: 1px solid rgba(255, 255, 255, 0.08);
+  outline-offset: -1px;
+}
+
+.ac-fly-card--text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface);
+  border: 2px solid var(--color-primary);
+  color: var(--color-text);
+  font-weight: bold;
+  font-size: clamp(14px, 1.2vw, 24px);
+}
+
+/* ─── 金币飘字（买入/卖出反馈） ──────────── */
+@keyframes anim-gold-float {
+  0%   { opacity: 1; transform: translateY(0) scale(1); }
+  60%  { opacity: 1; transform: translateY(-30px) scale(1.2); }
+  100% { opacity: 0; transform: translateY(-55px) scale(0.8); }
+}
+
+.ac-gold-float {
+  position: fixed;
+  pointer-events: none;
+  z-index: 310;
+  font-family: var(--font-pixel-mono);
+  font-size: clamp(18px, 1.4vw, 26px);
+  font-weight: 800;
+  white-space: nowrap;
+  animation: anim-gold-float 0.8s var(--spring) forwards;
+
+  &.is-spend {
+    color: var(--color-error);
+    text-shadow: 0 0 8px rgba(248, 113, 113, 0.4);
+  }
+
+  &.is-earn {
+    color: var(--color-success);
+    text-shadow: 0 0 8px rgba(52, 211, 153, 0.4);
+  }
+}
