@@ -3,6 +3,9 @@
 // 导入组件样式片段
 @use 'components/buttons';
 
+// 导入全局工具类
+@use 'utilities';
+
 :root {
   /* ─── 字号（视口自适应）────────────────────────── */
   --font-mini: clamp(11px, 0.6vw, 13px);
@@ -36,33 +39,76 @@
   --elevation-3: 0 8px 28px rgba(0, 0, 0, 0.5);
   --elevation-4: 0 16px 48px rgba(0, 0, 0, 0.6);
 
-  /* ─── 主题色（深色游戏风格 → Apple 暗色模式）──── */
-  --color-bg: #0f0f1a;
-  --color-surface: #1a1a2e;
-  --color-surface-alt: #16213e;
-  --color-primary: #e94560;
-  --color-primary-hover: #ff6b81;
-  --color-secondary: #0f3460;
-  --color-secondary-hover: #1a4a8a;
-  --color-text: #e8e8e8;
-  --color-text-dim: #8899aa;
-  --color-gold: #ffd700;
-  --color-silver: #c0c0c0;
+  /* ─── 赌场奢华风配色（Casino Luxe）─────────────── */
+  --color-bg:            #0c0808;    /* 暖黑基底（原 #0f0f1a） */
+  --color-surface:       #1a0e0e;    /* 深酒红面板（原 #1a1a2e） */
+  --color-surface-alt:   #120a0a;    /* 更深变体（原 #16213e） */
+  --color-primary:       #8b1a1a;    /* 深酒红主色（原 #e94560） */
+  --color-primary-hover: #c0392b;    /* 主色 hover（原 #ff6b81） */
+  --color-secondary:     #2a1a1a;    /* 次要背景（原 #0f3460） */
+  --color-secondary-hover: #3a2020;  /* 次要 hover（原 #1a4a8a） */
+  --color-text:          #e8e8e8;    /* 不变 */
+  --color-text-dim:      #8899aa;    /* 不变 */
+  --color-gold:          #c8922a;    /* 沉稳暗金（原 #ffd700） */
+  --color-silver:        #9a9a9a;    /* 淡银（原 #c0c0c0） */
 
-  /* ─── Apple 风格语义色（品牌色补充）───────────── */
-  --color-success: #34c759;    /* Apple Green */
-  --color-warning: #ff9f0a;    /* Apple Orange */
-  --color-error:   #ff453a;    /* Apple Red (系统错误) */
-  --color-accent:  #007aff;    /* Apple Blue (链接/按钮 · 预留) */
+  /* ─── 语义色（降低饱和度，和品牌统一）───────────── */
+  --color-success: #2e7d32;    /* 深绿（原 #34c759） */
+  --color-warning: #b8860a;    /* 暗金橙（原 #ff9f0a） */
+  --color-error:   #9a2020;    /* 深红（原 #ff453a，略亮于 primary 以区分） */
+  --color-accent:  #c8922a;    /* 暗金高亮（原 #007aff） */
 
-  /* ─── 花色颜色 ──────────────────────────────────── */
-  --color-heart: #ff2d55;
-  --color-diamond: #ff6b6b;
-  --color-spade: #2c2c3a;
-  --color-club: #2d8a4e;
+  /* ─── 花色颜色（沉稳化）───────────────────────── */
+  --color-heart:   #c41e3a;    /* 深红丝绒（原 #ff2d55） */
+  --color-diamond: #c8760a;    /* 琥珀金（原 #ff6b6b） */
+  --color-spade:   #1c1c2a;    /* 黑檀木（原 #2c2c3a） */
+  --color-club:    #2a6e3a;    /* 墨绿筹码（原 #2d8a4e） */
+
+  /* ─── 新增 Casino Luxe Token ──────────────────── */
+  --color-crimson:         #8b1a1a;
+  --color-crimson-hover:   #c0392b;
+  --color-crimson-glow:    rgba(139, 26, 26, 0.35);
+  --color-felt:            #1a5c2a;
+  --color-felt-light:      #2d7a3e;
+  --color-felt-glow:       rgba(26, 92, 42, 0.25);
+  --color-gold-strong:     #c8922a;
+  --color-gold-light:      #dbb042;
+  --color-gold-glow:       rgba(200, 146, 42, 0.35);
+  --color-navy:            #1a2a4a;
+  --color-navy-light:      #2a4a7a;
+
+  /* ─── 战斗特效色（沉稳化）───────────────────────── */
+  --color-battle-heal:   #2e7d32;    /* 治疗深绿（原 #4caf50） */
+  --color-battle-shield: #1a4a7a;    /* 护盾深蓝（原 #42a5f5） */
+  --color-battle-attack: #c41e3a;    /* 攻击深红（原 #ff1744） */
+  --color-battle-dot:    #b8860a;    /* DoT 暗金（原 #ff9100） */
+
+  /* ─── 间距体系（统一 gap/padding）────────────── */
+  --gap-tiny: clamp(4px, 0.3vw, 8px);
+  --gap-small: clamp(6px, 0.5vw, 12px);
+  --gap-medium: clamp(10px, 0.8vw, 16px);
+  --gap-large: clamp(12px, 1vw, 20px);
+
+  /* ─── 圆角体系（统一 border-radius）───────────── */
+  --radius-section: 12px;
+  --radius-panel: 14px;
+  --radius-card: clamp(6px, 0.5vw, 10px);
+  --radius-pill: 999px;
+  --radius-btn: 10px;
+  --radius-btn-lg: 14px;
+  --radius-btn-sm: 8px;
+
+  /* ─── 过渡时间 ──────────────────────────────────── */
+  --transition-fast: 0.15s;
+  --transition-normal: 0.25s;
+  --transition-slow: 0.35s;
+
+  /* ─── 金色渐变（赌场奢华 · 沉稳化）─────────── */
+  --gradient-gold: linear-gradient(135deg, #dbb042 0%, #c8922a 50%, #dbb042 100%);
+  --gradient-red-gold: linear-gradient(135deg, #8b1a1a 0%, #c8922a 100%);
 
   /* ─── 卡牌尺寸（由视口决定）─────────────────────── */
-  --card-width: clamp(64px, 5vw, 96px);
+  --card-width: clamp(90px, 7.2vw, 155px);
   --card-height: calc(var(--card-width) * 1.4);
 }
 
