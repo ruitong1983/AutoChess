@@ -105,9 +105,6 @@ function getStaggerForSuit(suit: string): number {
 }
 
 // ─── Squash 常量 ────────────────────────────────────────
-/** 方向性受击的像素位移量 */
-const SQUASH_SHIFT_PX = 8;
-
 // ─── 类型 ──────────────────────────────────────────────
 
 interface FloatEffect {
@@ -236,6 +233,25 @@ function getHpBarCenter(
   return {
     x: barRect.left - containerRect.left + barRect.width / 2,
     y: barRect.top - containerRect.top + barRect.height / 2,
+  };
+}
+
+/**
+ * 🎯 获取英雄面板中心位置（头像区/名字区）
+ * 用于 ATTACK/DOT 投射物落点 — 攻击打的是"英雄"，不是卡牌
+ */
+function getHeroPanelCenter(
+  container: HTMLElement,
+  panel: HTMLElement | null,
+): { x: number; y: number } | null {
+  if (!panel) return null;
+  const heroArea = panel.querySelector<HTMLElement>('.ac-battle-panel__hero');
+  const target = heroArea ?? panel;
+  const rect = target.getBoundingClientRect();
+  const containerRect = container.getBoundingClientRect();
+  return {
+    x: rect.left - containerRect.left + rect.width / 2,
+    y: rect.top - containerRect.top + rect.height / 2,
   };
 }
 
@@ -601,74 +617,6 @@ function screenShake(element: HTMLElement, intensity = 5, isCritical = false): v
       clearProps: 'x',
     }
   );
-}
-
-/**
- * 🎯 卡牌受击形变 — Squash + Stretch（方向性）
- * 根据攻击来源方向，卡牌向受击反方向位移 + 不对称形变
- * 上下布局：对手在上 → 从上往下的攻击使卡牌向下歪 / 玩家在下 → 从下往上的攻击使卡牌向上歪
- */
-function squashCard(
-  cardsContainer: HTMLElement,
-  cardId: string,
-  /** 攻击来自上方？(对手攻玩家 = true, 玩家攻对手 = false) */
-  fromAbove: boolean,
-  isCritical = false,
-): void {
-  const slot = cardsContainer.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`);
-  if (!slot) return;
-
-  // 杀死正在进行的动画（包括 x 位移）
-  gsap.killTweensOf(slot, 'x,scaleX,scaleY,filter');
-
-  const squashDuration = isCritical ? 0.06 : 0.08;
-  const recoverDuration = isCritical ? 0.5 : 0.35;
-  const dir = fromAbove ? 1 : -1; // 正=向下位移, 负=向上位移
-
-  // Phase 1: 方向性压扁（向攻击来源反方向位移 + 形变）
-  gsap.set(slot, { transformOrigin: 'center center' });
-  gsap.to(slot, {
-    x: dir * SQUASH_SHIFT_PX,
-    scaleX: 1.2,
-    scaleY: 0.8,
-    duration: squashDuration,
-    ease: 'power2.in',
-    onComplete: () => {
-      // Phase 2: 弹性恢复 + 略微过冲
-      gsap.to(slot, {
-        x: 0,
-        scaleX: 1.05,
-        scaleY: 0.95,
-        duration: recoverDuration * 0.3,
-        ease: 'power2.out',
-        onComplete: () => {
-          gsap.to(slot, {
-            x: 0,
-            scaleX: 1,
-            scaleY: 1,
-            duration: recoverDuration * 0.7,
-            ease: 'elastic.out(1, 0.3)',
-          });
-        },
-      });
-    },
-  });
-
-  // 受击同时脉冲红色
-  gsap.fromTo(slot, {
-    filter: 'brightness(1)',
-  }, {
-    filter: 'brightness(1.8) saturate(1.5)',
-    duration: 0.05,
-    ease: 'none',
-    onComplete: () => {
-      gsap.to(slot, {
-        filter: 'brightness(1) saturate(1)',
-        duration: 0.25,
-        ease: 'power2.out',
-      });
-    },
-  });
 }
 
 // ─── 主组件 ────────────────────────────────────────────
@@ -1201,7 +1149,6 @@ export function AcBattleAnimator({
         // --- 特效系统（非 reduced-motion） ---
         if (fxContainer && !prefersReducedMotion.current) {
           const sourceCardsEl = sourceSide === 'player' ? playerCardsRef.current : opponentCardsRef.current;
-          const targetCardsEl = sourceSide === 'player' ? opponentCardsRef.current : playerCardsRef.current;
 
           const sourcePos = sourceCardsEl && fxContainer
             ? getCardCenter(fxContainer, sourceCardsEl, ev.cardId)
@@ -1221,24 +1168,13 @@ export function AcBattleAnimator({
 
           if (sourcePos && targetType) {
             let targetPos: { x: number; y: number } | null = null;
-            let targetCardId: string | null = null;
 
-            if (targetType === 'enemy' && targetCardsEl) {
-              // 随机选择目标方一张非空卡牌作为投射物落点
-              const targetSlots = targetCardsEl.querySelectorAll<HTMLElement>('.ac-animator__slot');
-              const nonEmptySlots = Array.from(targetSlots).filter(
-                slot => slot.querySelector('.ac-animator__card-img')
-              );
-              if (nonEmptySlots.length > 0) {
-                const chosenSlot = nonEmptySlots[Math.floor(Math.random() * nonEmptySlots.length)];
-                targetCardId = chosenSlot.getAttribute('data-card-id');
-                const tRect = chosenSlot.getBoundingClientRect();
-                const cRect = fxContainer.getBoundingClientRect();
-                targetPos = {
-                  x: tRect.left - cRect.left + tRect.width / 2,
-                  y: tRect.top - cRect.top + tRect.height / 3,
-                };
-              }
+            if (targetType === 'enemy') {
+              // 🎯 ATTACK/DOT → 飞到对手英雄面板（头像区/名字区）
+              // 攻击打的是"英雄"，不是卡牌
+              const enemyPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
+              const heroPos = getHeroPanelCenter(fxContainer, enemyPanel);
+              if (heroPos) targetPos = heroPos;
             } else if (targetType === 'self' && fxContainer) {
               const hpBarPanel = sourceSide === 'player' ? playerPanelRef.current : oppPanelRef.current;
               const hpPos = getHpBarCenter(fxContainer, hpBarPanel);
@@ -1342,15 +1278,28 @@ export function AcBattleAnimator({
                     }, 400);
                   }
 
-                  // 被攻击方面板震动（与飞弹命中同步）
+                  // 🎯 方向性面板位移（取代 screenShake）
+                  // 攻击来自下方（玩家攻对手）→ 面板向下位移；来自上方（对手攻玩家）→ 面板向上位移
                   const attackedPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
                   if (attackedPanel) {
-                    screenShake(attackedPanel, isKillShot ? 6 : 3, !!isKillShot);
-                  }
-
-                  // 🎯 卡牌受击形变 (方向性 squash) — 来自上方→向下歪，来自下方→向上歪
-                  if (isDamageType(ev.effectType) && targetCardsEl && targetCardId) {
-                    squashCard(targetCardsEl, targetCardId, sourceSide === 'opponent', isKillShot || isBigHit);
+                    const attackDir = sourceSide === 'player' ? 1 : -1;
+                    const shiftPx = isKillShot ? 14 : isBigHit ? 10 : 8;
+                    gsap.killTweensOf(attackedPanel, 'y');
+                    gsap.fromTo(attackedPanel,
+                      { y: 0 },
+                      {
+                        y: attackDir * shiftPx,
+                        duration: 0.1,
+                        ease: 'power2.in',
+                        onComplete: () => {
+                          gsap.to(attackedPanel, {
+                            y: 0,
+                            duration: 0.4,
+                            ease: 'elastic.out(1, 0.3)',
+                          });
+                        },
+                      }
+                    );
                   }
 
                   // 🎯 终结技特效
