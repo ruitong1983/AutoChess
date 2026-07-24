@@ -441,8 +441,8 @@ $cl-error:   #f87171;   // --color-error
 
 .ac-hit-flash {
   position: absolute;
-  width: 60px;
-  height: 60px;
+  width: 180px;
+  height: 180px;
   border-radius: 50%;
   pointer-events: none;
   z-index: 22;
@@ -460,8 +460,8 @@ $cl-error:   #f87171;   // --color-error
 
 .ac-hit-starburst {
   position: absolute;
-  width: 50px;
-  height: 50px;
+  width: 150px;
+  height: 150px;
   pointer-events: none;
   z-index: 21;
   transform: translate(-50%, -50%);
@@ -955,14 +955,14 @@ $cl-error:   #f87171;   // --color-error
 /* ─── 命中特效致命一击增强 ───────────────────────────── */
 
 .ac-hit-flash.is-critical {
-  width: 100px;
-  height: 100px;
+  width: 280px;
+  height: 280px;
   background: radial-gradient(circle, rgba($cl-gold, 0.6) 0%, rgba(255, 255, 255, 0.3) 30%, transparent 70%);
 }
 
 .ac-hit-starburst.is-critical {
-  width: 80px;
-  height: 80px;
+  width: 240px;
+  height: 240px;
   animation: anim-star-burst 0.6s var(--spring) forwards;
 }
 
