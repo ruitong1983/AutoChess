@@ -108,7 +108,14 @@ h1 small { font-size: 12px; color: var(--text-dim); font-weight: normal; }
 .log-item.type-ui .log-item__type { background: rgba(167, 139, 250, 0.15); color: var(--purple); }
 
 /* ── 详情面板 ──────────────────────────────── */
-.detail-header { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+.detail-header { font-size: 15px; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.copy-btn {
+  margin-left: auto; font-size: 11px; padding: 4px 10px;
+  background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 5px; cursor: pointer; transition: all 0.2s;
+  white-space: nowrap;
+}
+.copy-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
 .detail-time { color: var(--text-dim); font-size: 12px; margin-bottom: 12px; }
 .detail-section { margin-bottom: 12px; }
 .detail-section h3 {
@@ -316,6 +323,77 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
+// ─── 复制到 Claude 分析 ────────────────────────
+function copyEventForAnalysis(id) {
+  const ev = allEvents.find(e => e.id === id);
+  if (!ev) return;
+
+  // 找上下文：前后各2条
+  const idx = allEvents.indexOf(ev);
+  const ctxStart = Math.max(0, idx - 2);
+  const ctxEnd = Math.min(allEvents.length, idx + 3);
+  const contextLines = allEvents.slice(ctxStart, ctxEnd).map((e, i) => {
+    const arrow = e.id === id ? '→' : ' ';
+    const relIdx = ctxStart + i;
+    return `${arrow}#${relIdx + 1} ${formatTime(e.timestamp)} ${e.actionType.padEnd(20)} ${e.description}`;
+  }).join('\n');
+
+  const before = ev.stateBefore;
+  const after = ev.stateAfter;
+
+  function fmtSide(label, s) {
+    const statusKey = s.shopType ? `shopType: ${s.shopType}` : 'shopType: —';
+    return [
+      `  ${label}`,
+      `  金币: ${s.gold}  HP: ${s.playerHp}  胜场: ${s.totalWins}  阶段: ${s.phase}  剩余事件: ${s.eventsRemaining}  ${statusKey}`,
+      `  手牌: ${s.handCards ? s.handCards.join(' ') : '(无)'}`,
+      `  仓库: ${s.warehouseCards && s.warehouseCards.length ? s.warehouseCards.join(', ') : '(空)'}`,
+    ].join('\n');
+  }
+
+  function fmtDay(d) { return `第 ${d} 天`; }
+
+  const text = [
+    '## 🎴 AutoChess 日志诊断',
+    '',
+    `**会话**: ${ev.sessionId}（${new Date(ev.timestamp).toLocaleString('zh-CN')}）`,
+    '',
+    `**操作**: ${ev.actionType}`,
+    `**描述**: ${ev.description}`,
+    '',
+    '**状态对比**:',
+    '```',
+    fmtSide('Before', before),
+    '---',
+    fmtSide('After', after),
+    '```',
+    '',
+    '**Payload**:',
+    '```json',
+    JSON.stringify(ev.payload, null, 2),
+    '```',
+    '',
+    '**上下文（前后各 2 条）**:',
+    '```',
+    contextLines,
+    '```',
+  ].join('\n');
+
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copy-btn');
+    if (btn) { btn.textContent = '✅ 已复制'; setTimeout(() => { btn.textContent = '📋 复制到 Claude'; }, 2000); }
+  }).catch(() => {
+    // fallback: 选中不可见 textarea
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  });
+}
+
 // ─── 选中事件 ──────────────────────────────────
 function selectEvent(id) {
   currentSelection = id;
@@ -331,7 +409,10 @@ function selectEvent(id) {
   const after = ev.stateAfter;
 
   detail.innerHTML = `
-    <div class="detail-header">${ev.actionType}</div>
+    <div class="detail-header">
+      <span>${ev.actionType}</span>
+      <button id="copy-btn" class="copy-btn" onclick="copyEventForAnalysis('${ev.id}')" title="复制诊断信息到剪贴板，直接粘贴给 Claude 分析">📋 复制到 Claude</button>
+    </div>
     <div class="detail-time">${formatTime(ev.timestamp)} · ${ev.description}</div>
 
     <div class="detail-section">
