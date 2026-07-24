@@ -439,7 +439,7 @@ function spawnParticles(
     container.appendChild(particle);
 
     const angle = (2 * Math.PI / actualCount) * i + (Math.random() - 0.5) * 0.5;
-    const distance = isCritical ? 40 + Math.random() * 70 : 25 + Math.random() * 45;
+    const distance = isCritical ? 100 + Math.random() * 80 : 60 + Math.random() * 80;
     const size = isCritical ? 4 + Math.random() * 6 : 3 + Math.random() * 4;
     particle.style.width = `${size}px`;
     particle.style.height = `${size}px`;
