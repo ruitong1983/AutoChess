@@ -481,15 +481,17 @@ function spawnHitEffect(
   container.appendChild(flash);
   setTimeout(() => { if (flash.parentNode) flash.remove(); }, isCritical ? 700 : 500);
 
-  // 星爆
-  const color = EFFECT_LABELS[effectType]?.color ?? '#fff';
-  const star = document.createElement('div');
-  star.className = `ac-hit-starburst${isCritical ? ' is-critical' : ''}`;
-  star.style.left = `${x}px`;
-  star.style.top = `${y}px`;
-  star.style.setProperty('--burst-color', color);
-  container.appendChild(star);
-  setTimeout(() => { if (star.parentNode) star.remove(); }, isCritical ? 900 : 600);
+  // 🎯 星爆（T+15ms，略慢于闪光，产生层次感）
+  const burstColor = EFFECT_LABELS[effectType]?.color ?? '#fff';
+  setTimeout(() => {
+    const star = document.createElement('div');
+    star.className = `ac-hit-starburst${isCritical ? ' is-critical' : ''}`;
+    star.style.left = `${x}px`;
+    star.style.top = `${y}px`;
+    star.style.setProperty('--burst-color', burstColor);
+    container.appendChild(star);
+    setTimeout(() => { if (star.parentNode) star.remove(); }, isCritical ? 900 : 600);
+  }, 15);
 
   // 类型专属特效（P2 强化：每个花色有独一无二的形状标识）
   let hitEl: HTMLElement | null = null;
