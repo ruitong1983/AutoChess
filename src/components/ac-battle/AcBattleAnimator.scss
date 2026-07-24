@@ -832,6 +832,46 @@ $cl-error:   #f87171;   // --color-error
   animation: anim-edge-danger 0.5s ease-out forwards;
 }
 
+/* 🎯 面板受击闪烁 — 英雄面板被命中时红色/金色覆盖层 */
+@keyframes anim-panel-hit {
+  0%   { opacity: 0.5; }
+  60%  { opacity: 0.2; }
+  100% { opacity: 0; }
+}
+
+.ac-battle-panel.is-hit {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(ellipse at center,
+      rgba($cl-attack, 0.35) 0%,
+      transparent 70%);
+    animation: anim-panel-hit 0.3s ease-out forwards;
+    pointer-events: none;
+    z-index: 5;
+  }
+}
+
+.ac-battle-panel.is-hit-critical {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(ellipse at center,
+      rgba($cl-gold, 0.5) 0%,
+      rgba($cl-attack, 0.2) 40%,
+      transparent 70%);
+    animation: anim-panel-hit 0.4s ease-out forwards;
+    pointer-events: none;
+    z-index: 5;
+  }
+}
+
 /* ─── 卡牌星级辉光 ───────────────────────────────────── */
 
 .ac-animator__rank-glow {

@@ -1332,6 +1332,16 @@ export function AcBattleAnimator({
                     screenShake(battleContainer, isKillShot ? 8 : 4, isKillShot || isBigHit);
                   }
 
+                  // 🎯 面板受击闪烁（层次二）
+                  const hitPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
+                  if (hitPanel) {
+                    const cls = (isBigHit || isKillShot) ? 'is-hit-critical' : 'is-hit';
+                    hitPanel.classList.add(cls);
+                    setTimeout(() => {
+                      hitPanel.classList.remove('is-hit', 'is-hit-critical');
+                    }, 400);
+                  }
+
                   // 被攻击方面板震动（与飞弹命中同步）
                   const attackedPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
                   if (attackedPanel) {
