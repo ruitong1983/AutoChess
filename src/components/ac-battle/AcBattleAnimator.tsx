@@ -114,7 +114,6 @@ function getStaggerForSuit(suit: string): number {
   return isAttackSuit(suit) ? STAGGER_ATTACK : STAGGER_SUPPORT;
 }
 
-// ─── Squash 常量 ────────────────────────────────────────
 // ─── 类型 ──────────────────────────────────────────────
 
 interface FloatEffect {
@@ -753,6 +752,8 @@ export function AcBattleAnimator({
   const prevRealPlayerHp = useRef(maxHp);
   const prevRealOpponentHp = useRef(maxHp);
   const ghostTweenRef = useRef<gsap.core.Tween | null>(null);
+  /** 🎯 HP overshoot 进行中标记 — 防止 ghost useEffect 与 overshoot tween 冲突 */
+  const isOvershootingRef = useRef(false);
 
   // ─── 🎯 终结技状态 ──────────────────────────
   const [killShotActive, setKillShotActive] = useState(false);
@@ -1047,20 +1048,22 @@ export function AcBattleAnimator({
 
     // 玩家 HP
     if (realPlayerHp < prevRealPlayerHp.current) {
-      // 受到伤害：ghost 延迟追赶上
-      ghostTweenRef.current?.kill();
-      const startVal = ghostPlayerRef.current;
-      const endVal = realPlayerHp;
-      const obj = { val: startVal };
-      ghostTweenRef.current = gsap.to(obj, {
-        val: endVal,
-        duration: 0.5,
-        ease: 'power2.out',
-        onUpdate: () => {
-          ghostPlayerRef.current = obj.val;
-          setGhostPlayerHp(obj.val);
-        },
-      });
+      if (!isOvershootingRef.current) {
+        // 受到伤害：ghost 延迟追赶上
+        ghostTweenRef.current?.kill();
+        const startVal = ghostPlayerRef.current;
+        const endVal = realPlayerHp;
+        const obj = { val: startVal };
+        ghostTweenRef.current = gsap.to(obj, {
+          val: endVal,
+          duration: 0.5,
+          ease: 'power2.out',
+          onUpdate: () => {
+            ghostPlayerRef.current = obj.val;
+            setGhostPlayerHp(obj.val);
+          },
+        });
+      }
     } else if (realPlayerHp > prevRealPlayerHp.current) {
       // 治疗：ghost 立即跟上
       ghostPlayerRef.current = realPlayerHp;
@@ -1070,19 +1073,21 @@ export function AcBattleAnimator({
 
     // 对手 HP
     if (realOpponentHp < prevRealOpponentHp.current) {
-      ghostTweenRef.current?.kill();
-      const startVal = ghostOpponentRef.current;
-      const endVal = realOpponentHp;
-      const obj = { val: startVal };
-      ghostTweenRef.current = gsap.to(obj, {
-        val: endVal,
-        duration: 0.5,
-        ease: 'power2.out',
-        onUpdate: () => {
-          ghostOpponentRef.current = obj.val;
-          setGhostOpponentHp(obj.val);
-        },
-      });
+      if (!isOvershootingRef.current) {
+        ghostTweenRef.current?.kill();
+        const startVal = ghostOpponentRef.current;
+        const endVal = realOpponentHp;
+        const obj = { val: startVal };
+        ghostTweenRef.current = gsap.to(obj, {
+          val: endVal,
+          duration: 0.5,
+          ease: 'power2.out',
+          onUpdate: () => {
+            ghostOpponentRef.current = obj.val;
+            setGhostOpponentHp(obj.val);
+          },
+        });
+      }
     } else if (realOpponentHp > prevRealOpponentHp.current) {
       ghostOpponentRef.current = realOpponentHp;
       setGhostOpponentHp(realOpponentHp);
@@ -1314,38 +1319,40 @@ export function AcBattleAnimator({
                     screenShake(battleContainer, isKillShot ? 8 : 4, isKillShot || isBigHit);
                   }
 
-                  // 🎯 面板受击闪烁（层次二）
-                  const hitPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
-                  if (hitPanel) {
-                    const cls = (isBigHit || isKillShot) ? 'is-hit-critical' : 'is-hit';
-                    hitPanel.classList.add(cls);
-                    setTimeout(() => {
-                      hitPanel.classList.remove('is-hit', 'is-hit-critical');
-                    }, 400);
-                  }
+                  // 🎯 面板受击反应（仅有害类型，有益不触发面板闪烁/位移）
+                  if (isDamageType(ev.effectType)) {
+                    // 面板受击闪烁
+                    const hitPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
+                    if (hitPanel) {
+                      const cls = (isBigHit || isKillShot) ? 'is-hit-critical' : 'is-hit';
+                      hitPanel.classList.add(cls);
+                      setTimeout(() => {
+                        hitPanel.classList.remove('is-hit', 'is-hit-critical');
+                      }, 400);
+                    }
 
-                  // 🎯 方向性面板位移（取代 screenShake）
-                  // 攻击来自下方（玩家攻对手）→ 面板向下位移；来自上方（对手攻玩家）→ 面板向上位移
-                  const attackedPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
-                  if (attackedPanel) {
-                    const attackDir = sourceSide === 'player' ? 1 : -1;
-                    const shiftPx = isKillShot ? 14 : isBigHit ? 10 : 8;
-                    gsap.killTweensOf(attackedPanel, 'y');
-                    gsap.fromTo(attackedPanel,
-                      { y: 0 },
-                      {
-                        y: attackDir * shiftPx,
-                        duration: 0.1,
-                        ease: 'power2.in',
-                        onComplete: () => {
-                          gsap.to(attackedPanel, {
-                            y: 0,
-                            duration: 0.4,
-                            ease: 'elastic.out(1, 0.3)',
-                          });
-                        },
-                      }
-                    );
+                    // 方向性面板位移
+                    const attackedPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
+                    if (attackedPanel) {
+                      const attackDir = sourceSide === 'player' ? 1 : -1;
+                      const shiftPx = isKillShot ? 14 : isBigHit ? 10 : 8;
+                      gsap.killTweensOf(attackedPanel, 'y');
+                      gsap.fromTo(attackedPanel,
+                        { y: 0 },
+                        {
+                          y: attackDir * shiftPx,
+                          duration: 0.1,
+                          ease: 'power2.in',
+                          onComplete: () => {
+                            gsap.to(attackedPanel, {
+                              y: 0,
+                              duration: 0.4,
+                              ease: 'elastic.out(1, 0.3)',
+                            });
+                          },
+                        }
+                      );
+                    }
                   }
 
                   // 🎯 HP overshoot: 大伤害时幽灵条先超过最终值再回弹
@@ -1359,6 +1366,7 @@ export function AcBattleAnimator({
                       const overTarget = Math.max(0, finalHp - overshootAmt);
                       const proxy = { val: ghostRef.current };
                       gsap.killTweensOf(proxy);
+                      isOvershootingRef.current = true;
                       gsap.to(proxy, {
                         val: overTarget,
                         duration: 0.1,
@@ -1366,6 +1374,20 @@ export function AcBattleAnimator({
                         onUpdate: () => {
                           ghostRef.current = proxy.val;
                           setGhost(proxy.val);
+                        },
+                        onComplete: () => {
+                          isOvershootingRef.current = false;
+                          // overshoot 完成后从过冲值平滑过渡到真实值
+                          const recovery = { val: proxy.val };
+                          gsap.to(recovery, {
+                            val: finalHp,
+                            duration: 0.35,
+                            ease: 'power2.out',
+                            onUpdate: () => {
+                              ghostRef.current = recovery.val;
+                              setGhost(recovery.val);
+                            },
+                          });
                         },
                       });
                     }
