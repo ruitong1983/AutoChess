@@ -13,7 +13,7 @@ import { findMatch } from './match-maker.js';
 import { resolveBattle } from './battle-resolver.js';
 import { evaluateWindows } from './hand-evaluator.js';
 import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCards } from './shop-generator.js';
-import { logRouter } from './log-service.js';
+import { appendLog, logRouter } from './log-service.js';
 import type { AcCard } from '../types/card.js';
 import type { ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ExtractRequest, FuseRequest } from '../types/protocol.js';
 
@@ -232,6 +232,45 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 app.get('/debug/log-viewer', (_req, res) => {
   res.sendFile(path.resolve(__dirname, '../../debug/log-viewer.html'));
 });
+
+// ─── API 请求日志中间件（服务端自动记录）─────────
+
+/** 为指定路由组添加请求日志 */
+function logApiRequests(routerPath: string): void {
+  app.use(routerPath, (req, res, next) => {
+    const start = Date.now();
+    const originalJson = res.json.bind(res);
+    res.json = function (body: unknown) {
+      const duration = Date.now() - start;
+      const logEntry = {
+        id: `srv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: Date.now(),
+        sessionId: (req.headers['x-log-session'] as string) || 'server',
+        day: req.body?.day ?? 0,
+        phase: 'api',
+        actionType: `server:${req.method.toLowerCase()}:${req.path.replace(/^\/api\//, '')}`,
+        description: `${req.method} ${req.path} (${res.statusCode} ${duration}ms)`,
+        payload: {
+          method: req.method,
+          path: req.path,
+          statusCode: res.statusCode,
+          duration,
+          requestBody: req.body,
+          responseBody: body,
+        },
+        stateBefore: {},
+        stateAfter: {},
+      };
+      // 异步写入，不阻塞响应
+      setImmediate(() => appendLog(logEntry as any));
+      return originalJson(body);
+    };
+    next();
+  });
+}
+
+// 为所有 /api/ 路由添加日志
+logApiRequests('/api');
 
 // ─── 启动 ───────────────────────────────────────────
 
