@@ -13,7 +13,6 @@
  *
  * 🎯 打击感强化 2026-07
  * - Hit-Stop 打击停顿（命中时动画时钟冻结 80ms）
- * - 卡牌受击 Squash + Stretch 物理形变
  * - HP 双层残留条（即时跳变 + 延迟收缩）
  * - 伤害数字爆裂弹射
  * - 终结技慢动作 + 卡牌高亮
@@ -26,6 +25,17 @@
  * - 🔢 伤害数字合并：同卡 0.4s 内同类连续伤害聚为大字炸出
  * - ⏱ 瀑布错帧：slot × 8ms 延迟，同时触发不扎堆
  * - 📊 战后逐卡统计面板（见 AcBattleSettlement）
+ *
+ * 🆕 打击感增强 2026-07-24（三层设计）
+ * - Layer 1: 命中特效 ×3 放大（flash 180px / starburst 150px / slash 200px / fire 160px）
+ * - Layer 1: 时间递进（flash→T+0ms, starburst→T+15ms, 粒子→T+50ms）
+ * - Layer 1: 粒子散落范围扩大 3 倍（60-180px）
+ * - Layer 2: 英雄面板受击闪烁（红色/金色覆盖层 `is-hit`/`is-hit-critical`）
+ * - Layer 2: 方向性面板位移（攻击来源方向 → 面板 Y 轴弹性位移）
+ * - Layer 2: HP overshoot 过冲（大伤害时先超过最终值再回弹）
+ * - Layer 3: 方向性冲击覆盖层（linear-gradient 按攻击方向从上/下闪光）
+ * - Layer 3: 冲击环（膨胀环形 shockwave，ATTACK/DOT 专属）
+ * - Layer 3: 致命一击 letterbox（上下 8% 黑边电影感收缩）
  */
 import { useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect } from 'react';
 import gsap from 'gsap';
