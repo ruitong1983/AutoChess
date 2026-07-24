@@ -597,6 +597,18 @@ function spawnHitEffect(
     }
   }
 
+  // 🎯 冲击环（仅有害类型 ATTACK/DOT）
+  if (effectType === AcEffectType.ATTACK || effectType === AcEffectType.DOT) {
+    const ringColor = EFFECT_LABELS[effectType]?.color ?? '#fff';
+    const ring = document.createElement('div');
+    ring.className = `ac-impact-ring${isCritical ? ' is-critical' : ''}`;
+    ring.style.left = `${x}px`;
+    ring.style.top = `${y}px`;
+    ring.style.setProperty('--ring-color', ringColor);
+    container.appendChild(ring);
+    setTimeout(() => { if (ring.parentNode) ring.remove(); }, 400);
+  }
+
   if (hitEl) {
     container.appendChild(hitEl);
     setTimeout(() => { if (hitEl!.parentNode) hitEl!.remove(); }, isCritical ? 900 : 600);
@@ -617,6 +629,30 @@ function screenShake(element: HTMLElement, intensity = 5, isCritical = false): v
       clearProps: 'x',
     }
   );
+}
+
+/** 🎥 致命一击 letterbox 效果 */
+function showLetterbox(container: HTMLElement): void {
+  const viewH = window.innerHeight;
+  const barH = viewH * 0.08;
+
+  const topBar = document.createElement('div');
+  topBar.className = 'ac-letterbox-top';
+  topBar.style.height = '0px';
+  container.appendChild(topBar);
+
+  const bottomBar = document.createElement('div');
+  bottomBar.className = 'ac-letterbox-bottom';
+  bottomBar.style.height = '0px';
+  container.appendChild(bottomBar);
+
+  gsap.to(topBar, { height: barH, duration: 0.3, ease: 'power2.out' });
+  gsap.to(bottomBar, { height: barH, duration: 0.3, ease: 'power2.out' });
+
+  setTimeout(() => {
+    gsap.to(topBar, { height: 0, duration: 1, ease: 'power2.in', onComplete: () => topBar.remove() });
+    gsap.to(bottomBar, { height: 0, duration: 1, ease: 'power2.in', onComplete: () => bottomBar.remove() });
+  }, 800);
 }
 
 // ─── 主组件 ────────────────────────────────────────────
@@ -1302,8 +1338,36 @@ export function AcBattleAnimator({
                     );
                   }
 
+                  // 🎯 HP overshoot: 大伤害时幽灵条先超过最终值再回弹
+                  if (isBigHit && isDamageType(ev.effectType)) {
+                    const isEnemySide = sourceSide === 'player';
+                    const ghostRef = isEnemySide ? ghostOpponentRef : ghostPlayerRef;
+                    const setGhost = isEnemySide ? setGhostOpponentHp : setGhostPlayerHp;
+                    const finalHp = isEnemySide ? state.opponentHp : state.playerHp;
+                    if (finalHp > 0) {
+                      const overshootAmt = Math.max(1, Math.abs(ev.effectValue) * 0.1);
+                      const overTarget = Math.max(0, finalHp - overshootAmt);
+                      const proxy = { val: ghostRef.current };
+                      gsap.killTweensOf(proxy);
+                      gsap.to(proxy, {
+                        val: overTarget,
+                        duration: 0.1,
+                        ease: 'power2.out',
+                        onUpdate: () => {
+                          ghostRef.current = proxy.val;
+                          setGhost(proxy.val);
+                        },
+                      });
+                    }
+                  }
+
                   // 🎯 终结技特效
                   if (isKillShot) {
+                    // 🎥 致命一击 letterbox
+                    if (battleContainer) {
+                      showLetterbox(battleContainer);
+                    }
+
                     setKillShotActive(true);
                     setKillShotWinner(sourceSide);
 

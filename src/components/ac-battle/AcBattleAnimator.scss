@@ -473,6 +473,34 @@ $cl-error:   #f87171;   // --color-error
   animation: anim-star-burst 0.4s var(--spring) forwards;
 }
 
+/* 🎯 冲击环 — 命中时快速膨胀的环形冲击波 */
+@keyframes anim-impact-ring {
+  0%   { transform: translate(-50%, -50%) scale(0.3); opacity: 0.6; }
+  50%  { transform: translate(-50%, -50%) scale(2.5); opacity: 0.2; }
+  100% { transform: translate(-50%, -50%) scale(4); opacity: 0; }
+}
+
+.ac-impact-ring {
+  position: absolute;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 21;
+  border: 3px solid var(--ring-color, hsla(0, 0%, 100%, 0.6));
+  box-shadow: 0 0 20px var(--ring-color, hsla(0, 0%, 100%, 0.3));
+  transform: translate(-50%, -50%);
+  animation: anim-impact-ring 0.3s ease-out forwards;
+
+  &.is-critical {
+    width: 140px;
+    height: 140px;
+    border-width: 4px;
+    border-color: rgba($cl-gold, 0.7);
+    box-shadow: 0 0 40px rgba($cl-gold, 0.4);
+  }
+}
+
 /* ATTACK 命中 — 红色溅射环 */
 @keyframes anim-slash-ring {
   0%   { opacity: 0.8; transform: translate(-50%, -50%) scale(0.3) rotate(0deg); }
@@ -774,21 +802,46 @@ $cl-error:   #f87171;   // --color-error
   inset: 0;
   pointer-events: none;
   z-index: 100;
-  background: radial-gradient(ellipse at center, rgba(255,255,255,0.35) 0%, transparent 70%);
   animation: anim-impact-flash 0.1s ease-out forwards;
 
-  // 己方受击 → 红色调
+  // 己方受击 → 红色从顶部到底部渐变（对手从上方打下来）
   &.side-player {
-    background: radial-gradient(ellipse at center, rgba($cl-attack, 0.3) 0%, transparent 70%);
+    background: linear-gradient(
+      180deg,
+      rgba($cl-attack, 0.3) 0%,
+      transparent 60%
+    );
+  }
+
+  // 对方受击 → 红色从底部到顶部渐变（玩家从下方往上打）
+  &.side-opponent {
+    background: linear-gradient(
+      0deg,
+      rgba($cl-attack, 0.3) 0%,
+      transparent 60%
+    );
   }
 
   // 致命一击 → 更大更亮
   &.is-critical {
-    background: radial-gradient(ellipse at center, rgba(255,255,255,0.6) 0%, rgba($cl-gold, 0.2) 40%, transparent 70%);
     animation: anim-impact-flash 0.2s ease-out forwards;
 
     &.side-player {
-      background: radial-gradient(ellipse at center, rgba($cl-attack, 0.5) 0%, rgba($cl-error, 0.15) 40%, transparent 70%);
+      background: linear-gradient(
+        180deg,
+        rgba($cl-attack, 0.5) 0%,
+        rgba($cl-error, 0.15) 40%,
+        transparent 70%
+      );
+    }
+
+    &.side-opponent {
+      background: linear-gradient(
+        0deg,
+        rgba($cl-attack, 0.5) 0%,
+        rgba($cl-error, 0.15) 40%,
+        transparent 70%
+      );
     }
   }
 }
@@ -1004,6 +1057,25 @@ $cl-error:   #f87171;   // --color-error
   width: 240px;
   height: 240px;
   animation: anim-star-burst 0.6s var(--spring) forwards;
+}
+
+/* 🎥 致命一击 letterbox — 上下黑边营造电影感 */
+.ac-letterbox-top,
+.ac-letterbox-bottom {
+  position: fixed;
+  left: 0;
+  right: 0;
+  background: rgba(0, 0, 0, 0.92);
+  pointer-events: none;
+  z-index: 120;
+}
+
+.ac-letterbox-top {
+  top: 0;
+}
+
+.ac-letterbox-bottom {
+  bottom: 0;
 }
 
 .ac-hit-slash.is-critical {
