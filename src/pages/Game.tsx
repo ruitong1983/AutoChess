@@ -7,7 +7,7 @@
 import { useEffect, useCallback, useState } from 'react';
 import gsap from 'gsap';
 import type { BattleEvent, StateSnapshot } from '../types/golem.js';
-import { useAutoChessStore, getMaxSlots } from '../stores/useAutoChessStore.js';
+import { useAutoChessStore, getMaxSlots, findOpenSlot } from '../stores/useAutoChessStore.js';
 import { useAuthStore } from '../stores/useAuthStore.js';
 import { AcGameLayout } from '../components/ac-layout/AcGameLayout.js';
 import { AcTopBar } from '../components/ac-header/AcTopBar.js';
@@ -35,6 +35,7 @@ import { spawnGoldFloat } from '../hooks/useGoldFloatAnimation.js';
 import type { OwnedCardInfo, ShopType } from '../types/protocol.js';
 import type { AcCard } from '../types/card.js';
 import { fetchShopOptions, fetchShopGenerate, fetchExtract, fetchFuse, matchOpponent, runBattle } from '../services/api.js';
+import { gameLogger, formatCard } from '../services/GameLogger.js';
 import { centerPadSlots } from '../utils/padSlots.js';
 import '../styles/game.scss';
 
@@ -358,6 +359,7 @@ export default function GamePage() {
 
     if (mergeIdx !== -1) {
       // ★ 触发自动合成升级流程
+      const mergeBuyBefore = gameLogger.captureState(getState);
       SoundManager.play('shop.buy');
 
       // 捕获匹配卡牌位置（注意：AcCardSlot 根元素同时有 .ac-card + data-index）
@@ -369,6 +371,11 @@ export default function GamePage() {
       const result = s.buyAndAutoMerge(itemIdx);
       if (!result.success || !result.merged || !result.mergedCard) {
         // 合成失败，回退到普通飞行
+        if (result.success) {
+          gameLogger.log('shop:buy', `购买 ${formatCard(shopItem.card)}（合成回退到普通购买）`,
+            { itemIdx, card: formatCard(shopItem.card), price: shopItem.price, mergedAttempted: true, mergedFailed: true },
+            mergeBuyBefore, gameLogger.captureState(getState));
+        }
         if (result.success && fromRect) {
           const imgUrl = getCardImageUrl(shopItem.card);
           requestAnimationFrame(() => {
@@ -383,6 +390,10 @@ export default function GamePage() {
 
       SoundManager.play('card.merge');
       SoundManager.play('card.upgrade');
+
+      gameLogger.log('shop:buyAndAutoMerge', `购买 ${formatCard(shopItem.card)} 触发自动合成 → ${formatCard(result.mergedCard)}`,
+        { itemIdx, card: formatCard(shopItem.card), price: shopItem.price, matchIdx: result.mergeSourceIdx, newRank: result.mergedCard.rank },
+        mergeBuyBefore, gameLogger.captureState(getState));
 
       // 找到最终合成牌位置（data-index 元素本身就是 .ac-card）
       requestAnimationFrame(() => {
@@ -414,10 +425,20 @@ export default function GamePage() {
     }
 
     // ── 普通购买（无合成）─────────────────────────
+    const buyBefore = gameLogger.captureState(getState);
     SoundManager.play('shop.buy');
+
+    // 预先确定目标位置（在状态更新前记录 first empty slot）
+    const maxSlots = getMaxSlots(s.currentDay);
+    const targetEmptyIdx = findOpenSlot(s.handCards, maxSlots);
+    const goesToWarehouse = targetEmptyIdx === -1;
 
     const success = s.buyCard(itemIdx);
     if (!success) return;
+
+    gameLogger.log('shop:buy', `购买 ${formatCard(shopItem.card)} 花费${shopItem.price}`,
+      { itemIdx, card: formatCard(shopItem.card), price: shopItem.price, destination: goesToWarehouse ? 'warehouse' : `hand[${targetEmptyIdx}]` },
+      buyBefore, gameLogger.captureState(getState));
 
     // 金币飘字
     if (fromRect) {
@@ -427,18 +448,24 @@ export default function GamePage() {
     // 浮动卡牌飞向目标
     const imgUrl = getCardImageUrl(shopItem.card);
     requestAnimationFrame(() => {
-      const newCardInBoard = document.querySelector<HTMLElement>('.ac-hand-board__grid .ac-card');
-      if (newCardInBoard && fromRect) {
-        const boardRect = newCardInBoard.getBoundingClientRect();
-        flyCardFromTo(fromRect, boardRect, imgUrl);
-      } else {
+      if (goesToWarehouse && fromRect) {
+        // 目标：仓库的最后一张卡牌
         const warehouseCards = document.querySelectorAll<HTMLElement>(
           '.ac-warehouse .ac-card, .ac-warehouse-strip .ac-card'
         );
         const lastCard = warehouseCards[warehouseCards.length - 1];
-        if (lastCard && fromRect) {
+        if (lastCard) {
           const whRect = lastCard.getBoundingClientRect();
           flyCardFromTo(fromRect, whRect, imgUrl);
+        }
+      } else if (fromRect) {
+        // 目标：手牌中指定位置的卡牌
+        const targetSlot = document.querySelector<HTMLElement>(
+          `.ac-hand-board__grid [data-index="${targetEmptyIdx}"] .ac-card`
+        );
+        if (targetSlot) {
+          const boardRect = targetSlot.getBoundingClientRect();
+          flyCardFromTo(fromRect, boardRect, imgUrl);
         }
       }
     });
@@ -496,6 +523,7 @@ export default function GamePage() {
 
   /** 合成升星动画 */
   const handleMergeWithAnim = useCallback(async () => {
+    const mergeBefore = gameLogger.captureState(getState);
     const s = getState();
     if (s.selectedHandIdx === null) return;
     const card1 = s.handCards[s.selectedHandIdx];
@@ -505,6 +533,12 @@ export default function GamePage() {
       c.number === card1.number && c.rank === card1.rank
     );
     if (otherIdx === -1) { s.setError('需要两张同花色同数值同星级'); return; }
+
+    const logCard1 = formatCard(card1);
+    const card2 = s.handCards[otherIdx]!;
+    const logCard2 = formatCard(card2);
+    const oldRank = card1.rank;
+    const newRank = oldRank === 1 ? 2 : (oldRank === 2 ? 4 : 8);
 
     // 捕获被合成牌位置
     const slots = document.querySelectorAll<HTMLElement>('.ac-hand-board__grid [data-index] .ac-card');
@@ -522,6 +556,10 @@ export default function GamePage() {
       return;
     }
     s.setSelectedHandIdx(null);
+
+    gameLogger.log('card:merge', `${logCard1} + ${logCard2} → ${formatCard({ ...card1, rank: newRank as any })}`,
+      { idx1: s.selectedHandIdx, idx2: otherIdx, card1: logCard1, card2: logCard2, oldRank, newRank },
+      mergeBefore, gameLogger.captureState(getState));
 
     // 升星音效
     SoundManager.play('card.upgrade');
@@ -612,13 +650,18 @@ export default function GamePage() {
 
   // ─── 商店多店型系统 ──────────────────────────────
 
-  const handleFetchShopOptions = useCallback(async (day: number) => {
+  const handleFetchShopOptions = useCallback(async (day: number, eventIndex: number = 0) => {
+    const fetchBefore = gameLogger.captureState(getState);
     try {
-      const data = await fetchShopOptions(day);
+      const data = await fetchShopOptions(day, eventIndex);
       getState().setShopOptions(data.options);
+      gameLogger.log('game:fetchOptions', `获取第${day}天商店选项`, { day, eventIndex, options: data.options },
+        fetchBefore, gameLogger.captureState(getState));
     } catch (err) {
       const msg = err instanceof Error ? err.message : '获取商店选项失败';
       getState().setError(msg);
+      gameLogger.log('error:api', `获取商店选项失败: ${msg}`, { day, error: msg },
+        fetchBefore, gameLogger.captureState(getState));
     }
   }, []);
 
@@ -629,6 +672,7 @@ export default function GamePage() {
   }, [handleFetchShopOptions]);
 
   const handleSelectShop = useCallback(async (type: ShopType) => {
+    const selectBefore = gameLogger.captureState(getState);
     const s = getState();
     SoundManager.play('shop.select');
     const track = resolvePhaseBGM('shop-choice', s.eventsRemaining);
@@ -637,19 +681,26 @@ export default function GamePage() {
     // 服务店（萃取/融合）不需要生成商品牌
     if (type === 'extract' || type === 'fuse') {
       getState().setPhase('shop');
+      gameLogger.log('shop:selectType', `选择 ${type} 店（服务店）`, { shopType: type },
+        selectBefore, gameLogger.captureState(getState));
       return;
     }
     try {
       const data = await fetchShopGenerate(s.currentDay, type, getOwnedCards());
       getState().setShopItems(data.items);
       getState().setPhase('shop');
+      gameLogger.log('shop:selectType', `选择 ${type} 店，生成商品`, { shopType: type, items: data.items.map(i => formatCard(i.card)) },
+        selectBefore, gameLogger.captureState(getState));
     } catch (err) {
       const msg = err instanceof Error ? err.message : '获取商店失败';
       getState().setError(msg);
+      gameLogger.log('error:api', `选择商店失败: ${msg}`, { shopType: type, error: msg },
+        selectBefore, gameLogger.captureState(getState));
     }
   }, []);
 
   const handleRefreshShop = useCallback(async () => {
+    const refreshBefore = gameLogger.captureState(getState);
     const s = getState();
     if (s.gold < 2) return;
     if (s.hasRefreshedToday || !s.shopType) return;
@@ -659,24 +710,36 @@ export default function GamePage() {
     try {
       const data = await fetchShopGenerate(s.currentDay, s.shopType, getOwnedCards(), true);
       getState().setShopItems(data.items);
+      gameLogger.log('shop:refresh', '刷新商店', { goldCost: 2, newItems: data.items.map(i => formatCard(i.card)) },
+        refreshBefore, gameLogger.captureState(getState));
     } catch (err) {
       const msg = err instanceof Error ? err.message : '刷新商店失败';
       getState().setError(msg);
+      gameLogger.log('error:api', `刷新商店失败: ${msg}`, { error: msg },
+        refreshBefore, gameLogger.captureState(getState));
     }
   }, []);
 
   const handleLeaveShop = useCallback(() => {
+    const leaveBefore = gameLogger.captureState(getState);
     SoundManager.play('shop.leave');
     setExtractResult(null);
     setFuseResult(null);
     const s = getState();
     const nextPhase = s.eventsRemaining - 1 <= 0 ? 'preparation' : 'shop-choice';
+    const nextEventsRemaining = s.eventsRemaining - 1;
     s.leaveShop();
     // 进入备战 → 不播 BGM（prepare 用 SFX 就行）
     if (nextPhase === 'preparation') {
       SoundManager.stopBGM();
+    } else {
+      // 还有剩余事件 → 为下一事件（下午）获取新选项
+      const nextEventIndex = 2 - nextEventsRemaining; // 上午=0, 下午=1
+      handleFetchShopOptions(s.currentDay, nextEventIndex);
     }
-  }, []);
+    gameLogger.log('shop:leave', '离开商店', { nextPhase, eventsRemaining: nextEventsRemaining },
+      leaveBefore, gameLogger.captureState(getState));
+  }, [handleFetchShopOptions]);
 
   // ─── 萃取/融合 操作 ─────────────────────────────
 
@@ -720,6 +783,7 @@ export default function GamePage() {
 
   /** 萃取操作 */
   const handleExtract = useCallback(async (card: AcCard) => {
+    const extractBefore = gameLogger.captureState(getState);
     const s = useAutoChessStore.getState();
     setIsTransforming(true);
     SoundManager.play('shop.extract');
@@ -732,9 +796,14 @@ export default function GamePage() {
       removeCardById(card.id);
       // 展示结果
       setExtractResult([result.cardA, result.cardB]);
+      gameLogger.log('shop:extract', `萃取 ${formatCard(card)} → ${formatCard(result.cardA)} + ${formatCard(result.cardB)}`,
+        { originalCard: formatCard(card), resultCards: [formatCard(result.cardA), formatCard(result.cardB)], fee },
+        extractBefore, gameLogger.captureState(getState));
     } catch (err) {
       const msg = err instanceof Error ? err.message : '萃取失败';
       useAutoChessStore.getState().setError(msg);
+      gameLogger.log('error:api', `萃取失败: ${msg}`, { error: msg, card: formatCard(card) },
+        extractBefore, gameLogger.captureState(getState));
     } finally {
       setIsTransforming(false);
     }
@@ -742,6 +811,7 @@ export default function GamePage() {
 
   /** 融合操作 */
   const handleFuse = useCallback(async (cardA: AcCard, cardB: AcCard) => {
+    const fuseBefore = gameLogger.captureState(getState);
     const s = useAutoChessStore.getState();
     setIsTransforming(true);
     SoundManager.play('shop.fuse');
@@ -755,9 +825,16 @@ export default function GamePage() {
       removeCardById(cardB.id);
       // 展示结果
       setFuseResult(result ? [result.card] : null);
+      if (result) {
+        gameLogger.log('shop:fuse', `融合 ${formatCard(cardA)} + ${formatCard(cardB)} → ${formatCard(result.card)}`,
+          { cardA: formatCard(cardA), cardB: formatCard(cardB), resultCard: formatCard(result.card), fee },
+          fuseBefore, gameLogger.captureState(getState));
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : '融合失败';
       useAutoChessStore.getState().setError(msg);
+      gameLogger.log('error:api', `融合失败: ${msg}`, { error: msg, cardA: formatCard(cardA), cardB: formatCard(cardB) },
+        fuseBefore, gameLogger.captureState(getState));
     } finally {
       setIsTransforming(false);
     }
@@ -765,12 +842,15 @@ export default function GamePage() {
 
   /** 领取萃取结果卡 */
   const handleTakeExtractResult = useCallback((idx: number) => {
+    const takeBefore = gameLogger.captureState(getState);
     if (!extractResult) return;
     const card = extractResult[idx];
     if (addCardToPlayer(card)) {
       SoundManager.play('shop.resultClaim');
       setExtractResult(null);
       getState().leaveShop();
+      gameLogger.log('shop:takeResult', '领取萃取结果', { type: 'extract', idx, card: formatCard(card) },
+        takeBefore, gameLogger.captureState(getState));
     } else {
       getState().setError('没有空位');
     }
@@ -778,12 +858,15 @@ export default function GamePage() {
 
   /** 领取融合结果卡 */
   const handleTakeFuseResult = useCallback((idx: number) => {
+    const takeBefore = gameLogger.captureState(getState);
     if (!fuseResult) return;
     const card = fuseResult[idx];
     if (addCardToPlayer(card)) {
       SoundManager.play('shop.resultClaim');
       setFuseResult(null);
       getState().leaveShop();
+      gameLogger.log('shop:takeResult', '领取融合结果', { type: 'fuse', idx, card: formatCard(card) },
+        takeBefore, gameLogger.captureState(getState));
     } else {
       getState().setError('没有空位');
     }
@@ -793,6 +876,7 @@ export default function GamePage() {
 
   useEffect(() => {
     const s = getState();
+    const initBefore = gameLogger.captureState(getState);
     if (s.hasSave) {
       const day = s.currentDay;
       setConfirmProps({
@@ -810,7 +894,11 @@ export default function GamePage() {
           handleFetchShopOptions(1);
         },
       });
+      gameLogger.log('game:init', `发现存档，第 ${day} 天`, { hasSave: true, day },
+        initBefore, gameLogger.captureState(getState));
     } else {
+      gameLogger.log('game:init', '新游戏开始', { hasSave: false },
+        initBefore, gameLogger.captureState(getState));
       handleFetchShopOptions(s.currentDay);
     }
   }, []);
@@ -831,6 +919,9 @@ export default function GamePage() {
     SoundManager.crossfadeBGM('battle');
     SoundManager.play('battle.start');
 
+    const battleBefore = gameLogger.captureState(getState);
+    gameLogger.log('battle:matchStart', '开始匹配对手', {}, battleBefore, battleBefore);
+
     const loadingStart = Date.now();
 
     try {
@@ -840,6 +931,11 @@ export default function GamePage() {
         day: getState().currentDay,
       });
       getState().setOpponent(matchData.opponent);
+
+      const matchAfter = gameLogger.captureState(getState);
+      gameLogger.log('battle:matchFound', `匹配到对手 ${matchData.opponent.heroName}（第${matchData.opponent.day}天）`,
+        { opponent: { heroName: matchData.opponent.heroName, day: matchData.opponent.day, isBot: matchData.opponent.isBot } },
+        battleBefore, matchAfter);
 
       // 第二步：立即开战（居中补齐对手手牌到 9 槽，与棋盘解锁布局一致）
       const handCards = getState().handCards;
@@ -855,6 +951,14 @@ export default function GamePage() {
         data.battleResult.playerFinalHp,
         data.battleResult.opponentFinalHp,
       );
+
+      const battleResultAfter = gameLogger.captureState(getState);
+      gameLogger.log('battle:result',
+        `${data.battleResult.winner === 'player' ? '🎉胜利' : '💀败北'} ${data.battleResult.totalTime.toFixed(1)}s`,
+        { winner: data.battleResult.winner, totalTime: data.battleResult.totalTime,
+          playerFinalHp: data.battleResult.playerFinalHp, opponentFinalHp: data.battleResult.opponentFinalHp },
+        matchAfter, battleResultAfter);
+
       if (data.battleResult.winner === 'player') {
         getState().incrementWins();
         SoundManager.play('battle.victory');
@@ -866,7 +970,10 @@ export default function GamePage() {
         const newHp = getState().playerHp - getState().currentDay;
         if (newHp <= 0) {
           SoundManager.play('phase.gameOver');
-          getState().setPhase('gameover'); setBattlePhase('idle'); return;
+          getState().setPhase('gameover'); setBattlePhase('idle');
+          gameLogger.log('game:gameOver', '游戏结束，HP归零', { day: getState().currentDay, totalWins: getState().totalWins },
+            battleResultAfter, gameLogger.captureState(getState));
+          return;
         }
         SoundManager.play('battle.defeat');
         useAutoChessStore.setState({ playerHp: newHp });
@@ -886,6 +993,8 @@ export default function GamePage() {
       const msg = err instanceof Error ? err.message : '匹配/战斗失败';
       getState().setError(msg);
       setBattlePhase('idle');
+      gameLogger.log('error:api', `匹配/战斗失败: ${msg}`, { error: msg },
+        battleBefore, gameLogger.captureState(getState));
     }
   }, []);
 
@@ -897,23 +1006,32 @@ export default function GamePage() {
   // ─── 游戏操作 ─────────────────────────────────────
 
   const handleCardClick = useCallback((idx: number) => {
+    const clickBefore = gameLogger.captureState(getState);
     const s = getState();
-    if (s.selectedHandIdx === null) {
+    const prevSelected = s.selectedHandIdx;
+    if (prevSelected === null) {
       SoundManager.play('card.select');
       s.setSelectedHandIdx(idx);
-    } else if (s.selectedHandIdx === idx) {
+      gameLogger.log('card:select', `选中 ${idx + 1} 号位：${formatCard(s.handCards[idx]!)}`,
+        { idx }, clickBefore, gameLogger.captureState(getState));
+    } else if (prevSelected === idx) {
       SoundManager.play('card.deselect');
       s.setSelectedHandIdx(null);
+      gameLogger.log('card:deselect', `取消选中 ${idx + 1} 号位`,
+        { idx }, clickBefore, gameLogger.captureState(getState));
     } else {
       SoundManager.play('card.swap');
-      s.swapHandCards(s.selectedHandIdx, idx);
+      s.swapHandCards(prevSelected, idx);
       s.setSelectedHandIdx(null);
+      gameLogger.log('card:swap', `${prevSelected + 1} ↔ ${idx + 1} 号位互换`,
+        { idx1: prevSelected, idx2: idx }, clickBefore, gameLogger.captureState(getState));
     }
   }, []);
 
 
   /** 出售动画：缩小消散 → 金币飘字 */
   const handleSellWithAnim = useCallback((idx: number, fromWarehouse: boolean) => {
+    const sellBefore = gameLogger.captureState(getState);
     const s = getState();
     const card = fromWarehouse ? s.warehouseCards[idx] : s.handCards[idx];
     if (!card) return;
@@ -930,6 +1048,10 @@ export default function GamePage() {
     // 执行出售（状态同步更新）
     s.sellCard(idx, fromWarehouse);
     SoundManager.play('shop.sell');
+
+    gameLogger.log('shop:sell', `出售 ${formatCard(card)} 获得 ${sellPrice}金`,
+      { idx, fromWarehouse, card: formatCard(card), sellPrice },
+      sellBefore, gameLogger.captureState(getState));
 
     // 消散动画
     if (rect) {
@@ -951,12 +1073,18 @@ export default function GamePage() {
 
   const handleNextDay = useCallback(async () => {
     if (getState().isVictory) return;
+    const nextDayBefore = gameLogger.captureState(getState);
     setBattlePhase('idle');
     setBattleEvents(null);
     setBattleStates([]);
     SoundManager.play('phase.dayAdvance');
     SoundManager.playBGM('shop_am');
+    const fromDay = getState().currentDay;
     getState().advanceDay();
+    const afterAdvance = gameLogger.captureState(getState);
+    gameLogger.log('game:advanceDay', `进入第 ${getState().currentDay} 天`,
+      { fromDay, toDay: getState().currentDay, newGold: getState().gold },
+      nextDayBefore, afterAdvance);
     try {
       await handleFetchShopOptions(getState().currentDay);
     } catch (err) {
@@ -966,10 +1094,18 @@ export default function GamePage() {
   }, []);
 
   const moveToWarehouse = useCallback(() => {
+    const mwBefore = gameLogger.captureState(getState);
     const s = getState();
     if (s.selectedHandIdx !== null) {
+      const idx = s.selectedHandIdx;
+      const card = s.handCards[idx];
       s.moveToWarehouse(s.selectedHandIdx);
       s.setSelectedHandIdx(null);
+      if (card) {
+        gameLogger.log('card:moveToWarehouse', `${formatCard(card)} 移入仓库`,
+          { handIdx: idx, card: formatCard(card) },
+          mwBefore, gameLogger.captureState(getState));
+      }
     }
   }, []);
 
@@ -1047,7 +1183,6 @@ export default function GamePage() {
             <AcBattleSettlement
               winner={store.battleWinner}
               events={battleEvents ?? []}
-              totalTime={store.battleRounds}
               playerCards={store.handCards}
               opponentCards={store.opponent?.handCards}
               day={store.currentDay}
