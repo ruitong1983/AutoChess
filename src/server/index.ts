@@ -5,12 +5,15 @@
  */
 import express from 'express';
 import cors from 'cors';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { initSnapshotService, SnapshotService } from './snapshot-service.js';
 import authRouter from './auth.js';
 import { findMatch } from './match-maker.js';
 import { resolveBattle } from './battle-resolver.js';
 import { evaluateWindows } from './hand-evaluator.js';
 import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCards } from './shop-generator.js';
+import { logRouter } from './log-service.js';
 import type { AcCard } from '../types/card.js';
 import type { ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ExtractRequest, FuseRequest } from '../types/protocol.js';
 
@@ -27,6 +30,10 @@ app.use(authRouter);
 // ─── 初始化 ─────────────────────────────────────────
 
 initSnapshotService();
+
+// ─── 日志路由 ───────────────────────────────────────
+
+app.use('/api/log', logRouter);
 
 // ─── 健康检查 ───────────────────────────────────────
 
@@ -107,12 +114,12 @@ app.post('/api/auto-chess/shop', (req, res) => {
 /** 获取今日可选商店选项 */
 app.post('/api/shop/options', (req, res) => {
   try {
-    const { day } = req.body as ShopOptionsRequest;
+    const { day, eventIndex } = req.body as ShopOptionsRequest;
     if (typeof day !== 'number' || day < 1) {
       res.status(400).json({ error: '天数必须 >= 1' });
       return;
     }
-    const options = getTodayOptions(day);
+    const options = getTodayOptions(day, eventIndex ?? 0);
     res.json({ options, day } satisfies ShopOptionsResponse);
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
@@ -217,6 +224,13 @@ app.get('/api/auto-chess/pool/:day', (req, res) => {
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
   }
+});
+
+// ─── 调试日志可视化页面 ──────────────────────────────
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+app.get('/debug/log-viewer', (_req, res) => {
+  res.sendFile(path.resolve(__dirname, '../../debug/log-viewer.html'));
 });
 
 // ─── 启动 ───────────────────────────────────────────
