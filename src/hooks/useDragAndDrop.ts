@@ -6,6 +6,7 @@
  */
 import { useCallback } from 'react';
 import { SoundManager } from '../services/sound/SoundManager.js';
+import { gameLogger } from '../services/GameLogger.js';
 
 export interface DragCallbacks {
   handleDragStart: (idx: number, e: React.DragEvent) => void;
@@ -18,6 +19,8 @@ export function useDragAndDrop(onSwap: (idx1: number, idx2: number) => void): Dr
     e.dataTransfer.setData('text/plain', String(idx));
     e.dataTransfer.effectAllowed = 'move';
     SoundManager.play('card.pickup');
+    gameLogger.log('ui:dragStart', `开始拖拽 ${idx + 1} 号位`, { sourceIdx: idx },
+      {} as any, {} as any);
   }, []);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -30,6 +33,8 @@ export function useDragAndDrop(onSwap: (idx1: number, idx2: number) => void): Dr
     const sourceIdx = parseInt(e.dataTransfer.getData('text/plain'), 10);
     if (!isNaN(sourceIdx) && sourceIdx !== targetIdx) {
       SoundManager.play('card.swap');
+      gameLogger.log('ui:dragDrop', `拖拽 ${sourceIdx + 1} → ${targetIdx + 1} 号位`,
+        { sourceIdx, targetIdx }, {} as any, {} as any);
       onSwap(sourceIdx, targetIdx);
     } else {
       SoundManager.play('card.place');

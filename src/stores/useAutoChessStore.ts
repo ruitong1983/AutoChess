@@ -7,6 +7,7 @@
 import { create } from 'zustand';
 import type { AcCard, ShopItem, AcSnapshot, HandCard, ShopType } from '../types/index.js';
 import { AcRank } from '../types/card.js';
+import { gameLogger, formatCard } from '../services/GameLogger.js';
 
 // ─── 状态类型 ────────────────────────────────────────
 
@@ -175,8 +176,16 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
   ...INITIAL_STATE,
 
   resetGame: () => {
+    const logBefore = gameLogger.captureState(get);
     localStorage.removeItem(SAVE_KEY);
     set({ ...INITIAL_STATE, handCards: Array(9).fill(null) as HandCard[] });
+    gameLogger.log(
+      'game:reset',
+      '重置游戏',
+      { lastDay: logBefore.day },
+      logBefore,
+      gameLogger.captureState(get),
+    );
   },
 
   setHandCards: (cards) => set({ handCards: cards }),
@@ -203,6 +212,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
 
   moveToHand: (warehouseIdx) => {
     const { handCards, warehouseCards, currentDay } = get();
+    const logBefore = gameLogger.captureState(get);
     const maxSlots = getMaxSlots(currentDay);
     // 只在开放区间内找空位（中间段）
     const emptyIdx = findOpenSlot(handCards, maxSlots);
@@ -215,11 +225,19 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       warehouseCards: warehouseCards.filter((_, i) => i !== warehouseIdx),
       handCards: newHand,
     });
+    gameLogger.log(
+      'card:moveToHand',
+      `仓库 ${formatCard(card)} → 手牌`,
+      { warehouseIdx, card: formatCard(card) },
+      logBefore,
+      gameLogger.captureState(get),
+    );
   },
 
   /** 从仓库移动到棋盘指定位置 */
   moveFromWarehouseToPosition: (warehouseIdx: number, handPosition: number) => {
     const { handCards, warehouseCards, currentDay } = get();
+    const logBefore = gameLogger.captureState(get);
     const card = warehouseCards[warehouseIdx];
     if (!card) return;
     const maxSlots = getMaxSlots(currentDay);
@@ -234,6 +252,13 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       const newWarehouse = [...warehouseCards];
       newWarehouse[warehouseIdx] = boardCard;
       set({ handCards: newHand, warehouseCards: newWarehouse });
+      gameLogger.log(
+        'card:moveFromWarehouseToPosition',
+        `仓库拖入棋盘 ${handPosition} 号位：${formatCard(card)}`,
+        { warehouseIdx, position: handPosition, card: formatCard(card) },
+        logBefore,
+        gameLogger.captureState(get),
+      );
     } else {
       // 空位 → 直接放入
       const newHand = [...handCards];
@@ -242,6 +267,13 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
         warehouseCards: warehouseCards.filter((_, i) => i !== warehouseIdx),
         handCards: newHand,
       });
+      gameLogger.log(
+        'card:moveFromWarehouseToPosition',
+        `仓库拖入棋盘 ${handPosition} 号位：${formatCard(card)}`,
+        { warehouseIdx, position: handPosition, card: formatCard(card) },
+        logBefore,
+        gameLogger.captureState(get),
+      );
     }
   },
 
@@ -283,7 +315,9 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
    * 棋盘容量由 buyCard / buyCardToPosition 校验。
    */
   buyCardToWarehouse: (itemIdx) => {
-    const { shopItems, gold, warehouseCards } = get();
+    const state = get();
+    const logBefore = gameLogger.captureState(get);
+    const { shopItems, gold, warehouseCards } = state;
     if (!shopItems) return false;
     const item = shopItems[itemIdx];
     if (!item) return false;
@@ -295,17 +329,30 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       warehouseCards: [...warehouseCards, item.card],
       shopItems: shopItems.map((item, i) => i === itemIdx ? null : item),
     });
+
+    gameLogger.log(
+      'shop:buyToWarehouse',
+      `拖拽购买 ${formatCard(item.card)} → 仓库`,
+      { itemIdx, card: formatCard(item.card), price: item.price },
+      logBefore,
+      gameLogger.captureState(get),
+    );
     return true;
   },
 
   /** 购买并插入到手牌指定位置（拖拽指定落点） */
   buyCardToPosition: (itemIdx, handPosition) => {
-    const { shopItems, gold, handCards, warehouseCards, currentDay } = get();
+    const state = get();
+    const logBefore = gameLogger.captureState(get);
+    const { shopItems, gold, handCards, warehouseCards, currentDay } = state;
     if (!shopItems) return false;
     const shopItem = shopItems[itemIdx];
     if (!shopItem) return false;
     if (gold < shopItem.price) return false;
     if (handCardCount(handCards) + warehouseCards.length >= 13) return false;
+
+    const card = shopItem.card;
+    const price = shopItem.price;
 
     const maxSlots = getMaxSlots(currentDay);
     const { start, end } = getOpenRange(maxSlots);
@@ -318,6 +365,13 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
         shopItems: shopItems.map((shopItem, i) => i === itemIdx ? null : shopItem),
         warehouseCards: [...warehouseCards, shopItem.card],
       });
+      gameLogger.log(
+        'shop:buyToPosition',
+        `拖拽购买 ${formatCard(card)} → 棋盘 ${handPosition} 号位`,
+        { itemIdx, position: handPosition, card: formatCard(card), price },
+        logBefore,
+        gameLogger.captureState(get),
+      );
       return true;
     }
 
@@ -329,6 +383,13 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       shopItems: shopItems.map((shopItem, i) => i === itemIdx ? null : shopItem),
       handCards: newHand,
     });
+    gameLogger.log(
+      'shop:buyToPosition',
+      `拖拽购买 ${formatCard(card)} → 棋盘 ${handPosition} 号位`,
+      { itemIdx, position: handPosition, card: formatCard(card), price },
+      logBefore,
+      gameLogger.captureState(get),
+    );
     return true;
   },
 
@@ -376,12 +437,13 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     const { eventsRemaining } = get();
     const next = eventsRemaining - 1;
     if (next > 0) {
-      // 还有剩余事件 → 回到事件选择
+      // 还有剩余事件 → 回到事件选择（刷新机会重置，上下午各可刷新一次）
       set({
         phase: 'shop-choice' as AutoChessState['phase'],
         shopType: null,
         shopItems: null,
         eventsRemaining: next,
+        hasRefreshedToday: false,
       });
     } else {
       // 事件用完 → 进入备战
@@ -445,9 +507,8 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       && c.rank < AcRank.RAINBOW
     );
 
-    // 如果没有匹配卡，或手牌没有空位（需要先放牌再合成），走普通购买流程
-    if (matchIdx === -1 || handFull) {
-      // 普通购买流程
+    if (matchIdx === -1) {
+      // 无匹配卡 → 普通购买流程
       const emptyIdx = findOpenSlot(handCards, maxSlots);
       if (emptyIdx !== -1) {
         const newHand = [...handCards];
@@ -457,7 +518,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
           handCards: newHand,
           shopItems: shopItems.map((si, i) => i === itemIdx ? null : si),
         });
-        return { success: true, merged: false };
+        return { success: true, merged: false, placedIdx: emptyIdx };
       } else {
         set({
           gold: gold - item.price,
@@ -468,41 +529,30 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       }
     }
 
-    // ★ 自动合成流程：
-    // 1. 先购买（放入手牌第一个空位）
-    const emptyIdx = findOpenSlot(handCards, maxSlots);
-    if (emptyIdx === -1) return { success: false, merged: false };
+    // ★ 自动合成：直接合并（无需先将新卡放入手牌再合并）
+    // 消费匹配卡 + 商店新卡 → 升星卡，净腾出 1 个槽位
+    const matchingCard = handCards[matchIdx]!;
+    const newRank = matchingCard.rank === 1 ? 2 : (matchingCard.rank === 2 ? 4 : 8) as typeof matchingCard.rank;
+    const mergedCard: AcCard = { ...matchingCard, id: `${matchingCard.id}-merged-${Date.now()}`, rank: newRank };
 
+    // 移除匹配卡（立即释放一个槽位），放入升星卡
     const newHand = [...handCards];
-    newHand[emptyIdx] = newCard;
+    newHand[matchIdx] = null;
+    const mergedIdx = findOpenSlot(newHand, maxSlots);
+    if (mergedIdx === -1) return { success: false, merged: false };
+    newHand[mergedIdx] = mergedCard;
+
     set({
       gold: gold - item.price,
       handCards: newHand,
       shopItems: shopItems.map((si, i) => i === itemIdx ? null : si),
     });
 
-    // 2. 用最新的 state 执行合并
-    const mergedState = get();
-    const card1 = mergedState.handCards[matchIdx];
-    const card2 = mergedState.handCards[emptyIdx];
-    if (!card1 || !card2) return { success: true, merged: false };
-
-    const newRank = card1.rank === 1 ? 2 : (card1.rank === 2 ? 4 : 8) as typeof card1.rank;
-    const mergedCard: AcCard = { ...card1, id: `${card1.id}-merged-${Date.now()}`, rank: newRank };
-
-    const mergeHand = [...mergedState.handCards];
-    mergeHand[matchIdx] = null;
-    mergeHand[emptyIdx] = null;
-    const mergedIdx = findOpenSlot(mergeHand, getMaxSlots(mergedState.currentDay));
-    if (mergedIdx === -1) return { success: true, merged: false };
-    mergeHand[mergedIdx] = mergedCard;
-    set({ handCards: mergeHand });
-
     return {
       success: true,
       merged: true,
       mergeSourceIdx: matchIdx,
-      placedIdx: emptyIdx,
+      placedIdx: matchIdx,
       mergedIdx,
       mergedCard,
     };
