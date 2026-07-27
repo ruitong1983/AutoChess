@@ -71,7 +71,6 @@ export interface AutoChessState {
   /** 购买并插入到手牌指定位置（拖拽指定落点） */
   buyCardToPosition: (itemIdx: number, handPosition: number) => boolean;
   sellCard: (idx: number, fromWarehouse: boolean) => void;
-  discardCard: (idx: number, fromWarehouse: boolean) => void;
   setOpponent: (opponent: AcSnapshot) => void;
   setBattleResult: (winner: 'player' | 'opponent' | 'draw', rounds: number, playerHp: number, opponentHp: number) => void;
   setPhase: (phase: AutoChessState['phase']) => void;
@@ -423,15 +422,8 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     }
   },
 
-  discardCard: (idx, fromWarehouse) => {
-    if (fromWarehouse) {
-      set({ warehouseCards: get().warehouseCards.filter((_, i) => i !== idx) });
-    } else {
-      const newHand = [...get().handCards];
-      newHand[idx] = null;
-      set({ handCards: newHand });
-    }
-  },
+  // discardCard was removed — use sellCard for gold refund or
+  // direct setState for unconditional removal
 
   setOpponent: (opponent) => set({ opponent }),
   setBattleResult: (winner, rounds, playerHp, opponentHp) =>
