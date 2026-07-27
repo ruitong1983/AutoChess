@@ -6,6 +6,8 @@
  */
 import { create } from 'zustand';
 import type { AcCard, ShopItem, AcSnapshot, HandCard, ShopType } from '../types/index.js';
+import type { SynergyState } from '../types/synergy.js';
+import { calculateSynergies } from '../server/synergy-engine.js';
 import { AcRank } from '../types/card.js';
 import { gameLogger, formatCard } from '../services/GameLogger.js';
 
@@ -51,6 +53,9 @@ export interface AutoChessState {
   toast: string | null;
 
   selectedHandIdx: number | null;
+
+  /** 当前激活的流派状态 */
+  activeSynergies: SynergyState[];
 
   // Actions
   resetGame: () => void;
@@ -166,6 +171,7 @@ const INITIAL_STATE = {
   error: null as string | null,
   toast: null as string | null,
   selectedHandIdx: null as number | null,
+  activeSynergies: [] as SynergyState[],
 };
 
 const SAVE_KEY = 'ac_save_data';
@@ -634,3 +640,13 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     }
   },
 }));
+
+// ─── 流派自动重算 ───────────────────────────────────────
+// 每次 handCards 变化时重新计算流派状态
+
+useAutoChessStore.subscribe((state, prevState) => {
+  if (state.handCards === prevState.handCards) return;
+  const synergies = calculateSynergies(state.handCards);
+  useAutoChessStore.setState({ activeSynergies: synergies });
+});
+
