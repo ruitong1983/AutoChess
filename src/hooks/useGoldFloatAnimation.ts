@@ -3,7 +3,6 @@
  *
  * 在任意位置创建"+🪙X"或"-🪙X"飘字，自动向上飘散并移除。
  */
-let _goldFloatId = 0;
 
 /**
  * 在指定屏幕坐标位置创建金币飘字
@@ -18,7 +17,6 @@ export function spawnGoldFloat(
   amount: number,
   type: 'earn' | 'spend',
 ): void {
-  _goldFloatId++;
   const el = document.createElement('div');
   el.className = `ac-gold-float is-${type}`;
   el.textContent = type === 'earn' ? `+🪙${amount}` : `-🪙${amount}`;
@@ -37,11 +35,3 @@ export function spawnGoldFloat(
   }, 1500);
 }
 
-/**
- * 清空所有金币飘字
- */
-export function cleanupAllGoldFloats(): void {
-  document.querySelectorAll('.ac-gold-float').forEach(el => {
-    if (el.parentNode) el.remove();
-  });
-}
