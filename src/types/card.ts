@@ -21,6 +21,9 @@ export enum AcRank {
   RAINBOW = 8,    // ★★★★ 彩虹 ×8
 }
 
+/** 英雄 ID（猫猫英雄提供的全局被动） */
+export type HeroId = 'samurai' | 'fatty' | 'shopkeep' | null;
+
 /** 自走棋卡牌 */
 export interface AcCard {
   /** 唯一标识 */
@@ -31,6 +34,8 @@ export interface AcCard {
   number: AcNumber;
   /** 星级 */
   rank: AcRank;
+  /** 剑客猫：每胜一场累积的额外攻击值 */
+  bonusAttack?: number;
 }
 
 /** 花色对应的战斗属性 */
@@ -40,6 +45,8 @@ export enum AcEffectType {
   ATTACK = 'attack',    // ♠ 攻击
   DOT = 'dot',          // ♣ DoT 触发（挂叠层）
   DOT_TICK = 'dot_tick',// ♣ DoT 逐秒跳伤（由 applyDotTick 产生，不计入 trigger 次数）
+  HEAL_HOT = 'heal_hot',// ♥ HoT 缓回触发（挂 HotStack）
+  HOT_TICK = 'hot_tick',// ♥ HoT 逐秒回血（由 applyHotTick 产生，不计入 trigger 次数）
   FATIGUE = 'fatigue',  // ⏰ 超时疲劳（真实伤害，每秒递增）
 }
 

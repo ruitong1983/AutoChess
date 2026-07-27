@@ -1,7 +1,7 @@
 /**
  * 自走棋扑克模式 — 快照类型
  */
-import type { AcCard } from './card.js';
+import type { AcCard, HeroId } from './card.js';
 
 /** 玩家某天的阵容快照 */
 export interface AcSnapshot {
@@ -21,4 +21,6 @@ export interface AcSnapshot {
   isBot: boolean;
   /** 创建时间戳 */
   createdAt: number;
+  /** 玩家所选英雄（用于战斗时应用英雄被动） */
+  heroId?: HeroId;
 }

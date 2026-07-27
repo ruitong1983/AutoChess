@@ -1,7 +1,7 @@
 /**
  * 自走棋扑克模式 — API 协议类型
  */
-import type { AcCard, AcSuit, AcNumber, AcRank } from './card.js';
+import type { AcCard, AcSuit, AcNumber, AcRank, HeroId } from './card.js';
 
 /** 玩家已有卡牌摘要（发送到服务端用于星级对齐） */
 export interface OwnedCardInfo {
@@ -24,6 +24,7 @@ export type ShopType = 'red' | 'black' | 'small' | 'medium' | 'large' | 'silver'
 /** 商店选项请求 */
 export interface ShopOptionsRequest {
   day: number;
+  eventIndex?: number;
 }
 
 /** 商店选项响应 */
@@ -76,6 +77,11 @@ export interface FuseResponse {
 export interface ShopRequestBody {
   day: number;
   ownedCards: OwnedCardInfo[];
+}
+
+/** 战斗中英雄被动参数 */
+export interface BattleHeroContext {
+  heroId?: HeroId;
 }
 
 /** 自走棋消息类型 */
