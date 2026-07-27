@@ -10,6 +10,8 @@ import { AcSuit, AcRank } from '../types/card.js';
 import type { AcCard } from '../types/card.js';
 import { evaluateWindows } from './hand-evaluator.js';
 import { resolveBattle, calculateGolem, calcStackedMultiplier } from './battle-resolver.js';
+import { AcEffectType } from '../types/card.js';
+import type { SynergyState } from '../types/synergy.js';
 
 function card(suit: AcSuit, number: number, rank: AcRank = AcRank.IRON): AcCard {
   return { id: `${suit}-${number}`, suit, number: number as any, rank };
@@ -243,5 +245,205 @@ describe('完整战斗模拟', () => {
     assert.ok(result.winner === 'player' || result.winner === 'opponent');
     assert.ok(result.totalTime > 0);
     assert.ok(result.events.length > 0);
+  });
+});
+
+// ─── ♠ 穿透攻击测试 ──────────────────────────────
+
+describe('♠ 穿透攻击', () => {
+  it('无盾 → 双倍伤害 (2×ev)', () => {
+    // ♠8 单卡 vs 空阵
+    // ev = 8×1×1=8, 无盾 → 2×8=16 直伤
+    const player: (AcCard | null)[] = [s(8), null, null, null, null, null, null, null, null];
+    const opponent: (AcCard | null)[] = [null, null, null, null, null, null, null, null, null];
+    const result = resolveBattle(player, opponent);
+
+    // ♠8 triggers at t=8
+    const attackEvent = result.events.find(e => e.effectType === AcEffectType.ATTACK);
+    assert.ok(attackEvent, 'should have ATTACK event');
+    assert.strictEqual(attackEvent!.effectValue, 8, 'event effectValue = ev');
+    assert.strictEqual(attackEvent!.source, 'player', 'source is player');
+
+    // State after trigger: HP -= 16
+    const stateAfter = result.states.find(s => s.time === 8);
+    assert.ok(stateAfter, 'should have state at t=8');
+    assert.strictEqual(stateAfter!.opponentHp, 300 - 16, 'opponent HP -16 (双倍)');
+    assert.strictEqual(stateAfter!.opponentShield, 0, 'no shield');
+  });
+
+  it('有盾 → 打盾 ev + 穿透 50%ev 到血量', () => {
+    // ♠8 vs ♦2: ♦2 在 t=2,4,6 累计 6 盾
+    // t=8: ♠8 触发, ev=8, 盾=6
+    //   → 盾 -= 8(6→0), HP -= floor(8×0.5)=4
+    const player: (AcCard | null)[] = [s(8), null, null, null, null, null, null, null, null];
+    const opponent: (AcCard | null)[] = [d(2), null, null, null, null, null, null, null, null];
+    const result = resolveBattle(player, opponent);
+
+    const attackEvent = result.events.find(e => e.effectType === AcEffectType.ATTACK);
+    assert.ok(attackEvent);
+    assert.strictEqual(attackEvent!.effectValue, 8);
+
+    // Find state after ♠8 trigger but before ♦2 re-shield (same tick)
+    const stateAfter = result.states.find(s => s.time === 8);
+    assert.ok(stateAfter, 'should have state at t=8 after ♠ attack');
+    assert.strictEqual(stateAfter!.opponentHp, 300 - 4, '穿透 4 HP damage');
+    assert.strictEqual(stateAfter!.opponentShield, 0, 'shield depleted');
+  });
+
+  it('♠A 满穿 100%', () => {
+    // ♠A(14) vs ♦2: ♦2 在 t=2,4,6,8,10,12 累计 12 盾
+    // t=14: ♠A 触发, ev=14, 盾=12
+    //   → 盾 -= 14(12→0), HP -= 14 (♠A: pierce=ev=14, 不是 7)
+    const player: (AcCard | null)[] = [s(14), null, null, null, null, null, null, null, null];
+    const opponent: (AcCard | null)[] = [d(2), null, null, null, null, null, null, null, null];
+    const result = resolveBattle(player, opponent);
+
+    const attackEvent = result.events.find(e => e.effectType === AcEffectType.ATTACK);
+    assert.ok(attackEvent);
+    assert.strictEqual(attackEvent!.effectValue, 14);
+
+    const stateAfter = result.states.find(s => s.time === 14);
+    assert.ok(stateAfter, 'should have state at t=14 after ♠A attack');
+    assert.strictEqual(stateAfter!.opponentHp, 300 - 14, '满穿 14 HP damage');
+    assert.strictEqual(stateAfter!.opponentShield, 0, 'shield depleted');
+  });
+});
+
+// ─── ♣ DoT 衰减测试 ──────────────────────────────
+
+describe('♣ DoT 衰减', () => {
+  it('无盾 → 每秒衰减 -1', () => {
+    // ♣8 vs 空阵: DoT 8 跳, 每跳 dps-1
+    // 第一轮 (t=9..16): [8,7,6,5,4,3,2,1]
+    const player: (AcCard | null)[] = [c(8), null, null, null, null, null, null, null, null];
+    const opponent: (AcCard | null)[] = [null, null, null, null, null, null, null, null, null];
+    const result = resolveBattle(player, opponent);
+
+    // 只取第一轮 DoT (t<17, 第二次触发在 t=16 后)
+    const dotTicks = result.events.filter(e => e.effectType === AcEffectType.DOT_TICK && e.time < 17);
+    assert.strictEqual(dotTicks.length, 8, 'first stack: 8 ticks');
+    for (let i = 0; i < dotTicks.length; i++) {
+      assert.strictEqual(dotTicks[i].effectValue, 8 - i, `tick ${i + 1} = ${8 - i}`);
+    }
+  });
+
+  it('有盾 → 每秒衰减 -2（有盾时）', () => {
+    // ♣8 vs ♦2: 护盾消耗/重建 → 衰减在 -2/-1 间交替
+    // 实际 FP 精度导致首跳在 t=8.2
+    // DOT_TICK values: [8, 6, 5, 4, 2, 1] — 比无盾少 2 次有效跳
+    const player: (AcCard | null)[] = [c(8), null, null, null, null, null, null, null, null];
+    const opponent: (AcCard | null)[] = [d(2), null, null, null, null, null, null, null, null];
+    const result = resolveBattle(player, opponent);
+
+    const dotTicks = result.events.filter(e => e.effectType === AcEffectType.DOT_TICK && e.time < 17);
+    const expected = [8, 6, 5, 4, 2, 1];
+    assert.strictEqual(dotTicks.length, expected.length, `${expected.length} positive ticks with shield`);
+    for (let i = 0; i < dotTicks.length; i++) {
+      assert.strictEqual(dotTicks[i].effectValue, expected[i], `tick ${i + 1} = ${expected[i]}`);
+    }
+  });
+});
+
+// ─── 流派集成测试 ─────────────────────────────────
+
+/** 构造测试用流派状态 */
+function makeSynergy(
+  id: string,
+  activeTier: number,
+  totalStars: number,
+  hasAceBreak: boolean = false,
+): SynergyState {
+  return {
+    id, name: '', icon: '', conditionLabel: '',
+    tiers: [],
+    activeTier, totalStars, hasAceBreak,
+    tags: [], sortWeight: 0,
+  };
+}
+
+describe('流派集成 — 暗影刺杀 ♠', () => {
+  it('Tier 1 提升攻击效果值', () => {
+    // ♠10(★★) solo — 无窗口加成
+    // baseEffectValue = 10 × 2 × 1 = 20
+    // synergy: 总星3 → 加成 1 + 3×0.03 = 1.09
+    // evAdjusted = round(20 × 1.09) = round(21.8) = 22
+    const player: (AcCard | null)[] = [card(AcSuit.SPADE, 10, AcRank.SILVER), null, null, null, null, null, null, null, null];
+    const opponent: (AcCard | null)[] = Array(9).fill(null);
+    const synergies: SynergyState[] = [makeSynergy('spade-assassin', 1, 3)];
+
+    const result = resolveBattle(player, opponent, synergies);
+    // Card ID format: lowercase suit name + '-' + number, e.g. 'spade-10'
+    const attackEvent = result.events.find(e => e.effectType === AcEffectType.ATTACK && e.cardId === 'spade-10');
+    assert.ok(attackEvent, 'should have ATTACK event for spade-10');
+    assert.strictEqual(attackEvent!.effectValue, 22, 'evAdjusted = 20 × 1.09 = 22');
+  });
+});
+
+describe('流派集成 — 不破金盾 ♦', () => {
+  it('Tier 2 开场护盾', () => {
+    const player: (AcCard | null)[] = [d(2), d(3), null, null, null, null, null, null, null];
+    const opponent: (AcCard | null)[] = Array(9).fill(null);
+    const synergies: SynergyState[] = [makeSynergy('diamond-bulwark', 2, 3)];
+
+    const result = resolveBattle(player, opponent, synergies);
+    assert.strictEqual(result.states[0].playerShield, 10 + 3 * 2, 'opening shield = 10 + 3 × 2 = 16');
+  });
+
+  it('Tier 1 提升护盾效果值', () => {
+    // ♦5(★) solo: baseEffectValue = 5 × 1 × 1 = 5
+    // synergy: 总星1 → shieldBonus = 1 + 1×0.03 = 1.03
+    // shieldAmount = round(5 × 1.03) = round(5.15) = 5
+    const player: (AcCard | null)[] = [d(5), null, null, null, null, null, null, null, null];
+    const opponent: (AcCard | null)[] = [null, null, null, null, null, null, null, null, null];
+    const synergies: SynergyState[] = [makeSynergy('diamond-bulwark', 1, 1)];
+
+    const result = resolveBattle(player, opponent, synergies);
+    const shieldEvent = result.events.find(e => e.effectType === AcEffectType.SHIELD && e.cardId === 'diamond-5');
+    assert.ok(shieldEvent, 'should have SHIELD event for diamond-5');
+    assert.strictEqual(shieldEvent!.effectValue, 5, 'shieldAmount = round(5 × 1.03) = 5');
+  });
+});
+
+describe('流派集成 — 永恒之心 ♥', () => {
+  it('Tier 3 每8s群体回复', () => {
+    // 6 hearts with no opponent → battle times out at 60s
+    // At t=8 the first synergy tick fires
+    // synergy: totalStars=10 → healTick = round(3 + 10×0.5) = 8
+    const player: (AcCard | null)[] = [
+      h(2), h(3), h(4), h(5), h(6), h(7),
+      null, null, null,
+    ];
+    const opponent: (AcCard | null)[] = Array(9).fill(null);
+    const synergies: SynergyState[] = [makeSynergy('heart-eternal', 3, 10)];
+
+    const result = resolveBattle(player, opponent, synergies);
+    // Filter for HEAL type events from the synergy (not SHIELD from t2 overflow)
+    const synergyHealEvents = result.events.filter(
+      e => e.cardId === 'synergy-heart-eternal' && e.effectType === AcEffectType.HEAL
+    );
+    assert.ok(synergyHealEvents.length >= 1, 'should have at least 1 heart-eternal heal tick');
+    assert.strictEqual(synergyHealEvents[0].effectValue, 8, 'healTick = round(3 + 10 × 0.5) = 8');
+  });
+});
+
+describe('流派集成 — 嗜血狂战 ♠♥', () => {
+  it('Tier 1 攻击转化为治疗', () => {
+    // ♠10(★): ev = 10×1×1 = 10
+    // ♥2(★)
+    // synergy: totalStars=2 → lifesteal = 20% + 2×0.5% = 21%
+    // heal = floor(10 × 0.21) = 2
+    const player: (AcCard | null)[] = [
+      s(10), h(2),
+      null, null, null, null, null, null, null,
+    ];
+    const opponent: (AcCard | null)[] = Array(9).fill(null);
+    const synergies: SynergyState[] = [makeSynergy('bloodthirst', 1, 2)];
+
+    const result = resolveBattle(player, opponent, synergies);
+    // Lifesteal heal event has cardId matching the attack card (lowercase)
+    const playerHealEvents = result.events.filter(e => e.effectType === AcEffectType.HEAL && e.source === 'player');
+    const lifestealHeal = playerHealEvents.find(e => e.cardId === 'spade-10');
+    assert.ok(lifestealHeal, 'should have lifesteal heal event from spade-10');
+    assert.strictEqual(lifestealHeal!.effectValue, 2, 'lifesteal heals floor(10 × 0.21) = 2');
   });
 });
