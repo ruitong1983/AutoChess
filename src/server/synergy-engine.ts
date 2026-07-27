@@ -61,7 +61,7 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     condition: { type: 'suit', suit: S.CLUB, required: [2, 4, 6] },
     tiers: [
       { tier: 1, required: 2, effectLabel: (s) => `DoT伤害 +${s * 3}%` },
-      { tier: 2, required: 4, effectLabel: (s) => `层数上限 +${Math.floor(s * 0.2)}` },
+      { tier: 2, required: 4, effectLabel: (s) => `DoT伤害额外 +${Math.floor(s * 0.2)}%` },
       { tier: 3, required: 6, effectLabel: (s) => `每秒 ${(5 + s * 0.3).toFixed(1)}% 传染概率` },
     ],
     aceBreak: { suit: S.CLUB, description: '无限叠层，传染概率翻倍' },

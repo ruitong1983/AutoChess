@@ -365,9 +365,9 @@ export function resolveBattle(
         triggerCard(cs, player, opponent, 'player', time, events, playerSynergies);
         cs.nextTriggerTime = time + cs.card.number;
 
-        // ⑧ ♠ 暗影刺杀 Tier 2: 击杀刷新CD
+        // ⑧ ♠ 暗影刺杀 Tier 2: 击杀刷新CD — 仅在实际击杀时触发
         if (isSynergyActive(playerSynergies, 'spade-assassin', 2) && cs.effectType === AcEffectType.ATTACK) {
-          if (opponent.hp <= 0 || (prevOpponentHp - opponent.hp) > 0) {
+          if (prevOpponentHp > 0 && opponent.hp <= 0) {
             const refreshChance = 0.30 + synergyStars(playerSynergies, 'spade-assassin') * 0.01;
             if (Math.random() < refreshChance) {
               cs.nextTriggerTime = time; // 立即刷新
@@ -549,14 +549,28 @@ function triggerCard(
       }
       events.push({ time, cardId: cs.card.id, effectType: AcEffectType.ATTACK, effectValue: evAdjusted, source });
 
-      // ⑤ ♠♥ 嗜血 Tier 1: 攻击→治疗转换
+      // ⑤ ♠♥ 嗜血 Tier 1+2: 攻击→治疗转换（分层吸血率叠加）
       if (source === 'player' && isSynergyActive(playerSynergies, 'bloodthirst', 1)) {
         const stars = synergyStars(playerSynergies, 'bloodthirst');
-        const lifestealPct = 0.20 + stars * 0.005;
+        let lifestealPct = 0.20 + stars * 0.005; // T1: 基础吸血
+        if (isSynergyActive(playerSynergies, 'bloodthirst', 2)) {
+          lifestealPct += stars * 0.005; // T2: 额外吸血率
+        }
         const healAmount = Math.max(1, Math.floor(evAdjusted * lifestealPct));
         owner.hp += healAmount;
 
-        // ♠♥ 嗜血 Tier 3: 溢出治疗 2:1 → ATK (待实现 buff 系统)
+        // ♠♥ 嗜血 Tier 3: 溢出治疗 2:1 → 真实伤害 (简化版，无需buff系统)
+        if (isSynergyActive(playerSynergies, 'bloodthirst', 3)) {
+          const overflow = Math.max(0, owner.hp - INITIAL_HP);
+          if (overflow > 0) {
+            const trueDmg = Math.floor(overflow / 2);
+            owner.hp = INITIAL_HP;
+            if (trueDmg > 0) {
+              enemy.hp = Math.max(0, enemy.hp - trueDmg);
+              events.push({ time, cardId: `synergy-bloodthirst`, effectType: AcEffectType.ATTACK, effectValue: trueDmg, source });
+            }
+          }
+        }
 
         events.push({ time, cardId: cs.card.id, effectType: AcEffectType.HEAL, effectValue: healAmount, source });
       }
@@ -625,10 +639,13 @@ function triggerCard(
     }
 
     case AcEffectType.DOT: {
-      // ⑦ ♣ 瘟疫之源 Tier 1: DoT伤害加成
+      // ⑦ ♣ 瘟疫之源 Tier 1+2: DoT伤害加成（T2追加额外百分伤害）
       let dotBonus = 1;
       if (source === 'player' && isSynergyActive(playerSynergies, 'plague-source', 1)) {
         dotBonus = 1 + synergyStars(playerSynergies, 'plague-source') * 0.03;
+      }
+      if (source === 'player' && isSynergyActive(playerSynergies, 'plague-source', 2)) {
+        dotBonus += synergyStars(playerSynergies, 'plague-source') * 0.002; // T2: extra +0.2%/star
       }
 
       const evAdjusted = Math.round(ev * dotBonus);
