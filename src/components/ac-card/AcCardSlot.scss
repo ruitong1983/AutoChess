@@ -169,7 +169,7 @@
 .ac-card--rank-rainbow {
   outline: 2px solid rgba(200, 180, 255, 0.4);
   outline-offset: -1px;
-  animation: rainbow-glow 3s ease-in-out infinite;
+  animation: rainbow-glow 3s var(--spring) infinite;
 
   // 呼吸辉光
   &::after {
@@ -180,7 +180,7 @@
       rgba(255, 122, 138, 0.08) 0%,
       rgba(192, 132, 252, 0.04) 40%,
       transparent 70%);
-    animation: rank-pulse 2s ease-in-out infinite;
+    animation: rank-pulse 2s var(--spring) infinite;
     pointer-events: none;
     z-index: 2;
     border-radius: inherit;

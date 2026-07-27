@@ -12,13 +12,13 @@
 $cl-attack:  #ff7a8a;   // --color-battle-attack
 $cl-heal:    #34d399;   // --color-battle-heal
 $cl-shield:  #60a5fa;   // --color-battle-shield
-$cl-dot:     #a78bfa;   // --color-battle-dot
+$cl-dot:     #34d399;   // --color-battle-dot 毒绿
 $cl-gold:    #fbbf24;   // --color-gold
 $cl-gold-lt: #fcd34d;   // --color-gold-light
 $cl-error:   #f87171;   // --color-error
 // ─────────────────────────────────────────────────────
 
-/* CD 圆环、卡牌脉冲、浮字 — 布局统一由全局 grid 接管。*/
+/* CD 进度条（水位）、卡牌脉冲、浮字 — 布局统一由全局 grid 接管。*/
 
 /* ─── 镜像对撑面板 — 对手/玩家共用 ───────────────── */
 
@@ -130,23 +130,116 @@ $cl-error:   #f87171;   // --color-error
   border-radius: 6px;
 }
 
-/* ─── CD 圆环 ─────────────────────────────────────── */
+/* ─── CD 进度条（自下而上水位） ──────────────────────── */
 
-.ac-animator__cd-ring {
+.ac-animator__cd-bar {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
   pointer-events: none;
   z-index: 2;
+  overflow: hidden;
+  border-radius: var(--radius-card, 6px);
+
+  /* 🌊 水面涟漪 — 在容器层（不受 fill opacity 压制），用 --cd-progress 跟踪水位 */
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 10px;
+    pointer-events: none;
+    z-index: 3;
+    /* 玩家水位从底部涨 → 涟漪在水位顶部 */
+    bottom: calc(var(--cd-progress) * 100% - 5px);
+    border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+    background: repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.30) 0px,
+      transparent 3px,
+      rgba(255, 255, 255, 0.08) 6px,
+      transparent 9px,
+      rgba(255, 255, 255, 0.18) 12px,
+      transparent 15px,
+      rgba(255, 255, 255, 0.05) 18px,
+      transparent 21px,
+      rgba(255, 255, 255, 0.22) 24px,
+      transparent 27px
+    );
+    background-size: 30px 100%;
+    animation: cd-surface-ripple 1.8s linear infinite;
+  }
+
+  /* 对手：水位从顶部往下落 → 涟漪在水位底部 */
+  &.side-opponent::after {
+    bottom: auto;
+    top: calc((1 - var(--cd-progress)) * 100% - 5px);
+    border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  }
 }
 
-.ac-animator__cd-progress {
-  filter: drop-shadow(0 0 3px currentColor);
+.ac-animator__cd-bar-fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 100%;
+  background: var(--cd-color, #fff);
+  opacity: 0.3;
+  transform-origin: bottom center;
+  transform: scaleY(var(--cd-progress, 0));
+  will-change: transform;
+  border-radius: inherit;
+
+  /* 🌊 水体波纹：明亮斜纹漂移，模拟水体流动 */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: repeating-linear-gradient(
+      105deg,
+      transparent 0px,
+      rgba(255, 255, 255, 0.55) 3px,
+      transparent 8px,
+      rgba(255, 255, 255, 0.2) 11px,
+      transparent 18px
+    );
+    background-size: 36px 100%;
+    animation: cd-water-ripple 1.2s linear infinite;
+    pointer-events: none;
+  }
 }
 
-.ac-animator__cd-text {
-  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.8));
+/* 对手镜像：fill 翻转方向 */
+.ac-animator__cd-bar.side-opponent .ac-animator__cd-bar-fill {
+  transform-origin: top center;
+}
+
+/* 🌀 水面涟漪关键帧 — 波带缓慢横向漂移，模拟水面波动 */
+@keyframes cd-surface-ripple {
+  0%   { background-position: 0 0; }
+  100% { background-position: 30px 0; }
+}
+
+/* 🌊 水体纹理漂移 */
+@keyframes cd-water-ripple {
+  0%   { background-position: 0 0; }
+  100% { background-position: 36px 0; }
+}
+
+.ac-animator__cd-bar-text {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: 11px;
+  font-weight: bold;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.5);
+  z-index: 3;
+  pointer-events: none;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 /* ─── 浮字 ────────────────────────────────────────── */
@@ -201,7 +294,7 @@ $cl-error:   #f87171;   // --color-error
     opacity: 0.35;
     z-index: -1;
     pointer-events: none;
-    animation: anim-damage-shockwave 0.3s ease-out forwards;
+    animation: anim-damage-shockwave 0.3s var(--spring) forwards;
   }
 
   /* 暴击/合并数字的冲击波放大 */
@@ -244,14 +337,6 @@ $cl-error:   #f87171;   // --color-error
   animation: anim-batched-float 0.9s var(--spring) forwards;
 }
 
-/* ─── VS 时间戳 ────────────────────────────────────── */
-
-.ac-animator__time {
-  font-size: clamp(0.6rem, 0.9vw, 0.8rem);
-  color: var(--color-text-dim);
-  @include tabular-numbers;
-}
-
 /* ─── 疲劳模式 ────────────────────────────────────── */
 
 @keyframes anim-fatigue-pulse {
@@ -289,7 +374,7 @@ $cl-error:   #f87171;   // --color-error
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  font-size: clamp(1rem, 1.5vw, 1.4rem);
+  font-size: clamp(1.8rem, 3vw, 2.8rem);
   font-weight: 900;
   color: var(--color-battle-attack);
   text-shadow: 0 0 16px rgba($cl-attack, 0.8), 0 2px 8px rgba(0, 0, 0, 0.6);
@@ -297,6 +382,47 @@ $cl-error:   #f87171;   // --color-error
   pointer-events: none;
   z-index: 60;
   animation: anim-fatigue-float 1s var(--spring-slow) forwards;
+}
+
+/* 🆕 疲劳倒计时 — 进入疲劳前的警告 */
+@keyframes anim-countdown-pulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.8; }
+  50%      { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
+}
+
+.ac-fatigue-countdown {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 55;
+  animation: anim-countdown-pulse 0.6s var(--spring) infinite;
+
+  &__num {
+    font-size: clamp(2.5rem, 4vw, 4rem);
+    font-weight: 900;
+    color: var(--color-battle-attack);
+    text-shadow:
+      0 0 30px rgba($cl-attack, 0.6),
+      0 0 60px rgba($cl-attack, 0.3),
+      0 2px 8px rgba(0, 0, 0, 0.6);
+    line-height: 1;
+    font-family: var(--font-pixel-mono, monospace);
+  }
+
+  &__label {
+    font-size: clamp(0.7rem, 1vw, 0.9rem);
+    font-weight: 700;
+    color: var(--color-text-secondary);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
 }
 
 // ═══════════════════════════════════════════════════════
@@ -330,7 +456,7 @@ $cl-error:   #f87171;   // --color-error
   background: var(--proj-color, var(--color-battle-attack));
   box-shadow:
     0 0 8px var(--proj-color, var(--color-battle-attack)),
-    0 0 20px rgba($cl-attack, 0.3);
+    0 0 20px rgba(#000, 0.3);
   clip-path: polygon(0% 50%, 30% 0%, 100% 50%, 30% 100%);
   transform-origin: left center;
 }
@@ -386,7 +512,7 @@ $cl-error:   #f87171;   // --color-error
     0 0 16px var(--proj-color, var(--color-battle-dot)),
     0 0 40px rgba($cl-dot, 0.3);
   filter: blur(0.5px);
-  animation: anim-dot-flicker 0.15s ease-in-out infinite alternate;
+  animation: anim-dot-flicker 0.15s var(--spring) infinite alternate;
   &::after {
     content: '';
     position: absolute;
@@ -448,29 +574,30 @@ $cl-error:   #f87171;   // --color-error
   z-index: 22;
   transform: translate(-50%, -50%);
   background: radial-gradient(circle, rgba(255,255,255,0.8) 0%, transparent 70%);
-  animation: anim-hit-flash 0.35s ease-out forwards;
+  animation: anim-hit-flash 0.35s var(--spring) forwards;
 }
 
-/* 命中星爆 */
+/* 🎯 命中星爆 — 花色 Emoji（♠💥 ♥❤️ ♦🛡️ ♣☠️）随机位置/旋转/缩放 */
 @keyframes anim-star-burst {
-  0%   { opacity: 1; transform: translate(-50%, -50%) scale(0) rotate(0deg); }
-  60%  { opacity: 0.8; transform: translate(-50%, -50%) scale(1.2) rotate(180deg); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.5) rotate(360deg); }
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.2) rotate(var(--emoji-rotate, 0deg)); }
+  20%  { opacity: 1; transform: translate(-50%, -50%) scale(calc(1.5 * var(--emoji-scale, 1))) rotate(var(--emoji-rotate, 0deg)); }
+  40%  { opacity: 1; transform: translate(-50%, -50%) scale(calc(1 * var(--emoji-scale, 1))) rotate(0deg); }
+  65%  { opacity: 0.8; transform: translate(-50%, -50%) scale(calc(0.9 * var(--emoji-scale, 1))) translateY(-6px); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(calc(0.4 * var(--emoji-scale, 1))) translateY(-16px); }
 }
 
 .ac-hit-starburst {
   position: absolute;
-  width: 150px;
-  height: 150px;
   pointer-events: none;
   z-index: 21;
   transform: translate(-50%, -50%);
-  background: var(--burst-color, #fff);
-  clip-path: polygon(
-    50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%,
-    50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%
-  );
-  animation: anim-star-burst 0.4s var(--spring) forwards;
+  font-size: clamp(56px, 5.5vw, 88px);
+  line-height: 1;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif;
+  text-shadow:
+    0 0 20px rgba(255, 255, 255, 0.5),
+    0 2px 8px rgba(0, 0, 0, 0.5);
+  animation: anim-star-burst 0.45s var(--spring) forwards;
 }
 
 /* 🎯 冲击环 — 命中时快速膨胀的环形冲击波 */
@@ -490,7 +617,7 @@ $cl-error:   #f87171;   // --color-error
   border: 3px solid var(--ring-color, hsla(0, 0%, 100%, 0.6));
   box-shadow: 0 0 20px var(--ring-color, hsla(0, 0%, 100%, 0.3));
   transform: translate(-50%, -50%);
-  animation: anim-impact-ring 0.3s ease-out forwards;
+  animation: anim-impact-ring 0.3s var(--spring) forwards;
 
   &.is-critical {
     width: 140px;
@@ -515,13 +642,13 @@ $cl-error:   #f87171;   // --color-error
   z-index: 21;
   transform: translate(-50%, -50%);
   background: radial-gradient(ellipse at center,
-    rgba($cl-attack, 0.5) 0%,
+    rgba(#000, 0.5) 0%,
     rgba($cl-attack, 0.1) 40%,
     transparent 60%);
   border: 2px solid rgba($cl-attack, 0.4);
   border-radius: 0;
   clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
-  animation: anim-slash-ring 0.35s ease-out forwards;
+  animation: anim-slash-ring 0.35s var(--spring) forwards;
 }
 
 /* ♠ ATTACK — 方向性扫切线（区别于其他三色的独有形状） */
@@ -539,8 +666,8 @@ $cl-error:   #f87171;   // --color-error
   transform: translate(-50%, -50%) rotate(var(--trail-rotation, 45deg));
   transform-origin: left center;
   background: linear-gradient(to right, transparent, var(--color-battle-attack), rgba($cl-attack, 0.6), transparent);
-  box-shadow: 0 0 12px rgba($cl-attack, 0.3);
-  animation: anim-slash-trail 0.2s ease-out forwards;
+  box-shadow: 0 0 12px rgba(#000, 0.3);
+  animation: anim-slash-trail 0.2s var(--spring) forwards;
 
   &.is-critical {
     height: 4px;
@@ -585,7 +712,7 @@ $cl-error:   #f87171;   // --color-error
   transform: translate(-50%, -50%);
   background: radial-gradient(circle at 35% 35%, #a5d6a7, var(--color-battle-heal));
   box-shadow: 0 0 8px rgba($cl-heal, 0.6);
-  animation: anim-sparkle-rise 0.7s ease-out forwards;
+  animation: anim-sparkle-rise 0.7s var(--spring) forwards;
 
   &.is-critical {
     width: 8px;
@@ -612,7 +739,7 @@ $cl-error:   #f87171;   // --color-error
   border: 3px solid var(--color-battle-shield);
   box-shadow: 0 0 16px rgba($cl-shield, 0.2);
   clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
-  animation: anim-shield-hex 0.45s ease-out forwards;
+  animation: anim-shield-hex 0.45s var(--spring) forwards;
 }
 
 /* SHIELD 碎裂飞片 */
@@ -631,7 +758,7 @@ $cl-error:   #f87171;   // --color-error
   background: var(--color-battle-shield);
   border-radius: 2px;
   box-shadow: 0 0 6px rgba($cl-shield, 0.4);
-  animation: anim-fragment-fly 0.5s ease-out forwards;
+  animation: anim-fragment-fly 0.5s var(--spring) forwards;
 }
 
 /* DOT 命中 — 火焰爆燃 */
@@ -654,7 +781,7 @@ $cl-error:   #f87171;   // --color-error
     rgba($cl-dot, 0.2) 40%,
     transparent 70%);
   box-shadow: 0 0 20px rgba($cl-dot, 0.3);
-  animation: anim-fire-burst 0.45s ease-out forwards;
+  animation: anim-fire-burst 0.45s var(--spring) forwards;
 }
 
 /* ♣ DOT — 火星升腾（余烬飘散） */
@@ -675,7 +802,7 @@ $cl-error:   #f87171;   // --color-error
   background: var(--color-battle-dot);
   filter: blur(0.5px);
   box-shadow: 0 0 6px rgba($cl-dot, 0.5);
-  animation: anim-ember-lift 0.6s ease-out forwards;
+  animation: anim-ember-lift 0.6s var(--spring) forwards;
 }
 
 // ─── 粒子系统 ─────────────────────────────────────
@@ -770,7 +897,7 @@ $cl-error:   #f87171;   // --color-error
 }
 
 .ac-screen-shake {
-  animation: anim-screen-shake 0.3s ease-out;
+  animation: anim-screen-shake 0.3s var(--spring);
 }
 
 /* 卡牌受击闪烁 */
@@ -782,7 +909,7 @@ $cl-error:   #f87171;   // --color-error
 }
 
 .ac-card-hit {
-  animation: anim-card-hit-flash 0.3s ease-out;
+  animation: anim-card-hit-flash 0.3s var(--spring);
 }
 
 // ═══════════════════════════════════════════════════════
@@ -802,13 +929,13 @@ $cl-error:   #f87171;   // --color-error
   inset: 0;
   pointer-events: none;
   z-index: 100;
-  animation: anim-impact-flash 0.1s ease-out forwards;
+  animation: anim-impact-flash 0.1s var(--spring) forwards;
 
   // 己方受击 → 红色从顶部到底部渐变（对手从上方打下来）
   &.side-player {
     background: linear-gradient(
       180deg,
-      rgba($cl-attack, 0.3) 0%,
+      rgba(#000, 0.3) 0%,
       transparent 60%
     );
   }
@@ -817,20 +944,31 @@ $cl-error:   #f87171;   // --color-error
   &.side-opponent {
     background: linear-gradient(
       0deg,
-      rgba($cl-attack, 0.3) 0%,
+      rgba(#000, 0.3) 0%,
       transparent 60%
     );
   }
 
+  // ♣ DOT — 绿色毒冲击
+  &.type-DOT {
+    &.side-player { background: linear-gradient(180deg, rgba($cl-dot, 0.3) 0%, transparent 60%); }
+    &.side-opponent { background: linear-gradient(0deg, rgba($cl-dot, 0.3) 0%, transparent 60%); }
+    &.is-critical {
+      animation: anim-impact-flash 0.2s var(--spring) forwards;
+      &.side-player { background: linear-gradient(180deg, rgba($cl-dot, 0.5) 0%, rgba($cl-dot, 0.15) 40%, transparent 70%); }
+      &.side-opponent { background: linear-gradient(0deg, rgba($cl-dot, 0.5) 0%, rgba($cl-dot, 0.15) 40%, transparent 70%); }
+    }
+  }
+
   // 致命一击 → 更大更亮
   &.is-critical {
-    animation: anim-impact-flash 0.2s ease-out forwards;
+    animation: anim-impact-flash 0.2s var(--spring) forwards;
 
     &.side-player {
       background: linear-gradient(
         180deg,
-        rgba($cl-attack, 0.5) 0%,
-        rgba($cl-error, 0.15) 40%,
+        rgba(#000, 0.5) 0%,
+        rgba(#000, 0.15) 40%,
         transparent 70%
       );
     }
@@ -838,8 +976,8 @@ $cl-error:   #f87171;   // --color-error
     &.side-opponent {
       background: linear-gradient(
         0deg,
-        rgba($cl-attack, 0.5) 0%,
-        rgba($cl-error, 0.15) 40%,
+        rgba(#000, 0.5) 0%,
+        rgba(#000, 0.15) 40%,
         transparent 70%
       );
     }
@@ -872,27 +1010,193 @@ $cl-error:   #f87171;   // --color-error
   z-index: 2;
 }
 
+// 🆕 HP 条中毒脉冲（配合 .is-dot）
+.ac-hp-bar .ac-hp-fill.is-dot {
+  animation: hp-dot-pulse 1.2s var(--spring) infinite;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right, transparent 0%, var(--color-battle-dot) 100%);
+    opacity: 0.15;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+}
+
+// 🆕 DoT 角标（中毒层数 / DPS，与盾对齐）
+.ac-dot-badge {
+  margin-left: 6px;
+  font-weight: 700;
+  color: var(--color-battle-dot);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  animation: dot-badge-pulse 1.5s var(--spring) infinite;
+}
+
+@keyframes dot-badge-pulse {
+  0%, 100% { opacity: 0.85; }
+  50%      { opacity: 1; }
+}
+
+// 🆕 HoT 角标（缓回 HPS，血量左侧显示）
+.ac-hot-badge {
+  margin-right: 6px;
+  font-weight: 700;
+  color: var(--color-battle-heal);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  animation: hot-badge-pulse 1.5s var(--spring) infinite;
+}
+
+@keyframes hot-badge-pulse {
+  0%, 100% { opacity: 0.85; transform: scale(1); }
+  50%      { opacity: 1; transform: scale(1.05); }
+}
+
+// 🆕 DOT_TICK 中毒跳伤浮动数字
+.ac-hp-dot-tick {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  font-size: clamp(14px, 0.9vw, 20px);
+  font-weight: 900;
+  color: var(--color-battle-dot);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  z-index: 15;
+  animation: dot-tick-float 0.9s var(--spring) forwards;
+}
+
+@keyframes dot-tick-float {
+  0%   { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  70%  { opacity: 0.8; transform: translateX(-50%) translateY(-24px) scale(1.1); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-40px) scale(0.7); }
+}
+
+// 🆕 HOT_TICK 缓回跳治疗浮动数字（绿色上飘）
+.ac-hp-hot-tick {
+  position: absolute;
+  left: 30%;
+  top: -6px;
+  transform: translateX(-50%);
+  font-size: clamp(14px, 0.9vw, 20px);
+  font-weight: 900;
+  color: var(--color-battle-heal);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  z-index: 15;
+  animation: hot-tick-float 0.9s var(--spring) forwards;
+}
+
+@keyframes hot-tick-float {
+  0%   { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  70%  { opacity: 0.8; transform: translateX(-50%) translateY(20px) scale(1.1); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(36px) scale(0.7); }
+}
+
+// 🆕 面板中毒跳伤闪烁（轻于直接攻击闪烁）
+@keyframes anim-panel-dot-tick {
+  0%   { opacity: 0.3; }
+  60%  { opacity: 0.1; }
+  100% { opacity: 0; }
+}
+
+.ac-battle-panel.is-dot-tick {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(ellipse at center,
+      rgba($cl-dot, 0.2) 0%,
+      transparent 60%);
+    animation: anim-panel-dot-tick 0.3s var(--spring) forwards;
+    pointer-events: none;
+    z-index: 5;
+  }
+}
+
+@keyframes hp-dot-pulse {
+  0%, 100% { filter: brightness(1) saturate(1); }
+  50%      { filter: brightness(1.12) saturate(1.3) hue-rotate(30deg); }
+}
+
+// 🆕 HP 条治疗缓回脉冲（配合 .is-hot）
+.ac-hp-bar .ac-hp-fill.is-hot {
+  animation: hp-hot-pulse 1.5s var(--spring) infinite;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to left, transparent 0%, var(--color-battle-heal) 100%);
+    opacity: 0.12;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+}
+
+// HP 条 is-hot + is-dot 同时存在时，使用叠加层
+.ac-hp-bar .ac-hp-fill.is-hot.is-dot {
+  &::after {
+    background:
+      linear-gradient(to left, transparent 0%, var(--color-battle-heal) 100%),
+      linear-gradient(to right, transparent 0%, var(--color-battle-dot) 100%);
+    opacity: 0.12;
+  }
+}
+
+@keyframes hp-hot-pulse {
+  0%, 100% { filter: brightness(1) saturate(1); }
+  50%      { filter: brightness(1.08) saturate(1.1) hue-rotate(-20deg); }
+}
+
+// 🆕 面板 HoT 跳治疗闪烁（绿色柔光）
+@keyframes anim-panel-hot-tick {
+  0%   { opacity: 0.25; }
+  60%  { opacity: 0.08; }
+  100% { opacity: 0; }
+}
+
+.ac-battle-panel.is-hot-tick {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(ellipse at center,
+      rgba($cl-heal, 0.15) 0%,
+      transparent 60%);
+    animation: anim-panel-hot-tick 0.3s var(--spring) forwards;
+    pointer-events: none;
+    z-index: 5;
+  }
+}
+
 /* ─── 屏幕边缘红框（大伤害时）────────────────────────── */
 
 @keyframes anim-edge-danger {
   0%   { box-shadow: inset 0 0 0px rgba(255, 0, 0, 0); }
   20%  { box-shadow: inset 0 0 80px 20px rgba($cl-error, 0.25); }
-  60%  { box-shadow: inset 0 0 60px 15px rgba($cl-error, 0.15); }
+  60%  { box-shadow: inset 0 0 60px 15px rgba(#000, 0.15); }
   100% { box-shadow: inset 0 0 0px rgba(255, 0, 0, 0); }
 }
 
 .ac-edge-danger {
-  animation: anim-edge-danger 0.5s ease-out forwards;
+  animation: anim-edge-danger 0.5s var(--spring) forwards;
 }
 
-/* 🎯 面板受击闪烁 — 英雄面板被命中时红色/金色覆盖层 */
+/* 🎯 面板花色受击闪烁 — ♠💥 ♣💀 ♥❤️ ♦🛡️ */
 @keyframes anim-panel-hit {
   0%   { opacity: 0.5; }
   60%  { opacity: 0.2; }
   100% { opacity: 0; }
 }
 
-.ac-battle-panel.is-hit {
+@mixin panel-hit-variant($color) {
   position: relative;
   &::before {
     content: '';
@@ -900,28 +1204,57 @@ $cl-error:   #f87171;   // --color-error
     inset: 0;
     border-radius: inherit;
     background: radial-gradient(ellipse at center,
-      rgba($cl-attack, 0.35) 0%,
+      rgba($color, 0.35) 0%,
       transparent 70%);
-    animation: anim-panel-hit 0.3s ease-out forwards;
+    animation: anim-panel-hit 0.3s var(--spring) forwards;
     pointer-events: none;
     z-index: 5;
   }
-}
-
-.ac-battle-panel.is-hit-critical {
-  position: relative;
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
+  &.is-hit-critical::before {
     background: radial-gradient(ellipse at center,
       rgba($cl-gold, 0.5) 0%,
-      rgba($cl-attack, 0.2) 40%,
+      rgba($color, 0.2) 40%,
       transparent 70%);
-    animation: anim-panel-hit 0.4s ease-out forwards;
-    pointer-events: none;
-    z-index: 5;
+    animation: anim-panel-hit 0.4s var(--spring) forwards;
+  }
+}
+
+// ♠ ATTACK — 黑色爆炸
+.ac-battle-panel.is-hit-attack { @include panel-hit-variant(#000); }
+
+// ♣ DOT — 绿色毒
+.ac-battle-panel.is-hit-dot { @include panel-hit-variant($cl-dot); }
+
+// ♥ HEAL — 红色治疗
+.ac-battle-panel.is-hit-heal { @include panel-hit-variant($cl-attack); }
+
+// ♦ SHIELD — 蓝色护盾
+.ac-battle-panel.is-hit-shield { @include panel-hit-variant($cl-shield); }
+
+/* 🎯 面板 Emoji 指示器 — 命中时花色 Emoji 从面板中心弹出 */
+@keyframes anim-panel-emoji {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.3); }
+  20%  { opacity: 1; transform: translate(-50%, -50%) scale(1.5); }
+  40%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  70%  { opacity: 0.8; transform: translate(-50%, -60%); }
+  100% { opacity: 0; transform: translate(-50%, -80%) scale(0.6); }
+}
+
+.ac-panel-emoji {
+  position: absolute;
+  pointer-events: none;
+  z-index: 30;
+  font-size: clamp(28px, 2.5vw, 40px);
+  text-shadow:
+    0 0 20px rgba(255, 255, 255, 0.5),
+    0 2px 8px rgba(0, 0, 0, 0.5);
+  animation: anim-panel-emoji 0.7s var(--spring) forwards;
+  line-height: 1;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif;
+
+  &.is-critical {
+    font-size: clamp(36px, 3.2vw, 52px);
+    filter: drop-shadow(0 0 8px rgba($cl-gold, 0.6));
   }
 }
 
@@ -1054,8 +1387,8 @@ $cl-error:   #f87171;   // --color-error
 }
 
 .ac-hit-starburst.is-critical {
-  width: 240px;
-  height: 240px;
+  font-size: clamp(72px, 7vw, 110px);
+  filter: drop-shadow(0 0 8px rgba($cl-gold, 0.6));
   animation: anim-star-burst 0.6s var(--spring) forwards;
 }
 
@@ -1083,8 +1416,8 @@ $cl-error:   #f87171;   // --color-error
   height: 300px;
   background: radial-gradient(ellipse at center,
     rgba($cl-gold, 0.5) 0%,
-    rgba($cl-attack, 0.3) 30%,
+    rgba(#000, 0.3) 30%,
     transparent 60%);
   border-color: rgba($cl-gold, 0.6);
-  animation: anim-slash-ring 0.5s ease-out forwards;
+  animation: anim-slash-ring 0.5s var(--spring) forwards;
 }

@@ -87,7 +87,7 @@
 }
 
 .ac-merged-card-glow {
-  animation: merged-card-glow 1.5s ease-in-out 3;
+  animation: merged-card-glow 1.5s var(--spring) 3;
 }
 
 .ac-fly-card--text {
