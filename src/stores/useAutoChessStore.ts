@@ -37,7 +37,7 @@ export interface AutoChessState {
   shopOptions: [ShopType, ShopType] | null;
 
   opponent: AcSnapshot | null;
-  battleWinner: 'player' | 'opponent' | null;
+  battleWinner: 'player' | 'opponent' | 'draw' | null;
   battleRounds: number;
   /** 战斗结束时双方的剩余 HP（供 HP 进度条展示） */
   battlePlayerHp: number;
@@ -73,7 +73,7 @@ export interface AutoChessState {
   sellCard: (idx: number, fromWarehouse: boolean) => void;
   discardCard: (idx: number, fromWarehouse: boolean) => void;
   setOpponent: (opponent: AcSnapshot) => void;
-  setBattleResult: (winner: 'player' | 'opponent', rounds: number, playerHp: number, opponentHp: number) => void;
+  setBattleResult: (winner: 'player' | 'opponent' | 'draw', rounds: number, playerHp: number, opponentHp: number) => void;
   setPhase: (phase: AutoChessState['phase']) => void;
   setGold: (gold: number) => void;
   setLoading: (loading: boolean) => void;
@@ -126,6 +126,14 @@ export function getMaxSlots(day: number): number {
   return 5; // day === 1
 }
 
+/** 升星：IRON→SILVER→GOLD→RAINBOW，彩虹不能继续升级 */
+function nextRank(rank: AcRank): AcRank | null {
+  if (rank >= AcRank.RAINBOW) return null;
+  if (rank >= AcRank.GOLD) return AcRank.RAINBOW;
+  if (rank >= AcRank.SILVER) return AcRank.GOLD;
+  return AcRank.SILVER;
+}
+
 /**
  * 在开放区间（居中段）内找第一个空位
  * 锁定槽位分布在两边，只有中间段可放牌
@@ -161,7 +169,7 @@ const INITIAL_STATE = {
   hasRefreshedToday: false,
   shopOptions: null as [ShopType, ShopType] | null,
   opponent: null as AcSnapshot | null,
-  battleWinner: null as 'player' | 'opponent' | null,
+  battleWinner: null as 'player' | 'opponent' | 'draw' | null,
   battleRounds: 0,
   battlePlayerHp: 300,
   battleOpponentHp: 300,
@@ -467,9 +475,8 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     if (!card1 || !card2) return false;
     if (card1.suit !== card2.suit || card1.number !== card2.number) return false;
     if (card1.rank !== card2.rank) return false;
-    if (card1.rank >= 8) return false; // 彩虹不能再升
-
-    const newRank = card1.rank === 1 ? 2 : (card1.rank === 2 ? 4 : 8) as typeof card1.rank;
+    const newRank = nextRank(card1.rank);
+    if (!newRank) return false; // 彩虹不能再升
     const mergedCard: AcCard = { ...card1, id: `${card1.id}-merged`, rank: newRank };
 
     const newHand = [...handCards];
@@ -538,7 +545,8 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     // ★ 自动合成：直接合并（无需先将新卡放入手牌再合并）
     // 消费匹配卡 + 商店新卡 → 升星卡，净腾出 1 个槽位
     const matchingCard = handCards[matchIdx]!;
-    const newRank = matchingCard.rank === 1 ? 2 : (matchingCard.rank === 2 ? 4 : 8) as typeof matchingCard.rank;
+    const newRank = nextRank(matchingCard.rank);
+    if (!newRank) return { success: false, merged: false };
     const mergedCard: AcCard = { ...matchingCard, id: `${matchingCard.id}-merged-${Date.now()}`, rank: newRank };
 
     // 移除匹配卡（立即释放一个槽位），放入升星卡
