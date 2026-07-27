@@ -107,3 +107,9 @@
     color: var(--color-text-dim);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-synergy-tooltip {
+    animation: none;
+  }
+}

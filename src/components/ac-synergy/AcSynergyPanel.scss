@@ -91,3 +91,10 @@
     flex-shrink: 0;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-synergy__row {
+    transition: none;
+    &:hover { transform: none; }
+  }
+}
