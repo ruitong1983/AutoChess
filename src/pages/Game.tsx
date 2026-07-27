@@ -766,8 +766,9 @@ export default function GamePage() {
   /** 将卡牌放入玩家的手牌或仓库 */
   const addCardToPlayer = useCallback((card: AcCard) => {
     const s = useAutoChessStore.getState();
-    // 先尝试放入手牌空位
-    const emptyHandIdx = s.handCards.findIndex(c => c === null);
+    // 先尝试放入手牌空位（使用 findOpenSlot 确保不放入锁定槽位）
+    const maxSlots = getMaxSlots(s.currentDay);
+    const emptyHandIdx = findOpenSlot(s.handCards, maxSlots);
     if (emptyHandIdx !== -1) {
       const newHand = [...s.handCards];
       newHand[emptyHandIdx] = card;
@@ -785,15 +786,15 @@ export default function GamePage() {
   /** 萃取操作 */
   const handleExtract = useCallback(async (card: AcCard) => {
     const extractBefore = gameLogger.captureState(getState);
-    const s = useAutoChessStore.getState();
     setIsTransforming(true);
     SoundManager.play('shop.extract');
     try {
       const result = await fetchExtract({ card, ownedCards: getOwnedCards() });
-      // 扣除金币
+      // 使用 API 返回后的最新快照扣金，避免异步间隙内 gold 变更导致覆盖
+      const currentGold = useAutoChessStore.getState().gold;
       const fee = card.rank;
-      useAutoChessStore.setState({ gold: s.gold - fee });
-      // 移除原卡
+      useAutoChessStore.setState({ gold: currentGold - fee });
+      // 使用最新快照查找卡牌位置
       removeCardById(card.id);
       // 展示结果
       setExtractResult([result.cardA, result.cardB]);
@@ -813,15 +814,15 @@ export default function GamePage() {
   /** 融合操作 */
   const handleFuse = useCallback(async (cardA: AcCard, cardB: AcCard) => {
     const fuseBefore = gameLogger.captureState(getState);
-    const s = useAutoChessStore.getState();
     setIsTransforming(true);
     SoundManager.play('shop.fuse');
     try {
       const result = await fetchFuse({ cardA, cardB, ownedCards: getOwnedCards() });
-      // 扣除金币
+      // 使用 API 返回后的最新快照
+      const currentGold = useAutoChessStore.getState().gold;
       const fee = cardA.rank * 2;
-      useAutoChessStore.setState({ gold: s.gold - fee });
-      // 移除两张原卡
+      useAutoChessStore.setState({ gold: currentGold - fee });
+      // 使用最新快照查找卡牌位置
       removeCardById(cardA.id);
       removeCardById(cardB.id);
       // 展示结果
@@ -1142,7 +1143,7 @@ export default function GamePage() {
     const s = getState();
     const card = s.handCards[idx];
     if (!card) return;
-    const detail = computeCardDetail(s.handCards, idx);
+    const detail = computeCardDetail(s.handCards, idx, s.activeSynergies);
     if (!detail) return;
     const rect = document.querySelector(`[data-index="${idx}"]`)?.getBoundingClientRect();
     const x = rect ? rect.right + 8 : 200;
@@ -1182,7 +1183,7 @@ export default function GamePage() {
         leftPanel={
           battlePhase === 'settle' && store.battleWinner ? (
             <AcBattleSettlement
-              winner={store.battleWinner}
+              winner={(store.battleWinner ?? 'player') as 'player' | 'opponent'}
               events={battleEvents ?? []}
               totalTime={totalBattleTime}
               playerCards={store.handCards}
