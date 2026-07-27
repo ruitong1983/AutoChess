@@ -129,6 +129,10 @@ export default function GamePage() {
     const initialRemaining = useAutoChessStore.getState().eventsRemaining;
     const initialTrack = resolvePhaseBGM(initialPhase, initialRemaining) ?? 'shop_am';
     SoundManager.playBGM(initialTrack);
+
+    return () => {
+      SoundManager.destroy();
+    };
   }, []);
 
   // ─── 初始化 ─────────────────────────────────────
