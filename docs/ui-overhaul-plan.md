@@ -490,7 +490,7 @@ function playVictoryAnimation(winningCardsRefs: HTMLDivElement[]) {
 | 特效 | 实现方式 | 效果 |
 |------|---------|------|
 | 开场卡牌弹射 | GSAP stagger from below | 卡牌从底部依次弹入位置，弹性结束 |
-| CD 圆环 | SVG circle stroke-dashoffset（已有）| 保持改进 |
+| CD 进度条（水位） | CSS scaleY 自下而上填充 | 替换旧 SVG 圆环 |
 | 触发脉冲 | CSS keyframe + GSAP timeline | 卡牌放大 + 辉光 + 对方 HUD 震动 |
 | 浮字 | 现有 float-up 动画, 改用 spring curve | 治疗效果绿、攻击红、护盾蓝、DoT 橙 |
 | HP 变化 | GSAP 驱动数值动画 | 数字逐帧变化 + 进度条弹性过渡 |

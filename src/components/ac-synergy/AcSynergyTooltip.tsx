@@ -56,6 +56,18 @@ export function AcSynergyTooltip({ synergy, x, y }: Props) {
         ⭐ 总星数: {synergy.totalStars}
       </div>
 
+      {synergy.activeHandRankBonuses.length > 0 && (
+        <div className="ac-synergy-tooltip__hooks">
+          <div className="ac-synergy-tooltip__hooks-title">⚡ 牌型挂钩</div>
+          {synergy.activeHandRankBonuses.map((h, i) => (
+            <div key={i} className={`ac-synergy-tooltip__hook ${h.isActive ? 'is-active' : ''}`}>
+              <span className="ac-synergy-tooltip__hook-icon">{h.isActive ? '✅' : '☐'}</span>
+              <span className="ac-synergy-tooltip__hook-text">{h.description}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {synergy.hasAceBreak && (
         <div className="ac-synergy-tooltip__ace">
           🃏 {synergy.icon}A 已激活质变效果

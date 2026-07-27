@@ -14,7 +14,7 @@ import { resolveBattle } from './battle-resolver.js';
 import { evaluateWindows } from './hand-evaluator.js';
 import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCards } from './shop-generator.js';
 import { appendLog, logRouter } from './log-service.js';
-import type { AcCard } from '../types/card.js';
+import type { AcCard, HeroId } from '../types/card.js';
 import type { ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ExtractRequest, FuseRequest } from '../types/protocol.js';
 
 const app = express();
@@ -57,8 +57,8 @@ app.post('/api/auto-chess/battle', (req, res) => {
       return;
     }
     const battleResult = resolveBattle(playerCards, opponentCards, undefined, {
-      playerHeroId: playerHeroId as any,
-      opponentHeroId: opponentHeroId as any,
+      playerHeroId: playerHeroId as HeroId,
+      opponentHeroId: opponentHeroId as HeroId,
     });
     const playerWindows = evaluateWindows(playerCards);
     const opponentWindows = evaluateWindows(opponentCards);
@@ -120,12 +120,12 @@ app.post('/api/auto-chess/shop', (req, res) => {
 /** 获取今日可选商店选项 */
 app.post('/api/shop/options', (req, res) => {
   try {
-    const { day } = req.body as ShopOptionsRequest;
+    const { day, eventIndex } = req.body as ShopOptionsRequest;
     if (typeof day !== 'number' || day < 1) {
       res.status(400).json({ error: '天数必须 >= 1' });
       return;
     }
-    const options = getTodayOptions(day);
+    const options = getTodayOptions(day, eventIndex ?? 0);
     res.json({ options, day } satisfies ShopOptionsResponse);
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });

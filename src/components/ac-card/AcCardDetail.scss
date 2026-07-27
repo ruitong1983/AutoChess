@@ -1,4 +1,4 @@
-/* ─── 卡牌详情弹出面板（Apple 毛玻璃风格）─────────── */
+/* ─── 卡牌详情弹出面板（v2: 流派+位置版） ───────── */
 
 .ac-card-detail {
   position: fixed;
@@ -26,7 +26,6 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-/* 第一行：卡牌身份 */
 .ac-card-detail__identity {
   display: flex;
   align-items: center;
@@ -36,7 +35,6 @@
 .ac-card-detail__suit {
   font-size: clamp(18px, 1.2vw, 24px);
   line-height: 1;
-
   &.suit-heart { color: var(--color-heart); }
   &.suit-diamond { color: var(--color-diamond); }
   &.suit-spade { color: var(--color-spade); }
@@ -58,7 +56,6 @@
   color: var(--color-gold, #fbbf24);
 }
 
-/* 第二行：最终数值 + CD（大字突出） */
 .ac-card-detail__final {
   display: flex;
   align-items: center;
@@ -73,25 +70,10 @@
   border-radius: 8px;
   letter-spacing: 0.02em;
 
-  &.effect-heal {
-    color: var(--color-battle-heal, #34d399);
-    background: rgba(52, 211, 153, 0.12);
-  }
-
-  &.effect-shield {
-    color: var(--color-battle-shield, #60a5fa);
-    background: rgba(96, 165, 250, 0.12);
-  }
-
-  &.effect-attack {
-    color: var(--color-primary, #ff7a8a);
-    background: rgba(255, 122, 138, 0.12);
-  }
-
-  &.effect-dot {
-    color: var(--color-battle-dot, #a78bfa);
-    background: rgba(167, 139, 250, 0.12);
-  }
+  &.effect-heal { color: var(--color-battle-heal, #34d399); background: rgba(52, 211, 153, 0.12); }
+  &.effect-shield { color: var(--color-battle-shield, #60a5fa); background: rgba(96, 165, 250, 0.12); }
+  &.effect-attack { color: var(--color-primary, #ff7a8a); background: rgba(255, 122, 138, 0.12); }
+  &.effect-dot { color: var(--color-battle-dot, #a78bfa); background: rgba(167, 139, 250, 0.12); }
 }
 
 .ac-card-detail__cd {
@@ -105,10 +87,7 @@
 
 .ac-card-detail__section {
   margin-bottom: 10px;
-
-  &:last-child {
-    margin-bottom: 0;
-  }
+  &:last-child { margin-bottom: 0; }
 }
 
 .ac-card-detail__section-title {
@@ -119,90 +98,110 @@
   letter-spacing: 0.02em;
 }
 
-/* ─── 窗口牌型（横向一行） ──────────────────────────── */
-
-.ac-card-detail__windows {
-  display: flex;
-  flex-direction: row;
-  gap: 5px;
+.ac-card-detail__empty {
+  font-size: var(--font-mini);
+  color: var(--color-text-dim);
+  opacity: 0.5;
+  padding: 4px 0;
 }
 
-.ac-card-detail__window {
+/* ─── 流派贡献 ────────────────────────────────────── */
+
+.ac-card-detail__synergies {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ac-card-detail__synergy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.ac-card-detail__synergy-header {
   display: flex;
   align-items: center;
-  padding: 3px 9px;
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.04);
-  transition: background 0.2s var(--spring, cubic-bezier(0.32, 0.72, 0, 1)),
-              border-color 0.2s var(--spring),
-              box-shadow 0.2s var(--spring);
-
-  &.is-centered {
-    background: rgba(255, 122, 138, 0.12);
-    border: 1px solid rgba(255, 122, 138, 0.25);
-    box-shadow: 0 0 8px rgba(255, 122, 138, 0.1);
-  }
+  gap: 4px;
 }
 
-.ac-card-detail__window-type {
-  font-size: clamp(12px, 0.7vw, 14px);
+.ac-card-detail__synergy-icon {
+  font-size: clamp(14px, 0.8vw, 18px);
+}
+
+.ac-card-detail__synergy-name {
+  font-size: var(--font-small);
   font-weight: 600;
-  color: var(--color-text, #eee);
+  flex: 1;
 }
 
-/* ─── 战斗数值 ──────────────────────────────────────── */
+.ac-card-detail__synergy-tier {
+  font-size: var(--font-mini);
+  color: var(--color-gold);
+}
 
-.ac-card-detail__stats {
+.ac-card-detail__synergy-progress {
+  font-size: var(--font-mini);
+  color: var(--color-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-card-detail__synergy-hooks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin-top: 2px;
+}
+
+.ac-card-detail__hook-tag {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 215, 0, 0.08);
+  color: var(--color-gold);
+}
+
+/* ─── 位置信息 ────────────────────────────────────── */
+
+.ac-card-detail__position {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-/* 计算公式行：数值 × 星级 × 倍率 = 结果 */
-.ac-card-detail__formula {
+.ac-card-detail__position-item {
+  font-size: var(--font-small);
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(255, 122, 138, 0.06);
+  color: var(--color-text);
+}
+
+/* ─── 效果摘要 ────────────────────────────────────── */
+
+.ac-card-detail__summary {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   padding: 6px 0;
-  font-size: clamp(14px, 0.9vw, 18px);
-  font-weight: 700;
 }
 
-.ac-card-detail__formula-op {
-  color: var(--color-text-dim, #666);
-  font-weight: 400;
+.ac-card-detail__summary-text {
+  font-size: var(--font-small);
+  color: var(--color-text-dim);
+  font-weight: 500;
 }
 
-.ac-card-detail__formula-base {
-  color: var(--color-text, #eee);
-}
-
-.ac-card-detail__formula-mult {
-  font-family: monospace;
-  color: var(--color-gold, #fbbf24);
-}
-
-.ac-card-detail__formula-result {
-  font-size: clamp(20px, 1.3vw, 26px);
+.ac-card-detail__summary-result {
+  font-size: clamp(18px, 1.2vw, 24px);
   font-weight: 900;
-  padding: 0 8px;
 
   &.effect-heal { color: var(--color-battle-heal, #34d399); }
   &.effect-shield { color: var(--color-battle-shield, #60a5fa); }
   &.effect-attack { color: var(--color-primary, #ff7a8a); }
   &.effect-dot { color: var(--color-battle-dot, #a78bfa); }
 }
-
-/* 元信息行：CD */
-.ac-card-detail__stats-meta {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 2px;
-}
-
-.ac-card-detail__stats-meta .ac-card-detail__cd {
-  font-size: clamp(14px, 0.9vw, 18px);
-}
-

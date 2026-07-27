@@ -69,10 +69,10 @@ export function fetchShop(day: number, ownedCards: OwnedCardInfo[] = []): Promis
 // ─── 商店多店型系统 ──────────────────────────────────
 
 /** 获取今日可选商店选项 */
-export function fetchShopOptions(day: number): Promise<ShopOptionsResponse> {
+export function fetchShopOptions(day: number, eventIndex = 0): Promise<ShopOptionsResponse> {
   return request<ShopOptionsResponse>(AC_API_PATHS.SHOP_OPTIONS, {
     method: 'POST',
-    body: JSON.stringify({ day } satisfies ShopOptionsRequest),
+    body: JSON.stringify({ day, eventIndex } satisfies ShopOptionsRequest),
   });
 }
 

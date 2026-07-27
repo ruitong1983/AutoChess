@@ -85,7 +85,7 @@ src/
     ac-preview/       # 窗口牌型预览
     ac-header/        # 顶栏
     ac-layout/        # 三栏布局容器
-    ac-settings/      # 设置面板
+    ac-synergy/       # 流派面板（左栏常驻 + 悬停详情 Tooltip）
   hooks/              # 自定义 React Hooks
     useKeyboardShortcuts.ts
     useDragAndDrop.ts

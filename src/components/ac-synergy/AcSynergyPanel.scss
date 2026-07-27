@@ -26,7 +26,8 @@
   }
 
   &__row {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
     align-items: center;
     gap: clamp(4px, 0.3vw, 8px);
     padding: clamp(4px, 0.3vw, 6px) clamp(6px, 0.4vw, 10px);
@@ -89,6 +90,26 @@
   &__check {
     font-size: clamp(10px, 0.6vw, 13px);
     flex-shrink: 0;
+  }
+
+  &__hooks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    margin-top: 2px;
+    padding-left: calc(clamp(18px, 1.2vw, 24px) + clamp(4px, 0.3vw, 8px));
+    grid-column: 1 / -1;
+  }
+
+  &__hook {
+    font-size: var(--font-mini);
+    color: rgba(255, 255, 255, 0.2);
+    transition: color 0.2s var(--spring);
+    letter-spacing: 0;
+
+    &.is-active {
+      color: var(--color-gold);
+    }
   }
 }
 

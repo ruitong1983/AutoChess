@@ -87,6 +87,40 @@
     color: var(--color-text-dim);
   }
 
+  &__hooks {
+    margin-bottom: 8px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  &__hooks-title {
+    font-size: var(--font-mini);
+    font-weight: 600;
+    color: var(--color-text-dim);
+    margin-bottom: 4px;
+  }
+
+  &__hook {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 0;
+    font-size: var(--font-mini);
+
+    &.is-active { color: var(--color-gold); }
+  }
+
+  &__hook-icon {
+    width: 14px;
+    flex-shrink: 0;
+    text-align: center;
+    font-size: 10px;
+  }
+
+  &__hook-text {
+    color: var(--color-text-dim);
+  }
+
   &__ace {
     margin-bottom: 6px;
     color: var(--color-gold);

@@ -59,7 +59,7 @@ const COLOR_TOKENS: ColorToken[] = [
   // 战斗
   { name: 'Battle Heal',   var: '--color-battle-heal',   category: '战斗',   desc: '#34d399 — 💚' },
   { name: 'Battle Shield', var: '--color-battle-shield', category: '战斗',   desc: '#60a5fa — 🔵' },
-  { name: 'Battle DoT',    var: '--color-battle-dot',    category: '战斗',   desc: '#a78bfa — 🟣' },
+  { name: 'Battle DoT',    var: '--color-battle-dot',    category: '战斗',   desc: '#34d399 — 🟢' },
 ];
 
 const FONT_TOKENS: TokenItem[] = [

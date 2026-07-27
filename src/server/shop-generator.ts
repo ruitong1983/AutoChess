@@ -64,7 +64,7 @@ function getShopOptionsForDay(day: number): [ShopType, ShopType] {
  * Day 1 直接随机选 2 个已解锁店型
  * Day 2+ 排除昨日出现的店型，避免重复
  */
-export function getTodayOptions(day: number): [ShopType, ShopType] {
+export function getTodayOptions(day: number, _eventIndex?: number): [ShopType, ShopType] {
   const unlocked = getUnlockedShops(day);
   if (day <= 1) return getShopOptionsForDay(1);
   const yesterdayOptions = getTodayOptions(day - 1);

@@ -5,26 +5,11 @@
  */
 import { evaluateWindows } from '../../server/hand-evaluator.js';
 import { HAND_TYPE_NAMES_CN } from '../../types/golem.js';
-import type { OverflowRule } from '../../types/golem.js';
 import type { AcCard } from '../../types/card.js';
 import './AcHandPreview.scss';
 
 export interface AcHandPreviewProps {
   cards: AcCard[];
-}
-
-/** 溢出规则 → 中文标签 */
-function getOverflowLabel(rule: OverflowRule): string {
-  switch (rule.type) {
-    case 'adjacent': return `↔×${rule.multiplier}`;
-    case 'even':     return `偶×${rule.multiplier}`;
-    case 'odd':      return `奇×${rule.multiplier}`;
-    case 'range':    return `(${rule.rangeMin},${rule.rangeMax})×${rule.multiplier}`;
-    case 'suit': {
-      const symbol = rule.suit === 'spade' ? '♠' : rule.suit === 'heart' ? '♥' : rule.suit === 'diamond' ? '♦' : '♣';
-      return `${symbol}×${rule.multiplier}`;
-    }
-  }
 }
 
 /** 牌型关键牌数量标签 */
@@ -60,9 +45,6 @@ export function AcHandPreview({ cards }: AcHandPreviewProps) {
             <span className="ac-preview__window-num">窗{i + 1}</span>
             <span className="ac-preview__window-type">{HAND_TYPE_NAMES_CN[w.handType]}</span>
             <span className="ac-preview__window-mult">×{w.multiplier}</span>
-            {w.overflowRule && (
-              <span className="ac-preview__overflow">{getOverflowLabel(w.overflowRule)}</span>
-            )}
             {w.keyCardWindowIndices.length > 0 && (
               <span className="ac-preview__keys">{getKeyLabel(w.keyCardWindowIndices.length)}</span>
             )}
