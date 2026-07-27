@@ -46,10 +46,10 @@ export const HAND_TYPE_NAMES_CN: Record<AcHandType, string> = {
   [AcHandType.ROYAL_FLUSH]: '皇家同花顺',
 };
 
-/** 溢出规则类型 */
+/** @deprecated v2: 溢出系统已移除，由各流派内建牌型挂钩替代 */
 export type OverflowRuleType = 'adjacent' | 'even' | 'odd' | 'range' | 'suit';
 
-/** 溢出规则定义（纯数据，无逻辑） */
+/** @deprecated v2: 溢出系统已移除 */
 export interface OverflowRule {
   type: OverflowRuleType;
   multiplier: number;
@@ -69,8 +69,6 @@ export interface WindowResult {
   cards: import('./card.js').AcCard[];
   /** 窗口内关键牌在该窗口中的偏移索引（0-4） */
   keyCardWindowIndices: number[];
-  /** 溢出规则（null = 无溢出） */
-  overflowRule: OverflowRule | null;
 }
 
 // ─── 战斗状态 ──────────────────────────────────
@@ -90,12 +88,22 @@ export interface HeroBattleState {
   hp: number;
   shield: number;
   dotStack: DotStack[];
+  hotStack: HotStack[];
+  /** 无敌截止时间（战斗时间），仅玩家端生效 */
+  invincibleUntil?: number;
 }
 
 /** 单层 DoT */
 export interface DotStack {
   sourceCardId: string;
   damagePerSecond: number;
+  remainingDuration: number;
+}
+
+/** 单层 HoT（治疗缓回） */
+export interface HotStack {
+  sourceCardId: string;
+  healPerSecond: number;
   remainingDuration: number;
 }
 
@@ -108,18 +116,34 @@ export interface BattleEvent {
   source: 'player' | 'opponent';
 }
 
-/** 战斗状态快照（用于前端 HP/护盾 动画） */
+/** 战斗状态快照（用于前端 HP/护盾/中毒/治疗缓回 动画） */
 export interface StateSnapshot {
   time: number;
   playerHp: number;
   opponentHp: number;
   playerShield: number;
   opponentShield: number;
+  /** 玩家当前中毒层数 */
+  playerDotStacks: number;
+  /** 对手当前中毒层数 */
+  opponentDotStacks: number;
+  /** 玩家中毒总 DPS */
+  playerDotDps: number;
+  /** 对手中毒总 DPS */
+  opponentDotDps: number;
+  /** 玩家 HoT 层数 */
+  playerHotStacks: number;
+  /** 对手 HoT 层数 */
+  opponentHotStacks: number;
+  /** 玩家 HoT 总 HPS */
+  playerHotHps: number;
+  /** 对手 HoT 总 HPS */
+  opponentHotHps: number;
 }
 
 /** 战斗结果 */
 export interface BattleResult {
-  winner: 'player' | 'opponent';
+  winner: 'player' | 'opponent' | 'draw';
   playerFinalHp: number;
   opponentFinalHp: number;
   totalTime: number;

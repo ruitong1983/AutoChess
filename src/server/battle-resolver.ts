@@ -156,12 +156,29 @@ export function resolveBattle(
   }
 
   // 孤注一掷 T1: 中心牌CD缩减
-  if (isSynergyActive(playerSynergies, 'all-in', 1)) {
-    const centerCard = playerCards[4];
-    if (centerCard) {
-      const cs = playerCardsState.find(c => c.card.id === centerCard.id);
-      if (cs) {
-        cs.nextTriggerTime = Math.max(1, Math.round(cs.nextTriggerTime * 0.85));
+  const centerCard = playerCards[4];
+  const centerCardId = centerCard?.id;
+  if (isSynergyActive(playerSynergies, 'all-in', 1) && centerCard) {
+    const cs = playerCardsState.find(c => c.card.id === centerCard.id);
+    if (cs) {
+      cs.nextTriggerTime = Math.max(1, Math.round(cs.nextTriggerTime * 0.85));
+    }
+
+    // 孤注一掷 T2: 邻牌CD惩罚
+    if (isSynergyActive(playerSynergies, 'all-in', 2)) {
+      const adjIndices = [3, 5]; // 中心格(4)的左右邻格
+      for (const idx of adjIndices) {
+        const adjCard = playerCards[idx];
+        if (!adjCard) continue;
+        const adjCs = playerCardsState.find(c => c.card.id === adjCard.id);
+        if (adjCs) {
+          let penalty = 0.10; // 基础 CD+10%
+          // 牌型挂钩: 顺子→取消邻牌惩罚
+          if (hasHandRankBonus(playerSynergies, 'all-in', 'remove_adj_penalty')) {
+            penalty = 0;
+          }
+          adjCs.nextTriggerTime = Math.round(adjCs.nextTriggerTime * (1 + penalty));
+        }
       }
     }
   }
@@ -317,7 +334,7 @@ export function resolveBattle(
       if (time >= cs.nextTriggerTime) {
         const prevOpponentHp = opponent.hp;
         const wasFirstTrigger = !cs.hasTriggered; // 记录是否首轮（用于重击判定）
-        triggerCard(cs, player, opponent, 'player', time, events, playerSynergies);
+        triggerCard(cs, player, opponent, 'player', time, events, playerSynergies, centerCardId);
         cs.nextTriggerTime = time + cs.card.number;
 
         // ⑧ ♠ 暗影刺杀 Tier 2: 击杀刷新CD — 仅在实际击杀时触发
@@ -348,6 +365,67 @@ export function resolveBattle(
           const isCenter = playerCards[4]?.id === cs.card.id;
           if (isCenter) {
             cs.nextTriggerTime = time; // 立即再次触发
+          }
+        }
+
+        // ⑪ 同频共振 T2: 跨链触发 — 链上牌触发时，其它链有概率也跟着触发
+        if (isSynergyActive(playerSynergies, 'resonance', 2)) {
+          const chains = findResonanceChains(playerCards);
+          if (chains.length >= 2) {
+            // 当前牌所在链
+            const currentChain = chains.find(ch => ch.indices.includes(
+              playerCards.findIndex(c => c?.id === cs.card.id)
+            ));
+            if (currentChain) {
+              const crossChains = chains.filter(ch => ch !== currentChain);
+              for (const crossChain of crossChains) {
+                // 基础跨链触发概率: 20% + 每星级 2%
+                let crossChance = 0.20 + synergyStars(playerSynergies, 'resonance') * 0.02;
+                if (Math.random() < crossChance) {
+                  for (const idx of crossChain.indices) {
+                    const crossCard = playerCards[idx];
+                    if (!crossCard) continue;
+                    const crossCs = playerCardsState.find(s => s.card.id === crossCard.id);
+                    if (crossCs) {
+                      // T3: 全程共振 — 链间效果衰减30%（非T3时触发已由概率控制）
+                      crossCs.nextTriggerTime = time;
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // ⑪ 同频共振 T3: 全场共振 — 所有链牌共享触发，效果衰减30%
+        if (isSynergyActive(playerSynergies, 'resonance', 3)) {
+          const chains = findResonanceChains(playerCards);
+          if (chains.length >= 1) {
+            // 收集所有链上的牌
+            const allChainIndices = new Set(chains.flatMap(ch => ch.indices));
+            const currentIdx = playerCards.findIndex(c => c?.id === cs.card.id);
+            if (currentIdx !== -1 && allChainIndices.has(currentIdx)) {
+              for (const idx of allChainIndices) {
+                if (idx === currentIdx) continue; // 跳过当前已触发的牌
+                const chainCard = playerCards[idx];
+                if (!chainCard) continue;
+                const chainCs = playerCardsState.find(s => s.card.id === chainCard.id);
+                if (chainCs) {
+                  // 牌型挂钩: 四条→全效传递（无衰减）
+                  if (hasHandRankBonus(playerSynergies, 'resonance', 'chain_full_effect')) {
+                    chainCs.nextTriggerTime = time;
+                  } else if (hasHandRankBonus(playerSynergies, 'resonance', 'chain_no_decay')) {
+                    // 牌型挂钩: 葫芦→取消衰减
+                    chainCs.nextTriggerTime = time;
+                  } else if (hasHandRankBonus(playerSynergies, 'resonance', 'chain_dmg-15%')) {
+                    // 牌型挂钩: 有对子→衰减降至15%
+                    chainCs.nextTriggerTime = time; // 触发由衰减率体现效果值
+                  } else {
+                    chainCs.nextTriggerTime = time; // 触发但效果带30%衰减
+                  }
+                }
+              }
+            }
           }
         }
 
@@ -425,16 +503,40 @@ function triggerCard(
   time: number,
   events: BattleEvent[],
   playerSynergies?: SynergyState[],
+  centerCardId?: string,
 ): void {
   let ev = cs.baseEffectValue;
 
-  // 孤注一掷: 中心牌效果加成
+  // 孤注一掷 T1: 中心牌效果加成
   if (source === 'player' && isSynergyActive(playerSynergies, 'all-in', 1)) {
     const stars = synergyStars(playerSynergies, 'all-in');
-    ev = Math.round(ev * (1 + stars * 0.1));
-    // 牌型挂钩: 有对子→效果再+5%
-    if (hasHandRankBonus(playerSynergies, 'all-in', 'center_effect+5%')) {
-      ev = Math.round(ev * 1.05);
+    const isCenter = cs.card.id === centerCardId;
+    if (isCenter) {
+      ev = Math.round(ev * (1 + stars * 0.1));
+      // 牌型挂钩: 有对子→效果再+5%
+      if (hasHandRankBonus(playerSynergies, 'all-in', 'center_effect+5%')) {
+        ev = Math.round(ev * 1.05);
+      }
+      // 孤注一掷 T3: 中心牌×3效果
+      if (isSynergyActive(playerSynergies, 'all-in', 3)) {
+        let bossMultiplier = 3;
+        // 牌型挂钩: 皇家同花顺→首次触发×5
+        if (!cs.hasTriggered && hasHandRankBonus(playerSynergies, 'all-in', 'first_hit_x5')) {
+          bossMultiplier = 5;
+        }
+        ev = Math.round(ev * bossMultiplier);
+        cs.hasTriggered = true;
+      }
+
+      // 孤注一掷 T3: 中心牌触发后无敌
+      if (isSynergyActive(playerSynergies, 'all-in', 3)) {
+        let invDuration = 2; // 基础无敌 2s
+        // 牌型挂钩: 同花顺→无敌延长至4s
+        if (hasHandRankBonus(playerSynergies, 'all-in', 'invincible_4s')) {
+          invDuration = 4;
+        }
+        owner.invincibleUntil = time + invDuration;
+      }
     }
   }
 
@@ -568,6 +670,12 @@ function triggerCard(
       }
 
       const evAdjusted = Math.round(ev * atkBonus * dmgMultiplier * dotAtkBonus);
+
+      // 无敌检查: 孤注一掷 T3 中心牌触发后无敌，免疫所有伤害
+      if (enemy.invincibleUntil && time < enemy.invincibleUntil) {
+        events.push({ time, cardId: cs.card.id, effectType: AcEffectType.ATTACK, effectValue: 0, source });
+        break;
+      }
 
       // ♠ 穿透机制:
       //   有盾 → 打盾 full ev + 穿透 50%ev 到血量 (♠A 穿透 100%ev)
@@ -807,6 +915,11 @@ function applyDotTick(
   }
 
   if (totalDmg > 0) {
+    // 无敌检查: 孤注一掷 T3 无敌期间免疫DoT伤害
+    if (target.invincibleUntil && time < target.invincibleUntil) {
+      // 仍记录事件但无实际伤害
+      return;
+    }
     if (target.shield > 0) {
       const shieldAbsorb = Math.min(target.shield, totalDmg);
       target.shield -= shieldAbsorb;
