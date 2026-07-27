@@ -16,6 +16,7 @@ function makeRow(overrides: Partial<AcSnapshotRow> = {}): AcSnapshotRow {
     warehouse: overrides.warehouse ?? '[]',
     is_bot: overrides.is_bot ?? 0,
     created_at: overrides.created_at ?? Date.now(),
+    hero_id: overrides.hero_id ?? null,
   };
 }
 

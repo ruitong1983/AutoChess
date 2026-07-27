@@ -23,6 +23,7 @@ export interface MatchOpponent {
   day: number;
   handCards: AcCard[];
   isBot: boolean;
+  heroId?: string | null;
 }
 
 export interface MatchResult {
@@ -49,6 +50,7 @@ function rowToOpponent(row: AcSnapshotRow): MatchOpponent | null {
       day: row.day,
       handCards,
       isBot: row.is_bot === 1,
+      heroId: row.hero_id,
     };
   } catch {
     return null;
@@ -117,7 +119,7 @@ export function findMatch(playerId: string, day: number): MatchResult {
 
   return {
     matched: false,
-    opponent: { id: '', playerId: '', heroName: '', day: 0, handCards: [], isBot: true },
+    opponent: { id: '', playerId: '', heroName: '', day: 0, handCards: [], isBot: true, heroId: null },
   };
 }
 

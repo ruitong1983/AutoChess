@@ -16,6 +16,7 @@ export interface AcSnapshotData {
   heroName: string;
   isBot: boolean;
   createdAt: number;
+  heroId?: string | null;
 }
 
 // ─── 初始化 ─────────────────────────────────────────
@@ -57,6 +58,7 @@ function seedBotPool(count: number): void {
     warehouseCards: s.warehouseCards,
     heroName: s.heroName,
     isBot: true,
+    heroId: s.heroId ?? null,
   }));
   AcSnapshotDB.bulkInsert(rows);
   console.log(`[ac-snapshot] 已播种 ${count} 个 Bot 玩家、${rows.length} 个 Bot 快照（第 1 天 5 张，第 2 天 7 张，第 3 天起 9 张）`);
@@ -71,6 +73,7 @@ export const SnapshotService = {
     day: number,
     handCards: AcCard[],
     warehouseCards: AcCard[],
+    heroId?: string | null,
   ): void {
     if (day < 1) return;
     AcSnapshotDB.upsert({
@@ -81,6 +84,7 @@ export const SnapshotService = {
       warehouseCards,
       heroName: playerName,
       isBot: false,
+      heroId: heroId ?? null,
     });
     console.log(`[ac-snapshot] 玩家 ${playerName} 第 ${day} 天快照已保存`);
   },
@@ -98,6 +102,7 @@ export const SnapshotService = {
       heroName: row.hero_name,
       isBot: row.is_bot === 1,
       createdAt: row.created_at,
+      heroId: row.hero_id,
     }));
   },
 
@@ -111,6 +116,7 @@ export const SnapshotService = {
         warehouseCards: s.warehouseCards,
         heroName: s.heroName,
         isBot: true,
+        heroId: s.heroId ?? null,
       }))
     );
     console.log(`[ac-snapshot] Bot 池已刷新，${count * 10} 个快照`);

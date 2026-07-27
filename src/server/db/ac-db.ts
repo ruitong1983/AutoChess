@@ -20,6 +20,7 @@ export interface AcSnapshotRow {
   hero_name: string;
   is_bot: number;       // 0/1
   created_at: number;
+  hero_id: string | null;
 }
 
 export interface AcUserRow {
@@ -97,6 +98,13 @@ export function initAcTables(): void {
         updated_at  INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
       );
     `);
+
+    // 迁移 v2: 新增 hero_id 列（如果不存在）
+    try {
+      db.exec('ALTER TABLE ac_snapshots ADD COLUMN hero_id TEXT DEFAULT NULL');
+    } catch {
+      // 列已存在，忽略
+    }
   } finally {
     db.close();
   }
@@ -109,21 +117,24 @@ export const AcSnapshotDB = {
     id: string; playerId: string; day: number;
     handCards: unknown[]; warehouseCards: unknown[];
     heroName: string; isBot: boolean;
+    heroId?: string | null;
   }): void {
     const db = getDb();
     try {
       db.prepare(`
-        INSERT INTO ac_snapshots (id, player_id, day, hand_cards, warehouse, hero_name, is_bot)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO ac_snapshots (id, player_id, day, hand_cards, warehouse, hero_name, is_bot, hero_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           hand_cards = excluded.hand_cards,
           warehouse = excluded.warehouse,
           hero_name = excluded.hero_name,
+          hero_id = excluded.hero_id,
           created_at = unixepoch
       `).run(
         snapshot.id, snapshot.playerId, snapshot.day,
         JSON.stringify(snapshot.handCards), JSON.stringify(snapshot.warehouseCards),
         snapshot.heroName, snapshot.isBot ? 1 : 0,
+        snapshot.heroId ?? null,
       );
     } finally {
       db.close();
@@ -202,18 +213,20 @@ export const AcSnapshotDB = {
     id: string; playerId: string; day: number;
     handCards: unknown[]; warehouseCards: unknown[];
     heroName: string; isBot: boolean;
+    heroId?: string | null;
   }>): void {
     const db = getDb();
     try {
       const insert = db.prepare(`
-        INSERT OR REPLACE INTO ac_snapshots (id, player_id, day, hand_cards, warehouse, hero_name, is_bot)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT OR REPLACE INTO ac_snapshots (id, player_id, day, hand_cards, warehouse, hero_name, is_bot, hero_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const tx = db.transaction((rows: typeof snapshots) => {
         for (const s of rows) {
           insert.run(s.id, s.playerId, s.day,
             JSON.stringify(s.handCards), JSON.stringify(s.warehouseCards),
-            s.heroName, s.isBot ? 1 : 0);
+            s.heroName, s.isBot ? 1 : 0,
+            s.heroId ?? null);
         }
       });
       tx(snapshots);

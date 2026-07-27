@@ -11,6 +11,10 @@ import { AcSuit, AcRank } from '../types/card.js';
 import type { AcSnapshot } from '../types/snapshot.js';
 import { rollRank } from './shop-generator.js';
 
+// ─── Bot 英雄池 ──────────────────────────────────────
+
+const BOT_HERO_IDS = ['samurai', 'fatty', 'shopkeep'] as const;
+
 // ─── Bot 名称池 ──────────────────────────────────────
 
 export const BOT_NAMES = [
@@ -140,6 +144,8 @@ export function generateBotDaySnapshots(
     const sortedHand = [...handCards].sort((a, b) => cardScore(b) - cardScore(a));
     const activeHand = sortedHand.slice(0, maxSlots);
 
+    const randomHeroId = BOT_HERO_IDS[rng.nextInt(0, BOT_HERO_IDS.length - 1)];
+
     const snapshot: AcSnapshot = {
       id: `bot-${botIndex}-day-${day}`,
       playerId: `bot_${botIndex}`,
@@ -149,6 +155,7 @@ export function generateBotDaySnapshots(
       heroName: botName,
       isBot: true,
       createdAt: Date.now(),
+      heroId: randomHeroId,
     };
     snapshots.push(snapshot);
   }

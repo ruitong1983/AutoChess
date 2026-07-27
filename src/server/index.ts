@@ -46,15 +46,20 @@ app.get('/api/health', (_req, res) => {
 /** 战斗结算 */
 app.post('/api/auto-chess/battle', (req, res) => {
   try {
-    const { playerCards, opponentCards } = req.body as {
+    const { playerCards, opponentCards, playerHeroId, opponentHeroId } = req.body as {
       playerCards: (AcCard | null)[];
       opponentCards: (AcCard | null)[];
+      playerHeroId?: string;
+      opponentHeroId?: string;
     };
     if (!Array.isArray(playerCards) || !Array.isArray(opponentCards) || playerCards.length !== 9 || opponentCards.length !== 9) {
       res.status(400).json({ error: '需要双方各 9 张牌' });
       return;
     }
-    const battleResult = resolveBattle(playerCards, opponentCards);
+    const battleResult = resolveBattle(playerCards, opponentCards, undefined, {
+      playerHeroId: playerHeroId as any,
+      opponentHeroId: opponentHeroId as any,
+    });
     const playerWindows = evaluateWindows(playerCards);
     const opponentWindows = evaluateWindows(opponentCards);
     res.json({
@@ -87,6 +92,7 @@ app.post('/api/auto-chess/match', (req, res) => {
         day: result.opponent.day,
         handCards: result.opponent.handCards,
         isBot: result.opponent.isBot,
+        heroId: result.opponent.heroId,
       },
     });
   } catch (e: unknown) {
@@ -114,12 +120,12 @@ app.post('/api/auto-chess/shop', (req, res) => {
 /** 获取今日可选商店选项 */
 app.post('/api/shop/options', (req, res) => {
   try {
-    const { day, eventIndex } = req.body as ShopOptionsRequest;
+    const { day } = req.body as ShopOptionsRequest;
     if (typeof day !== 'number' || day < 1) {
       res.status(400).json({ error: '天数必须 >= 1' });
       return;
     }
-    const options = getTodayOptions(day, eventIndex ?? 0);
+    const options = getTodayOptions(day);
     res.json({ options, day } satisfies ShopOptionsResponse);
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
@@ -195,15 +201,16 @@ app.post('/api/shop/fuse', (req, res) => {
 /** 保存快照 */
 app.post('/api/auto-chess/snapshot', (req, res) => {
   try {
-    const { playerId, playerName, day, handCards, warehouseCards } = req.body as {
+    const { playerId, playerName, day, handCards, warehouseCards, heroId } = req.body as {
       playerId: string; playerName?: string; day: number;
       handCards: AcCard[]; warehouseCards?: AcCard[];
+      heroId?: string;
     };
     if (!playerId || !day || !handCards) {
       res.status(400).json({ error: '需要 playerId, day, handCards' });
       return;
     }
-    SnapshotService.savePlayerSnapshot(playerId, playerName ?? '玩家', day, handCards, warehouseCards ?? []);
+    SnapshotService.savePlayerSnapshot(playerId, playerName ?? '玩家', day, handCards, warehouseCards ?? [], heroId);
     res.json({ success: true });
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
