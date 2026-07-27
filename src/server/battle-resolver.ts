@@ -390,7 +390,7 @@ export function resolveBattle(
 
     for (const cs of opponentCardsState) {
       if (time >= cs.nextTriggerTime) {
-        triggerCard(cs, opponent, player, 'opponent', time, events);
+        triggerCard(cs, opponent, player, 'opponent', time, events, playerSynergies);
         cs.nextTriggerTime = time + cs.card.number;
         pushState(time);
         if (checkDefeat(player, opponent, time, events)) {
@@ -556,17 +556,7 @@ function triggerCard(
         const healAmount = Math.max(1, Math.floor(evAdjusted * lifestealPct));
         owner.hp += healAmount;
 
-        // ♠♥ 嗜血 Tier 3: 溢出治疗 2:1 → ATK (HP上限封顶)
-        if (isSynergyActive(playerSynergies, 'bloodthirst', 3)) {
-          const overflow = Math.max(0, owner.hp - INITIAL_HP);
-          if (overflow > 0) {
-            const atkBuff = Math.floor(overflow / 2);
-            owner.hp = INITIAL_HP;
-            if (atkBuff > 0) {
-              events.push({ time, cardId: 'synergy-bloodthirst', effectType: AcEffectType.ATTACK, effectValue: atkBuff, source });
-            }
-          }
-        }
+        // ♠♥ 嗜血 Tier 3: 溢出治疗 2:1 → ATK (待实现 buff 系统)
 
         events.push({ time, cardId: cs.card.id, effectType: AcEffectType.HEAL, effectValue: healAmount, source });
       }
