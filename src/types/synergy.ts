@@ -1,0 +1,53 @@
+/**
+ * 自走棋扑克模式 — 流派系统类型
+ */
+import type { AcSuit } from './card.js';
+
+/** 流派条件：纯色 / 双色 / 数值范围 */
+export type SynergyCondition =
+  | { type: 'suit'; suit: AcSuit; required: [number, number, number] }
+  | { type: 'two_suit'; suits: [AcSuit, AcSuit]; required: [number, number, number] }
+  | { type: 'number_range'; range: [number, number]; required: [number, number, number] };
+
+/** 单层阶定义 */
+export interface SynergyTierDef {
+  tier: 1 | 2 | 3;
+  required: number;
+  /** stars 代入后的效果描述 */
+  effectLabel: (stars: number) => string;
+}
+
+/** 流派静态定义 */
+export interface SynergyDef {
+  id: string;
+  name: string;
+  icon: string;
+  condition: SynergyCondition;
+  tiers: [SynergyTierDef, SynergyTierDef, SynergyTierDef];
+  aceBreak?: { suit: AcSuit; description: string };
+  tags: string[];
+}
+
+/** 单层阶运行态 */
+export interface SynergyTierState {
+  tier: number;
+  required: number;
+  current: number;
+  met: boolean;
+  effectLabel: string;
+}
+
+/** 流派运行态 */
+export interface SynergyState {
+  id: string;
+  name: string;
+  icon: string;
+  conditionLabel: string;
+  tiers: SynergyTierState[];
+  activeTier: number;   // 0=未激活
+  totalStars: number;
+  hasAceBreak: boolean;
+  tags: string[];
+  /** 排序权重 */
+  sortWeight: number;
+}
