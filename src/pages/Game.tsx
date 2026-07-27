@@ -17,6 +17,7 @@ import { AcBattleLoading } from '../components/ac-battle/AcBattleLoading.js';
 import { AcBattleSettlement } from '../components/ac-battle/AcBattleSettlement.js';
 import { AcBattleAnimator } from '../components/ac-battle/AcBattleAnimator.js';
 import { AcBattleField } from '../components/ac-battle/AcBattleField.js';
+import { AcSynergyPanel } from '../components/ac-synergy/AcSynergyPanel.js';
 import { AcCardSlot } from '../components/ac-card/AcCardSlot.js';
 import { AcConfirmModal } from '../components/ac-card/AcConfirmModal.js';
 import { AcCardDetail } from '../components/ac-card/AcCardDetail.js';
@@ -1183,6 +1184,7 @@ export default function GamePage() {
             <AcBattleSettlement
               winner={store.battleWinner}
               events={battleEvents ?? []}
+              totalTime={totalBattleTime}
               playerCards={store.handCards}
               opponentCards={store.opponent?.handCards}
               day={store.currentDay}
@@ -1200,6 +1202,12 @@ export default function GamePage() {
                   totalWins={store.totalWins}
                 />
               </div>
+
+              {/* 流派面板 */}
+              {battlePhase !== 'settle' && (
+                <AcSynergyPanel synergies={store.activeSynergies} />
+              )}
+
               <div className="ac-left__spacer" />
               <button
                 className={`ac-btn ac-btn--primary ac-btn--lg ${showWarehouse ? 'is-active' : ''}`}

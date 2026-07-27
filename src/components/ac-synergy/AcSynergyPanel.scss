@@ -1,0 +1,93 @@
+@use '../../styles/mixins' as *;
+
+.ac-synergy {
+  margin-top: clamp(8px, 0.6vw, 12px);
+
+  &__title {
+    font-size: var(--font-small);
+    font-weight: 600;
+    color: var(--color-text-dim);
+    margin-bottom: clamp(6px, 0.4vw, 10px);
+    letter-spacing: 0.02em;
+  }
+
+  &__empty {
+    font-size: var(--font-mini);
+    color: var(--color-text-dim);
+    opacity: 0.6;
+    padding: clamp(8px, 0.6vw, 12px) 0;
+    text-align: center;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: clamp(4px, 0.3vw, 8px);
+    padding: clamp(4px, 0.3vw, 6px) clamp(6px, 0.4vw, 10px);
+    border-radius: 8px;
+    cursor: default;
+    transition: all 0.2s var(--spring);
+
+    &:hover {
+      background: rgba(255, 122, 138, 0.08);
+      transform: translateX(2px);
+    }
+
+    &.is-active {
+      .ac-synergy__name { color: var(--color-gold); }
+    }
+  }
+
+  &__icon {
+    font-size: clamp(14px, 1vw, 18px);
+    width: clamp(18px, 1.2vw, 24px);
+    text-align: center;
+    flex-shrink: 0;
+  }
+
+  &__name {
+    font-size: var(--font-mini);
+    font-weight: 500;
+    color: var(--color-text);
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__bars {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    font-size: clamp(8px, 0.5vw, 10px);
+    letter-spacing: 0;
+  }
+
+  &__bar {
+    color: rgba(255, 255, 255, 0.15);
+    transition: color 0.2s var(--spring);
+
+    &.is-met {
+      color: var(--color-gold);
+      text-shadow: 0 0 6px rgba(255, 215, 0, 0.4);
+    }
+  }
+
+  &__count {
+    font-size: var(--font-mini);
+    color: var(--color-text-dim);
+    margin-left: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__check {
+    font-size: clamp(10px, 0.6vw, 13px);
+    flex-shrink: 0;
+  }
+}
