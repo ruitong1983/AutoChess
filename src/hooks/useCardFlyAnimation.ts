@@ -6,6 +6,7 @@
  */
 import { useRef, useCallback } from 'react';
 import gsap from 'gsap';
+import { calcArcY, calcArcScale } from '../utils/animation.js';
 
 /** 获取一个 DOM 元素的屏幕坐标矩形 */
 function getRect(selector: string): DOMRect | null {
@@ -108,8 +109,8 @@ export function useCardFlyAnimation() {
       ease: 'power2.in',
       onUpdate: function () {
         const p = this.progress();
-        const arcY = Math.sin(p * Math.PI) * (-arcHeight);
-        const scale = 1 - p * 0.15;
+        const arcY = calcArcY(p, arcHeight);
+        const scale = calcArcScale(p, 0.85);
         cardEl.style.transform = `translateY(${arcY}px) scale(${scale})`;
       },
     });
