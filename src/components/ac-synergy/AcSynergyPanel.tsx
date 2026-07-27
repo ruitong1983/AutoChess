@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import type { SynergyState } from '../../types/synergy.js';
 import { AcSynergyTooltip } from './AcSynergyTooltip.js';
 import './AcSynergyPanel.scss';
@@ -12,7 +12,13 @@ export function AcSynergyPanel({ synergies }: Props) {
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const timerRef = useRef<ReturnType<typeof setTimeout>>();
 
-  const handleMouseEnter = useCallback((id: string, e: React.MouseEvent) => {
+  useEffect(() => {
+    return () => clearTimeout(timerRef.current);
+  }, []);
+
+  const handleMouseEnter = useCallback((e: React.MouseEvent) => {
+    const id = (e.currentTarget as HTMLElement).dataset.id;
+    if (!id) return;
     setMousePos({ x: e.clientX, y: e.clientY });
     timerRef.current = setTimeout(() => {
       setHoveredId(id);
@@ -44,8 +50,9 @@ export function AcSynergyPanel({ synergies }: Props) {
         {synergies.map(s => (
           <div
             key={s.id}
+            data-id={s.id}
             className={`ac-synergy__row ${s.activeTier >= s.tiers.length ? 'is-active' : ''}`}
-            onMouseEnter={(e) => handleMouseEnter(s.id, e)}
+            onMouseEnter={handleMouseEnter}
             onMouseMove={handleMouseMove}
             onMouseLeave={handleMouseLeave}
           >
@@ -69,13 +76,12 @@ export function AcSynergyPanel({ synergies }: Props) {
         ))}
       </div>
 
-      {hoveredId && (
-        <AcSynergyTooltip
-          synergy={synergies.find(s => s.id === hoveredId)!}
-          x={mousePos.x}
-          y={mousePos.y}
-        />
-      )}
+      {hoveredId && (() => {
+        const synergy = synergies.find(s => s.id === hoveredId);
+        return synergy ? (
+          <AcSynergyTooltip synergy={synergy} x={mousePos.x} y={mousePos.y} />
+        ) : null;
+      })()}
     </div>
   );
 }
