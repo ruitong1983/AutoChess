@@ -2,7 +2,7 @@
 
 > **用途：** 每次代码变更后，对照此表检查受影响文档是否需要同步更新。
 > **原则：** 改代码前先查此表，改完代码后逐项同步。
-> **建立日期：** 2026-07-22 | **最后更新：** 2026-07-22（重建，对齐当前项目结构）
+> **建立日期：** 2026-07-22 | **最后更新：** 2026-07-27（同步 v2 流派系统 + 测试/工具更新）
 
 ---
 
@@ -21,7 +21,14 @@
 | 影响文档 | 说明 | 同步要点 |
 |---------|------|---------|
 | **`docs/design.md §一 卡牌系统`** | AcSuit/AcNumber/AcRank/AcCard/AcEffectType | 花色/数值/星级/效果类型变更时**必须同步** |
-| **`docs/design.md §八 三纬羁绊系统`** | 花色羁绊、牌面羁绊类型引用 | 花色/数值类型变更时同步 |
+| **`docs/design.md §二 流派系统（v2）`** | 流派条件类型（suit/two_suit/number_range/center_card） | 花色/数值类型变更时同步 |
+
+### `src/types/synergy.ts`
+
+| 影响文档 | 说明 | 同步要点 |
+|---------|------|---------|
+| **`docs/design.md §八 流派系统（v2）`** | SynergyDef/SynergyState/HandRankHook/12 流派定义 | 流派条件/层级/挂钩/AceBreak 变更时**必须同步** |
+| `docs/superpowers/specs/*-synergy-system-design-v2.md` | v2 流派系统 SSOT | 流派效果公式/条件变更时**必须同步** |
 
 ### `src/types/golem.ts`
 
@@ -70,11 +77,20 @@
 | **`docs/design.md §二 阵型与窗口牌型`** | evaluateWindows()/牌型判定/倍率/关键牌 | 判定逻辑/倍率值/溢出规则变更时**必须同步** |
 | `docs/superpowers/specs/` | 相关设计规格 | 窗口算法影响规格实现时同步 |
 
+### `src/server/synergy-engine.ts`
+
+| 影响文档 | 说明 | 同步要点 |
+|---------|------|---------|
+| **`docs/design.md §八 流派系统（v2）`** | calculateSynergies()/12 流派定义/牌型挂钩评估 | 流派条件/层级阈值/挂钩效果变更时**必须同步** |
+| `docs/superpowers/specs/*-synergy-system-design-v2.md` | v2 流派系统 SSOT | 流派计算公式/AceBreak 逻辑变更时同步 |
+| `docs/superpowers/plans/*-synergy-system-plan-v2.md` | v2 实施计划 | 实施完成后更新计划状态 |
+
 ### `src/server/battle-resolver.ts`
 
 | 影响文档 | 说明 | 同步要点 |
 |---------|------|---------|
 | **`docs/design.md §三 战斗系统`** | resolveBattle()/CD 循环/效果触发/DoT/护盾 | 战斗规则/衰减系数/结算流程变更时**必须同步** |
+| **`docs/design.md §八 流派系统（v2）`** | 12 流派在 triggerCard 中的挂钩实现/AceBreak | 流派效果/挂钩/AceBreak 实现变更时**必须同步** |
 | `docs/superpowers/specs/*-battle-animation-design.md` | 战斗视觉规格 | 战斗时间线/事件结构影响动画规格时同步 |
 
 ### `src/server/shop-generator.ts`
@@ -184,6 +200,13 @@
 |---------|------|---------|
 | **`docs/design.md §十一 PC 端布局规范`** | 三栏 CSS Grid 布局 | 布局比例/断点/尺寸变更时**必须同步** |
 
+### `ac-synergy/AcSynergyPanel.tsx` + `AcSynergyTooltip.tsx`
+
+| 影响文档 | 说明 | 同步要点 |
+|---------|------|---------|
+| **`docs/design.md §八 流派系统（v2）`** | 左栏流派面板/悬停详情 Tooltip | 流派显示/排序/交互变更时**必须同步** |
+| `docs/superpowers/specs/*-synergy-system-design-v2.md §5` | 流派 UI 规格 | 面板布局/颜色/图标变更时同步 |
+
 ### `ac-settings/AcSettingsPanel.tsx`
 
 | 影响文档 | 说明 | 同步要点 |
@@ -198,7 +221,7 @@
 
 | 影响文档 | 说明 | 同步要点 |
 |---------|------|---------|
-| **`docs/design.md §九 客户端页面布局`** | 游戏状态/phase 定义/action | state/action 变更时**必须同步** |
+| **`docs/design.md §九 客户端页面布局`** | 游戏状态/phase 定义/action/nextRank() | state/action 变更时**必须同步** |
 | **`docs/design.md §五 经济与商店 §5.8.2/5.8.6`** | 多店型 phase 状态机 / shopType/hasRefreshedToday | 阶段/字段变更时**必须同步** |
 | `docs/design.md §十三 术语表` | §13.3 游戏阶段 + §13.4 游戏数据字段 | 新增字段/阶段时同步术语表 |
 
@@ -264,6 +287,7 @@
 |---------|------|---------|
 | `docs/design.md §一 卡牌系统` — §1.7 居中补齐 | padSlots 工具函数 | 补齐逻辑变更时同步 |
 | `docs/design.md §二 阵型与窗口牌型` + §三 战斗系统 | cardDetailCalculator | 倍率衰减/窗口计算逻辑与 battle-resolver 保持一致 |
+| `docs/design.md §九 客户端页面布局` + 动画设计 | animation.ts（calcArcY/calcArcScale） | 抛物线弧计算变更时同步 |
 
 ---
 
