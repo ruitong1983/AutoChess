@@ -22,7 +22,7 @@ describe('AcCardSlot', () => {
     render(<AcCardSlot card={baseCard} />);
     const img = screen.getByRole('img');
     expect(img).toBeTruthy();
-    expect(img.getAttribute('src')).toBe('/assets/images/cards/A_spades.png');
+    expect(img.getAttribute('src')).toBe('/assets/images/cards_extracted/A_spades.png');
     expect(img.getAttribute('alt')).toBe('A♠');
   });
 
