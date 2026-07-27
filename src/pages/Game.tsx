@@ -161,7 +161,7 @@ export default function GamePage() {
     const numMap: Record<number, string> = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
     const numStr = numMap[card.number] ?? String(card.number);
     const suitMap: Record<string, string> = { heart: 'hearts', diamond: 'diamonds', spade: 'spades', club: 'clubs' };
-    return `/assets/images/cards/${numStr}_${suitMap[card.suit]}.png`;
+    return `/assets/images/cards_extracted/${numStr}_${suitMap[card.suit]}.png`;
   }, []);
 
   /**
