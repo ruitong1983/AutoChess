@@ -240,27 +240,32 @@ export function AcBattleSettlement({
     const obj = {
       pt: 0, ot: 0, pd: 0, od: 0, ph: 0, ps: 0,
     };
-    gsap.to(obj, {
-      pt: rawStats.playerTriggers,
-      ot: rawStats.opponentTriggers,
-      pd: rawStats.playerDamage,
-      od: rawStats.opponentDamage,
-      ph: rawStats.playerHealing,
-      ps: rawStats.playerShield,
-      duration: 0.8,
-      ease: 'power2.out',
-      delay: 0.15,
-      onUpdate: () => {
-        setDisplayStats({
-          playerTriggers: Math.round(obj.pt),
-          opponentTriggers: Math.round(obj.ot),
-          playerDamage: Math.round(obj.pd),
-          opponentDamage: Math.round(obj.od),
-          playerHealing: Math.round(obj.ph),
-          playerShield: Math.round(obj.ps),
-        });
-      },
+    const ctx = gsap.context(() => {
+      gsap.to(obj, {
+        pt: rawStats.playerTriggers,
+        ot: rawStats.opponentTriggers,
+        pd: rawStats.playerDamage,
+        od: rawStats.opponentDamage,
+        ph: rawStats.playerHealing,
+        ps: rawStats.playerShield,
+        duration: 0.8,
+        ease: 'power2.out',
+        delay: 0.15,
+        onUpdate: () => {
+          setDisplayStats({
+            playerTriggers: Math.round(obj.pt),
+            opponentTriggers: Math.round(obj.ot),
+            playerDamage: Math.round(obj.pd),
+            opponentDamage: Math.round(obj.od),
+            playerHealing: Math.round(obj.ph),
+            playerShield: Math.round(obj.ps),
+          });
+        },
+      });
     });
+    return () => {
+      ctx.revert();
+    };
   }, [rawStats]);
 
   const hasDetailData = playerRecords.length > 0 || oppRecords.length > 0;

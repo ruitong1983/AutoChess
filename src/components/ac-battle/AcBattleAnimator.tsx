@@ -2,7 +2,7 @@
  * ♟️ 自走棋扑克模式 — 战斗动画战场
  *
  * 用 requestAnimationFrame 驱动时间线，展示：
- * - 每张卡牌的 CD 圆环（SVG 圆弧进度）
+ * - 每张卡牌的 CD 进度条（自下而上水位）
  * - 卡牌触发时脉冲动画 + 发光
  * - 实时 HP / 护盾条更新
  * - 特效浮字（伤害/治疗/护盾值从卡牌位置飘出）
@@ -179,6 +179,8 @@ const EFFECT_LABELS: Record<AcEffectType, { prefix: string; color: string }> = {
   [AcEffectType.ATTACK]: { prefix: '-', color: '#ff7a8a' },  // Pixel Candy 粉攻
   [AcEffectType.DOT]: { prefix: '🔥 ', color: '#a78bfa' },   // Pixel Candy 紫毒
   [AcEffectType.DOT_TICK]: { prefix: '', color: '' },         // 不显示动画
+  [AcEffectType.HEAL_HOT]: { prefix: '', color: '' },          // 不显示动画
+  [AcEffectType.HOT_TICK]: { prefix: '', color: '' },          // 不显示动画
   [AcEffectType.FATIGUE]: { prefix: '💥 ', color: '#f87171' }, // Pixel Candy 柔红
 };
 
@@ -188,6 +190,8 @@ const EFFECT_ICONS: Record<AcEffectType, string> = {
   [AcEffectType.ATTACK]: '⚔️',
   [AcEffectType.DOT]: '🔥',
   [AcEffectType.DOT_TICK]: '',
+  [AcEffectType.HEAL_HOT]: '',
+  [AcEffectType.HOT_TICK]: '',
   [AcEffectType.FATIGUE]: '💥',
 };
 
@@ -264,35 +268,23 @@ function getHeroPanelCenter(
   };
 }
 
-// ─── 子组件：卡牌 CD 圆环 ─────────────────────────────
+// ─── 子组件：卡牌 CD 进度条（自下而上水位）─────────────
 
-function CdRing({ progress, suit, cd }: { progress: number; suit: string; cd: number }) {
-  const r = 22;
-  const circumference = 2 * Math.PI * r;
-  const offset = circumference * (1 - progress);
+function CdProgressBar({ progress, suit, cd, side }: { progress: number; suit: string; cd: number; side: 'player' | 'opponent' }) {
   const color = getSuitColor(suit);
 
   return (
-    <svg className="ac-animator__cd-ring" viewBox="0 0 54 54" aria-label={`CD ${(cd * (1 - progress)).toFixed(1)}s`}>
-      <circle cx="27" cy="27" r={r} fill="none" stroke="rgba(0,0,0,0.25)" strokeWidth="4" />
-      <circle
-        cx="27" cy="27" r={r}
-        fill="none"
-        stroke={color}
-        strokeWidth="4"
-        strokeLinecap="round"
-        strokeDasharray={circumference}
-        strokeDashoffset={offset}
-        transform="rotate(-90, 27, 27)"
-        className="ac-animator__cd-progress"
-      />
+    <div
+      className={`ac-animator__cd-bar side-${side}`}
+      style={{ '--cd-progress': progress, '--cd-color': color } as React.CSSProperties}
+      aria-label={`CD ${(cd * (1 - progress)).toFixed(1)}s`}
+    >
+      <div className="ac-animator__cd-bar-fill" />
+      {/* 水位接近底部/顶部时才显示秒数，避免填充物遮挡 */}
       {progress < 0.15 && (
-        <text x="27" y="28" textAnchor="middle" fill={color} fontSize="11" fontWeight="bold"
-          className="ac-animator__cd-text">
-          {cd}s
-        </text>
+        <span className="ac-animator__cd-bar-text">{cd}s</span>
       )}
-    </svg>
+    </div>
   );
 }
 
@@ -311,12 +303,14 @@ function AnimatedCardSlot({
   floatEffects,
   hasBurnRing,
   onFloatDone,
+  side,
 }: {
   card: AcCard | null;
   currentTime: number;
   floatEffects: FloatEffect[];
   hasBurnRing: boolean;
   onFloatDone: (id: number) => void;
+  side: 'player' | 'opponent';
 }) {
   const imgPath = useMemo(() => card ? getCardImageUrl(card) : '', [card]);
   const cdProgress = card ? (currentTime % card.number) / card.number : 0;
@@ -351,7 +345,7 @@ function AnimatedCardSlot({
           {card.rank >= 4 && <div className="ac-animator__rank-glow" />}
           {card.rank >= 8 && <div className="ac-animator__rank-glow ac-animator__rank-glow--rainbow" />}
 
-          <CdRing progress={cdProgress} suit={card.suit} cd={card.number} />
+          <CdProgressBar progress={cdProgress} suit={card.suit} cd={card.number} side={side} />
           {floatEffects.map(fl => (
             <div
               key={fl.id}
@@ -506,17 +500,32 @@ function spawnHitEffect(
   container.appendChild(flash);
   setTimeout(() => { if (flash.parentNode) flash.remove(); }, isCritical ? 700 : 500);
 
-  // 🎯 星爆（T+15ms，略慢于闪光，产生层次感）
-  const burstColor = EFFECT_LABELS[effectType]?.color ?? '#fff';
-  setTimeout(() => {
-    const star = document.createElement('div');
-    star.className = `ac-hit-starburst${isCritical ? ' is-critical' : ''}`;
-    star.style.left = `${x}px`;
-    star.style.top = `${y}px`;
-    star.style.setProperty('--burst-color', burstColor);
-    container.appendChild(star);
-    setTimeout(() => { if (star.parentNode) star.remove(); }, isCritical ? 900 : 600);
-  }, 15);
+  // 🎯 星爆 → 花色 Emoji（♠💥 ♥❤️ ♦🛡️ ♣☠️），随机时间/位置/旋转
+  const STAR_EMOJI: Partial<Record<AcEffectType, string>> = {
+    [AcEffectType.ATTACK]: '💥',
+    [AcEffectType.HEAL]: '❤️',
+    [AcEffectType.SHIELD]: '🛡️',
+    [AcEffectType.DOT]: '☠️',
+  };
+  const starEmoji = STAR_EMOJI[effectType];
+  if (starEmoji) {
+    const randDelay = 8 + Math.random() * 28;         // 8~36ms
+    const offsetX = (Math.random() - 0.5) * 24;        // ±12px
+    const offsetY = (Math.random() - 0.5) * 16;        // ±8px
+    const randScale = 0.85 + Math.random() * 0.3;      // 0.85~1.15
+    const randRotate = (Math.random() - 0.5) * 30;     // ±15deg
+    setTimeout(() => {
+      const star = document.createElement('div');
+      star.className = `ac-hit-starburst${isCritical ? ' is-critical' : ''}`;
+      star.textContent = starEmoji;
+      star.style.left = `${x + offsetX}px`;
+      star.style.top = `${y + offsetY}px`;
+      star.style.setProperty('--emoji-scale', String(randScale));
+      star.style.setProperty('--emoji-rotate', `${randRotate}deg`);
+      container.appendChild(star);
+      setTimeout(() => { if (star.parentNode) star.remove(); }, isCritical ? 900 : 600);
+    }, randDelay);
+  }
 
   // 类型专属特效（P2 强化：每个花色有独一无二的形状标识）
   let hitEl: HTMLElement | null = null;
@@ -714,7 +723,8 @@ export function AcBattleAnimator({
     visible: boolean;
     isCritical: boolean;
     side: 'player' | 'opponent';
-  }>({ visible: false, isCritical: false, side: 'opponent' });
+    effectType: AcEffectType | null;
+  }>({ visible: false, isCritical: false, side: 'opponent', effectType: null });
   const impactFlashTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ─── 🎯 屏幕边缘红框（大伤害）────────────────────
@@ -724,6 +734,12 @@ export function AcBattleAnimator({
   // ─── DoT 燃烧环跟踪 ────────────────────────────
   const [burnRings, setBurnRings] = useState<BurnRingEntry[]>([]);
   const burnRingSetRef = useRef(new Set<string>());
+
+  // ─── DOT_TICK 伤害浮动（中毒跳伤数字）─────────
+  const [dotTickFloats, setDotTickFloats] = useState<{ id: number; side: 'player' | 'opponent'; value: number }[]>([]);
+
+  // ─── HOT_TICK 治疗浮动（缓回跳数字）───────────
+  const [hotTickFloats, setHotTickFloats] = useState<{ id: number; side: 'player' | 'opponent'; value: number }[]>([]);
 
   // ─── prefers-reduced-motion ────────────────────
   const prefersReducedMotion = useRef(false);
@@ -742,6 +758,18 @@ export function AcBattleAnimator({
   // ─── 疲劳状态 ──────────────────────────────────
   const [isFatigue, setIsFatigue] = useState(false);
   const [fatigueFloats, setFatigueFloats] = useState<{ id: number; value: number }[]>([]);
+
+  // 🆕 疲劳倒计时：找到第一个实际疲劳伤害事件的时间
+  const fatigueStartTime = useMemo(() => {
+    for (const ev of events) {
+      if (ev.cardId === 'fatigue' && ev.effectValue > 0) {
+        return ev.time;
+      }
+    }
+    return Infinity;
+  }, [events]);
+  const timeToFatigue = fatigueStartTime - currentTime;
+  const showFatigueCountdown = timeToFatigue > 0 && timeToFatigue <= 5;
 
   // ─── 🎯 HP 残留跟踪 ──────────────────────────
   // ghost HP：大伤害时缓慢收缩，制造"伤害残留感"
@@ -1000,22 +1028,28 @@ export function AcBattleAnimator({
     };
 
     animRef.current = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(animRef.current);
+    return () => {
+      cancelAnimationFrame(animRef.current);
+      // 清理所有 GSAP 动画，防止卸载后 onUpdate 回调 React state setter
+      if (battleContainerRef.current) {
+        gsap.killTweensOf(battleContainerRef.current.querySelectorAll('*'));
+      }
+    };
     // 排除 tick — tick 只用于强制渲染，不是依赖
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [totalTime, onComplete]);
 
   // ─── 🎯 触发 Hit-Stop ───────────────────────
-  const triggerHitStop = useCallback((durationMs = HIT_STOP_DURATION, isCritical = false, hitSide: 'player' | 'opponent' = 'opponent') => {
+  const triggerHitStop = useCallback((durationMs = HIT_STOP_DURATION, isCritical = false, hitSide: 'player' | 'opponent' = 'opponent', effectType: AcEffectType = AcEffectType.ATTACK) => {
     if (prefersReducedMotion.current) return;
 
     pendingHitStopRef.current = Math.max(pendingHitStopRef.current, durationMs);
 
     // 冲击覆盖层
     if (impactFlashTimeoutRef.current) clearTimeout(impactFlashTimeoutRef.current);
-    setImpactFlash({ visible: true, isCritical, side: hitSide });
+    setImpactFlash({ visible: true, isCritical, side: hitSide, effectType });
     impactFlashTimeoutRef.current = setTimeout(() => {
-      setImpactFlash({ visible: false, isCritical: false, side: 'opponent' });
+      setImpactFlash({ visible: false, isCritical: false, side: 'opponent', effectType: null });
     }, durationMs);
   }, []);
 
@@ -1146,8 +1180,37 @@ export function AcBattleAnimator({
         }
         if (slotIdx == null) continue;
 
-        // DoT 逐秒跳伤不参与动画回放（由 tick 事件本身触发，不显示）
-        if (ev.effectType === AcEffectType.DOT_TICK) continue;
+        // 🆕 DOT_TICK — 中毒跳伤：显示浮动数字 + 轻面板闪烁，不发射投射物
+        if (ev.effectType === AcEffectType.DOT_TICK) {
+          const targetSide = sourceSide === 'player' ? 'opponent' : 'player';
+          const id = ++floatIdRef.current;
+          setDotTickFloats(prev => [...prev, { id, side: targetSide, value: ev.effectValue }]);
+
+          // 轻面板闪烁（中毒跳伤 — 比直接攻击轻）
+          const hitPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
+          if (hitPanel && !prefersReducedMotion.current) {
+            hitPanel.classList.add('is-dot-tick');
+            setTimeout(() => { hitPanel.classList.remove('is-dot-tick'); }, 300);
+          }
+
+          continue;
+        }
+
+        // 🆕 HOT_TICK — 缓回跳治疗：显示绿色浮动数字，不发射投射物
+        if (ev.effectType === AcEffectType.HOT_TICK) {
+          const healSide = sourceSide; // 治疗作用于己方
+          const id = ++floatIdRef.current;
+          setHotTickFloats(prev => [...prev, { id, side: healSide, value: ev.effectValue }]);
+
+          // 轻面板闪烁（绿色治疗脉冲）
+          const healPanel = sourceSide === 'player' ? playerPanelRef.current : oppPanelRef.current;
+          if (healPanel && !prefersReducedMotion.current) {
+            healPanel.classList.add('is-hot-tick');
+            setTimeout(() => { healPanel.classList.remove('is-hot-tick'); }, 300);
+          }
+
+          continue;
+        }
 
         // 判断是否大伤害
         const isBigHit = Math.abs(ev.effectValue) >= BIG_HIT_THRESHOLD;
@@ -1270,7 +1333,7 @@ export function AcBattleAnimator({
 
                   // 🎯 Hit-Stop（攻击/DoT 命中时停顿）
                   if (isDamageType(ev.effectType)) {
-                    triggerHitStop(isKillShot ? 160 : isBigHit ? 120 : HIT_STOP_DURATION, isKillShot || isBigHit, sourceSide === 'player' ? 'opponent' : 'player');
+                    triggerHitStop(isKillShot ? 160 : isBigHit ? 120 : HIT_STOP_DURATION, isKillShot || isBigHit, sourceSide === 'player' ? 'opponent' : 'player', ev.effectType);
                   }
 
                   // 🎯 屏幕边缘红框（大伤害攻击）
@@ -1319,19 +1382,29 @@ export function AcBattleAnimator({
                     screenShake(battleContainer, isKillShot ? 8 : 4, isKillShot || isBigHit);
                   }
 
-                  // 🎯 面板受击反应（仅有害类型，有益不触发面板闪烁/位移）
-                  if (isDamageType(ev.effectType)) {
-                    // 面板受击闪烁
-                    const hitPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
-                    if (hitPanel) {
-                      const cls = (isBigHit || isKillShot) ? 'is-hit-critical' : 'is-hit';
-                      hitPanel.classList.add(cls);
-                      setTimeout(() => {
-                        hitPanel.classList.remove('is-hit', 'is-hit-critical');
-                      }, 400);
-                    }
+                  // 🎯 面板受击反馈 — 花色区分（ATTACK💥/DOT💀/HEAL❤️/SHIELD🛡️）
+                  {
+                    const impactedPanel = isDamageType(ev.effectType)
+                      ? (sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current)
+                      : (sourceSide === 'player' ? playerPanelRef.current : oppPanelRef.current);
+                    if (impactedPanel) {
+                      impactedPanel.classList.remove('is-hit-attack', 'is-hit-dot', 'is-hit-heal', 'is-hit-shield', 'is-hit-critical');
+                      const suitHitClass = ev.effectType === AcEffectType.ATTACK ? 'is-hit-attack'
+                        : ev.effectType === AcEffectType.DOT ? 'is-hit-dot'
+                        : ev.effectType === AcEffectType.HEAL ? 'is-hit-heal'
+                        : ev.effectType === AcEffectType.SHIELD ? 'is-hit-shield'
+                        : '';
+                      if (suitHitClass) {
+                        impactedPanel.classList.add(suitHitClass);
+                        if (isBigHit || isKillShot) impactedPanel.classList.add('is-hit-critical');
+                        setTimeout(() => impactedPanel.classList.remove(suitHitClass, 'is-hit-critical'), 400);
+                      }
 
-                    // 方向性面板位移
+                    }
+                  }
+
+                  // 🎯 方向性面板位移（仅有害类型）
+                  if (isDamageType(ev.effectType)) {
                     const attackedPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
                     if (attackedPanel) {
                       const attackDir = sourceSide === 'player' ? 1 : -1;
@@ -1476,6 +1549,14 @@ export function AcBattleAnimator({
     setFatigueFloats(prev => prev.filter(f => f.id !== id));
   }, []);
 
+  const handleDotTickFloatDone = useCallback((id: number) => {
+    setDotTickFloats(prev => prev.filter(f => f.id !== id));
+  }, []);
+
+  const handleHotTickFloatDone = useCallback((id: number) => {
+    setHotTickFloats(prev => prev.filter(f => f.id !== id));
+  }, []);
+
   const slotHasBurnRing = useCallback((side: 'player' | 'opponent', slotIdx: number): boolean => {
     return burnRings.some(br => br.side === side && br.slotIdx === slotIdx);
   }, [burnRings]);
@@ -1493,10 +1574,10 @@ export function AcBattleAnimator({
       className={`ac-center__shop-layout ac-center__shop-layout--battle${screenEdgeDanger ? ' ac-edge-danger' : ''}${killShotActive ? ' ac-kill-shot' : ''}`}
       ref={battleContainerRef}
     >
-      {/* 🎯 冲击覆盖层（Hit-Stop 时闪烁） */}
+      {/* 🎯 冲击覆盖层（Hit-Stop 时闪烁，花色颜色） */}
       {impactFlash.visible && (
         <div
-          className={`ac-impact-flash ${impactFlash.isCritical ? 'is-critical' : ''} side-${impactFlash.side}`}
+          className={`ac-impact-flash ${impactFlash.isCritical ? 'is-critical' : ''} side-${impactFlash.side} type-${impactFlash.effectType ?? 'ATTACK'}`}
           onAnimationEnd={() => {
             // 由 CSS animation 完成后自动消除
           }}
@@ -1525,14 +1606,39 @@ export function AcBattleAnimator({
           <div className="ac-hp-bar">
             {/* 🎯 Ghost 残留条（伤害后缓慢收缩） */}
             <div className="ac-hp-ghost" style={{ width: `${ghostOpponentPct}%` }} />
-            <div className="ac-hp-fill" style={{ width: `${opponentHpPct}%` }} />
+            <div
+              className={`ac-hp-fill${(state.opponentDotStacks ?? 0) > 0 ? ' is-dot' : ''}${(state.opponentHotStacks ?? 0) > 0 ? ' is-hot' : ''}`}
+              style={{ width: `${opponentHpPct}%` }}
+            />
             <div className="ac-shield-fill" style={{ width: `${opponentShieldPct}%` }} />
             <span className="ac-hp-text">
-              ❤️ {Math.round(Math.max(0, state.opponentHp))}/{maxHp}
+              {(state.opponentHotStacks ?? 0) > 0 && (state.opponentHotHps ?? 0) > 0 && (
+                <span className="ac-hot-badge">💚 +{state.opponentHotHps ?? 0}</span>
+              )}
+              ❤️ {Math.round(Math.max(0, state.opponentHp))}
               {state.opponentShield > 0 && (
-                <span className="ac-hp-shield"> 🛡️+{state.opponentShield}</span>
+                <span className="ac-hp-shield"> 🛡️ {state.opponentShield}</span>
+              )}
+              {(state.opponentDotStacks ?? 0) > 0 && (
+                <span className="ac-dot-badge">☠️ -{state.opponentDotDps ?? 0}</span>
               )}
             </span>
+            {/* 🆕 DOT_TICK 中毒跳伤浮动 */}
+            {dotTickFloats.filter(f => f.side === 'opponent').map(f => (
+              <div
+                key={f.id}
+                className="ac-hp-dot-tick"
+                onAnimationEnd={() => handleDotTickFloatDone(f.id)}
+              >☠️ {f.value}</div>
+            ))}
+            {/* 🆕 HOT_TICK 缓回跳治疗浮动 */}
+            {hotTickFloats.filter(f => f.side === 'opponent').map(f => (
+              <div
+                key={f.id}
+                className="ac-hp-hot-tick"
+                onAnimationEnd={() => handleHotTickFloatDone(f.id)}
+              >💚 +{f.value}</div>
+            ))}
           </div>
           <div className="ac-battle-cards" ref={opponentCardsRef}>
             {opponentCards.map((card, i) => (
@@ -1543,6 +1649,7 @@ export function AcBattleAnimator({
                 floatEffects={getFloatsForSlot('opponent', i)}
                 hasBurnRing={slotHasBurnRing('opponent', i)}
                 onFloatDone={handleFloatDone}
+                side="opponent"
               />
             ))}
           </div>
@@ -1553,15 +1660,21 @@ export function AcBattleAnimator({
       <div className="ac-battle-vs" ref={vsRef}>
         {isFatigue && <div className="ac-animator__fatigue-overlay" />}
         <span className="vs-text">⚔️ VS</span>
+        {/* 🆕 疲劳倒计时 */}
+        {showFatigueCountdown && !isFatigue && (
+          <div className="ac-fatigue-countdown" key={Math.floor(timeToFatigue * 10)}>
+            <span className="ac-fatigue-countdown__num">{Math.ceil(timeToFatigue)}</span>
+            <span className="ac-fatigue-countdown__label">疲劳倒计时</span>
+          </div>
+        )}
         {isFatigue && <span className="ac-animator__fatigue-label">⏰ 疲劳模式</span>}
-        <span className="ac-animator__time">⏱ {(currentTime).toFixed(1)}s / {totalTime.toFixed(1)}s</span>
         {fatigueFloats.map(f => (
           <div
             key={f.id}
             className="ac-animator__fatigue-float"
             onAnimationEnd={() => handleFatigueFloatDone(f.id)}
           >
-            💥 FATIGUE -{f.value}
+            🌀 -{f.value}
           </div>
         ))}
       </div>
@@ -1578,20 +1691,46 @@ export function AcBattleAnimator({
                 floatEffects={getFloatsForSlot('player', i)}
                 hasBurnRing={slotHasBurnRing('player', i)}
                 onFloatDone={handleFloatDone}
+                side="player"
               />
             ))}
           </div>
           <div className="ac-hp-bar">
             {/* 🎯 Ghost 残留条 */}
             <div className="ac-hp-ghost" style={{ width: `${ghostPlayerPct}%` }} />
-            <div className="ac-hp-fill" style={{ width: `${playerHpPct}%` }} />
+            <div
+              className={`ac-hp-fill${(state.playerDotStacks ?? 0) > 0 ? ' is-dot' : ''}${(state.playerHotStacks ?? 0) > 0 ? ' is-hot' : ''}`}
+              style={{ width: `${playerHpPct}%` }}
+            />
             <div className="ac-shield-fill" style={{ width: `${playerShieldPct}%` }} />
             <span className="ac-hp-text">
-              ❤️ {Math.round(Math.max(0, state.playerHp))}/{maxHp}
+              {(state.playerHotStacks ?? 0) > 0 && (
+                <span className="ac-hot-badge">💚 +{state.playerHotHps ?? 0}</span>
+              )}
+              ❤️ {Math.round(Math.max(0, state.playerHp))}
               {state.playerShield > 0 && (
-                <span className="ac-hp-shield"> 🛡️+{state.playerShield}</span>
+                <span className="ac-hp-shield"> 🛡️ {state.playerShield}</span>
+              )}
+              {(state.playerDotStacks ?? 0) > 0 && (
+                <span className="ac-dot-badge">☠️ -{state.playerDotDps ?? 0}</span>
               )}
             </span>
+            {/* 🆕 DOT_TICK 中毒跳伤浮动 */}
+            {dotTickFloats.filter(f => f.side === 'player').map(f => (
+              <div
+                key={f.id}
+                className="ac-hp-dot-tick"
+                onAnimationEnd={() => handleDotTickFloatDone(f.id)}
+              >☠️ {f.value}</div>
+            ))}
+            {/* 🆕 HOT_TICK 缓回跳治疗浮动 */}
+            {hotTickFloats.filter(f => f.side === 'player').map(f => (
+              <div
+                key={f.id}
+                className="ac-hp-hot-tick"
+                onAnimationEnd={() => handleHotTickFloatDone(f.id)}
+              >💚 +{f.value}</div>
+            ))}
           </div>
           <div className="ac-battle-panel__hero">
             <span>🟢 {playerName}</span>
