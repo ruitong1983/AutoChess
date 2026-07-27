@@ -38,7 +38,7 @@ import type { AcCard } from '../types/card.js';
 import { fetchShopOptions, fetchShopGenerate, fetchExtract, fetchFuse, matchOpponent, runBattle } from '../services/api.js';
 import { gameLogger, formatCard } from '../services/GameLogger.js';
 import { centerPadSlots } from '../utils/padSlots.js';
-import { calcArcY } from '../utils/animation.js';
+import { calcArcY, calcArcScale } from '../utils/animation.js';
 import '../styles/game.scss';
 
 export default function GamePage() {
@@ -261,7 +261,7 @@ export default function GamePage() {
       onUpdate: function () {
         const p = this.progress();
         const arcY = calcArcY(p, arcHeight);
-        const scale = 1 - p * 0.12;
+        const scale = calcArcScale(p, 0.88);
         flyEl.style.transform = `translateY(${arcY}px) scale(${scale})`;
       },
     });
@@ -518,7 +518,7 @@ export default function GamePage() {
       onUpdate: function () {
         const p = this.progress();
         const arcY = calcArcY(p, arcHeight);
-        const scale = 1 - p * 0.15;
+        const scale = calcArcScale(p, 0.85);
         el.style.transform = `translateY(${arcY}px) scale(${scale})`;
       },
     })
