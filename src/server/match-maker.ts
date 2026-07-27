@@ -5,6 +5,10 @@
  * 1. 优先从天数快照池中选真人快照（排除自己）
  * 2. 真人不够 → Bot 快照兜底
  * 3. 同一玩家不会连续匹配到同一个快照
+ *
+ * ⚠️ 线程安全：本模块使用 better-sqlite3（同步 API），
+ * findMatch 内无异步操作，在单一事件循环 tick 内完成，
+ * 因此无需锁机制。若未来引入异步 DB 访问，需添加锁保护。
  */
 import { AcSnapshotDB } from './db/ac-db.js';
 import type { AcSnapshotRow } from './db/ac-db.js';
@@ -28,54 +32,87 @@ export interface MatchResult {
 
 /** 近期匹配记录（防止重复匹配同一快照） */
 const recentMatches = new Map<string, Set<string>>();
+const MAX_RECENT_MATCHES = 20;
 
-function rowToOpponent(row: AcSnapshotRow): MatchOpponent {
-  return {
-    id: row.id,
-    playerId: row.player_id,
-    heroName: row.hero_name,
-    day: row.day,
-    handCards: JSON.parse(row.hand_cards),
-    isBot: row.is_bot === 1,
-  };
+/**
+ * 安全地将数据库行转为对手对象
+ * JSON.parse 可能因数据损坏抛出异常
+ */
+function rowToOpponent(row: AcSnapshotRow): MatchOpponent | null {
+  try {
+    const handCards = JSON.parse(row.hand_cards) as AcCard[];
+    if (!Array.isArray(handCards)) return null;
+    return {
+      id: row.id,
+      playerId: row.player_id,
+      heroName: row.hero_name,
+      day: row.day,
+      handCards,
+      isBot: row.is_bot === 1,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 维护近期匹配记录（LRU 风格，上限 MAX_RECENT_MATCHES）
+ */
+function addRecentMatch(playerId: string, snapshotId: string): void {
+  let recent = recentMatches.get(playerId);
+  if (!recent) {
+    recent = new Set<string>();
+    recentMatches.set(playerId, recent);
+  }
+  if (recent.size >= MAX_RECENT_MATCHES) {
+    const first = recent.values().next().value;
+    if (first) recent.delete(first);
+  }
+  recent.add(snapshotId);
 }
 
 // ─── 匹配逻辑 ───────────────────────────────────────
 
 /**
  * 为玩家匹配第 N 天的对手
+ * 同步函数，整个匹配过程在一个事件循环 tick 内完成
  */
 export function findMatch(playerId: string, day: number): MatchResult {
   // 1. 获取该天所有真人快照（排除自己）
   const realSnapshots = AcSnapshotDB.getRealByDay(day, playerId);
 
   // 2. 过滤掉近期匹配过的
-  const recent = recentMatches.get(playerId) ?? new Set<string>();
-  const availableReal = realSnapshots.filter((s: AcSnapshotRow) => !recent.has(s.id));
+  const recent = recentMatches.get(playerId);
+  const availableReal = realSnapshots.filter((s: AcSnapshotRow) =>
+    !recent?.has(s.id)
+  );
 
-  // 3. 如果有真人可用，随机选一个
-  if (availableReal.length > 0) {
-    const pick = availableReal[Math.floor(Math.random() * availableReal.length)];
-    if (recent.size >= 20) {
-      const first = recent.values().next().value;
-      if (first) recent.delete(first);
+  // 3. 如果有真人可用，随机选一个（跳过数据损坏的行）
+  // 打乱数组顺序以实现随机性，然后依次尝试解析
+  const shuffled = [...availableReal].sort(() => Math.random() - 0.5);
+  for (const pick of shuffled) {
+    const opponent = rowToOpponent(pick);
+    if (opponent) {
+      addRecentMatch(playerId, pick.id);
+      return { opponent, matched: true };
     }
-    recent.add(pick.id);
-    recentMatches.set(playerId, recent);
-
-    return { opponent: rowToOpponent(pick), matched: true };
   }
 
-  // 4. 真人不够 → Bot 兜底
+  // 4. 真人不够 → Bot 兜底（同样跳过损坏行）
   const botSnapshots = AcSnapshotDB.getBotByDay(day);
-  const availableBots = botSnapshots.filter((s: AcSnapshotRow) => !recent.has(s.id));
+  const availableBots = botSnapshots.filter((s: AcSnapshotRow) =>
+    !recent?.has(s.id)
+  );
 
   if (availableBots.length > 0) {
-    const pick = availableBots[Math.floor(Math.random() * availableBots.length)];
-    recent.add(pick.id);
-    recentMatches.set(playerId, recent);
-
-    return { opponent: rowToOpponent(pick), matched: true };
+    const shuffled = [...availableBots].sort(() => Math.random() - 0.5);
+    for (const pick of shuffled) {
+      const opponent = rowToOpponent(pick);
+      if (opponent) {
+        addRecentMatch(playerId, pick.id);
+        return { opponent, matched: true };
+      }
+    }
   }
 
   return {
