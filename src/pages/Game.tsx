@@ -39,6 +39,7 @@ import { fetchShopOptions, fetchShopGenerate, fetchExtract, fetchFuse, matchOppo
 import { gameLogger, formatCard } from '../services/GameLogger.js';
 import { centerPadSlots } from '../utils/padSlots.js';
 import { calcArcY, calcArcScale } from '../utils/animation.js';
+import { AcHeroSelect } from '../components/ac-hero/AcHeroSelect.js';
 import '../styles/game.scss';
 
 export default function GamePage() {
@@ -951,6 +952,8 @@ export default function GamePage() {
       const data = await runBattle({
         playerCards: handCards,
         opponentCards,
+        playerHeroId: getState().heroId,
+        opponentHeroId: matchData.opponent.heroId,
       });
       getState().setBattleResult(
         data.battleResult.winner,
@@ -1181,6 +1184,11 @@ export default function GamePage() {
   }, [store.toast]);
 
   // ─── 渲染 ─────────────────────────────────────────
+
+  // 新游戏且未选英雄 → 选英雄界面
+  if (!store.hasSave && !store.heroId) {
+    return <AcHeroSelect />;
+  }
 
   return (
     <>
