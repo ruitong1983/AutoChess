@@ -12,7 +12,7 @@
  */
 import { AcSnapshotDB } from './db/ac-db.js';
 import type { AcSnapshotRow } from './db/ac-db.js';
-import type { AcCard } from '../types/card.js';
+import type { AcCard, HeroId } from '../types/card.js';
 
 // ─── 类型 ────────────────────────────────────────────
 
@@ -23,7 +23,7 @@ export interface MatchOpponent {
   day: number;
   handCards: AcCard[];
   isBot: boolean;
-  heroId?: string | null;
+  heroId?: HeroId;
 }
 
 export interface MatchResult {
@@ -50,7 +50,7 @@ function rowToOpponent(row: AcSnapshotRow): MatchOpponent | null {
       day: row.day,
       handCards,
       isBot: row.is_bot === 1,
-      heroId: row.hero_id,
+      heroId: row.hero_id as HeroId,
     };
   } catch {
     return null;

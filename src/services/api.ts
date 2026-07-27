@@ -8,7 +8,7 @@ import { AC_API_PATHS, AUTH_API_PATHS } from '../types/index.js';
 import type { ShopItem } from '../types/store.js';
 import type { AcSnapshot } from '../types/snapshot.js';
 import type { BattleResult } from '../types/golem.js';
-import type { AcCard } from '../types/card.js';
+import type { AcCard, HeroId } from '../types/card.js';
 import type { AuthResponse } from '../types/auth.js';
 import type { OwnedCardInfo, ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ShopGenerateResponse, ShopType, ExtractRequest, ExtractResponse, FuseRequest, FuseResponse } from '../types/protocol.js';
 
@@ -131,6 +131,8 @@ export function matchOpponent(data: MatchRequest): Promise<MatchResponse> {
 export interface BattleRequest {
   playerCards: (AcCard | null)[];
   opponentCards: (AcCard | null)[];
+  playerHeroId?: HeroId;
+  opponentHeroId?: HeroId;
 }
 
 export interface BattleResponse {

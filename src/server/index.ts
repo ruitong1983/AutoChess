@@ -204,7 +204,7 @@ app.post('/api/auto-chess/snapshot', (req, res) => {
     const { playerId, playerName, day, handCards, warehouseCards, heroId } = req.body as {
       playerId: string; playerName?: string; day: number;
       handCards: AcCard[]; warehouseCards?: AcCard[];
-      heroId?: string;
+      heroId?: HeroId;
     };
     if (!playerId || !day || !handCards) {
       res.status(400).json({ error: '需要 playerId, day, handCards' });

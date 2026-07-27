@@ -8,7 +8,7 @@ import { create } from 'zustand';
 import type { AcCard, ShopItem, AcSnapshot, HandCard, ShopType } from '../types/index.js';
 import type { SynergyState } from '../types/synergy.js';
 import { calculateSynergies } from '../server/synergy-engine.js';
-import { AcRank } from '../types/card.js';
+import { AcRank, AcSuit } from '../types/card.js';
 import type { HeroId } from '../types/card.js';
 import { gameLogger, formatCard } from '../services/GameLogger.js';
 
@@ -86,6 +86,8 @@ export interface AutoChessState {
   incrementWins: () => void;
   setSelectedHandIdx: (idx: number | null) => void;
   setHeroId: (id: HeroId) => void;
+  /** 剑客猫：每胜一场为所有未满星♠牌累积 +1 bonusAttack */
+  applySamuraiBattleBonus: () => void;
 
   // 合成
   setShopType: (type: ShopType | null) => void;
@@ -456,6 +458,25 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
   setSelectedHandIdx: (idx) => set({ selectedHandIdx: idx }),
   setHeroId: (id) => set({ heroId: id }),
 
+  applySamuraiBattleBonus: () => {
+    const { handCards, warehouseCards } = get();
+    const updatedHand = handCards.map(card => {
+      if (card && card.suit === AcSuit.SPADE && card.rank < AcRank.RAINBOW) {
+        const currentBonus = card.bonusAttack ?? 0;
+        return { ...card, bonusAttack: currentBonus + 1 };
+      }
+      return card;
+    });
+    const updatedWarehouse = warehouseCards.map(card => {
+      if (card && card.suit === AcSuit.SPADE && card.rank < AcRank.RAINBOW) {
+        const currentBonus = card.bonusAttack ?? 0;
+        return { ...card, bonusAttack: currentBonus + 1 };
+      }
+      return card;
+    });
+    set({ handCards: updatedHand, warehouseCards: updatedWarehouse });
+  },
+
   setShopType: (type) => set({ shopType: type }),
   setHasRefreshedToday: (val) => set({ hasRefreshedToday: val }),
   setShopOptions: (options) => set({ shopOptions: options }),
@@ -567,7 +588,14 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     const matchingCard = handCards[matchIdx]!;
     const newRank = nextRank(matchingCard.rank);
     if (!newRank) return { success: false, merged: false };
-    const mergedCard: AcCard = { ...matchingCard, id: `${matchingCard.id}-merged-${Date.now()}`, rank: newRank };
+    // 自动合成时继承较大的 bonusAttack
+    const maxBonus = Math.max(matchingCard.bonusAttack ?? 0, newCard.bonusAttack ?? 0);
+    const mergedCard: AcCard = {
+      ...matchingCard,
+      id: `${matchingCard.id}-merged-${Date.now()}`,
+      rank: newRank,
+      bonusAttack: maxBonus > 0 ? maxBonus : undefined,
+    };
 
     // 移除匹配卡（立即释放一个槽位），放入升星卡
     const newHand = [...handCards];

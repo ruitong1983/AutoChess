@@ -972,6 +972,10 @@ export default function GamePage() {
       if (data.battleResult.winner === 'player') {
         getState().incrementWins();
         SoundManager.play('battle.victory');
+        // 剑客猫: 胜场累积 bonusAttack
+        if (getState().heroId === 'samurai') {
+          getState().applySamuraiBattleBonus();
+        }
         // 累计 10 胜 → 通关（战斗回放照常播放，结算时展示通关画面）
         if (getState().totalWins >= 10) {
           useAutoChessStore.setState({ isVictory: true });

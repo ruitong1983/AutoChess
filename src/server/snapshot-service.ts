@@ -3,7 +3,7 @@
  */
 import { AcSnapshotDB, AcBotPlayerDB, initAcTables, AcSaveDB } from './db/ac-db.js';
 import { generateBotPool, BOT_NAMES } from './bot-generator.js';
-import type { AcCard } from '../types/card.js';
+import type { AcCard, HeroId } from '../types/card.js';
 
 // ─── 类型 ────────────────────────────────────────────
 
@@ -16,7 +16,7 @@ export interface AcSnapshotData {
   heroName: string;
   isBot: boolean;
   createdAt: number;
-  heroId?: string | null;
+  heroId?: HeroId;
 }
 
 // ─── 初始化 ─────────────────────────────────────────
@@ -73,7 +73,7 @@ export const SnapshotService = {
     day: number,
     handCards: AcCard[],
     warehouseCards: AcCard[],
-    heroId?: string | null,
+    heroId?: HeroId,
   ): void {
     if (day < 1) return;
     AcSnapshotDB.upsert({
@@ -102,7 +102,7 @@ export const SnapshotService = {
       heroName: row.hero_name,
       isBot: row.is_bot === 1,
       createdAt: row.created_at,
-      heroId: row.hero_id,
+      heroId: row.hero_id as HeroId,
     }));
   },
 
