@@ -46,6 +46,7 @@ import type { AcSnapshot } from '../../types/snapshot.js';
 import type { HandCard } from '../../types/store.js';
 import { getMaxSlots } from '../../stores/useAutoChessStore.js';
 import { centerPadSlots } from '../../utils/padSlots.js';
+import { calcArcY } from '../../utils/animation.js';
 import { SoundManager } from '../../services/sound/SoundManager.js';
 import './AcBattleAnimator.scss';
 
@@ -416,7 +417,7 @@ function fireProjectile(
     ease: 'power2.in',
     onUpdate: function () {
       const p = this.progress();
-      const arc = Math.sin(p * Math.PI) * (-arcHeight);
+      const arc = calcArcY(p, arcHeight);
       const rot = p * 360 * totalRotation;
       const scale = rankScale * (1 - p * 0.3);
       el.style.transform = `translateY(${arc}px) rotate(${rot}deg) scale(${scale})`;
