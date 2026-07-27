@@ -4,7 +4,8 @@
  * 纯函数。输入 9 张手牌 → 计算流派激活状态。
  */
 import { AcSuit as S } from '../types/card.js';
-import type { SynergyDef, SynergyCondition } from '../types/synergy.js';
+import type { SynergyDef, SynergyCondition, SynergyState, SynergyTierState } from '../types/synergy.js';
+import type { AcCard } from '../types/card.js';
 
 // ─── 星级转数值 ────────────────────────────────
 
@@ -146,6 +147,111 @@ export function describeCondition(cond: SynergyCondition): string {
     case 'two_suit': return `场上${cond.suits[0]}和${cond.suits[1]}各至少X张`;
     case 'number_range': return `场上数值${cond.range[0]}-${cond.range[1]}的牌数量`;
   }
+}
+
+/** 计算当前棋盘上的流派状态 */
+export function calculateSynergies(handCards: (AcCard | null)[]): SynergyState[] {
+  const cards = handCards.filter((c): c is AcCard => c !== null);
+  if (cards.length === 0) return [];
+
+  const result: SynergyState[] = [];
+
+  for (const def of SYNERGY_DEFINITIONS) {
+    let matchingCards: AcCard[] = [];
+    const cond = def.condition;
+
+    switch (cond.type) {
+      case 'suit':
+        matchingCards = cards.filter(c => c.suit === cond.suit);
+        break;
+      case 'two_suit':
+        matchingCards = cards.filter(c => c.suit === cond.suits[0] || c.suit === cond.suits[1]);
+        break;
+      case 'number_range':
+        matchingCards = cards.filter(c => c.number >= cond.range[0] && c.number <= cond.range[1]);
+        break;
+    }
+
+    if (matchingCards.length === 0) continue;
+
+    // 计算每次符合条件的牌的数量（用于"各至少X张"的双流派）
+    let perSuitCount: number | [number, number];
+    if (cond.type === 'two_suit') {
+      const count0 = cards.filter(c => c.suit === cond.suits[0]).length;
+      const count1 = cards.filter(c => c.suit === cond.suits[1]).length;
+      perSuitCount = [count0, count1];
+    } else {
+      perSuitCount = matchingCards.length;
+    }
+
+    // 计算总星数（仅条件范围内）
+    const totalStars = matchingCards.reduce((sum, c) => sum + rankToNumber(c.rank), 0);
+
+    // 判断每层是否激活
+    const tiers: SynergyTierState[] = [];
+    let activeTier = 0;
+
+    for (let i = 0; i < def.tiers.length; i++) {
+      const tierDef = def.tiers[i];
+      let current: number;
+
+      if (cond.type === 'two_suit') {
+        // 双色：需要两个花色分别达到数量
+        const [c0, c1] = perSuitCount as [number, number];
+        current = Math.min(c0, c1);
+      } else {
+        current = matchingCards.length;
+      }
+
+      const met = current >= tierDef.required;
+      if (met) activeTier = tierDef.tier;
+
+      tiers.push({
+        tier: tierDef.tier,
+        required: tierDef.required,
+        current,
+        met,
+        effectLabel: tierDef.effectLabel(totalStars),
+      });
+    }
+
+    // 检测是否持有 Ace 质变卡
+    let hasAceBreak = false;
+    if (def.aceBreak && activeTier >= def.tiers[def.tiers.length - 1].tier) {
+      hasAceBreak = cards.some(
+        c => c.suit === def.aceBreak!.suit && c.number === 14
+      );
+    }
+
+    // 没有任何层阶激活则跳过
+    if (activeTier === 0) continue;
+
+    // 排序权重：最高激活层阶 × 1000 + 完成率
+    const highestRequired = def.tiers[def.tiers.length - 1].required;
+    const totalCount = cond.type === 'two_suit'
+      ? Math.max(...(perSuitCount as [number, number]))
+      : matchingCards.length;
+    const completionRate = totalCount / highestRequired;
+    const sortWeight = activeTier * 1000 + Math.round(completionRate * 100);
+
+    result.push({
+      id: def.id,
+      name: def.name,
+      icon: def.icon,
+      conditionLabel: describeCondition(cond),
+      tiers,
+      activeTier,
+      totalStars,
+      hasAceBreak,
+      tags: def.tags,
+      sortWeight,
+    });
+  }
+
+  // 排序：已激活 > 高进度 > 低进度
+  result.sort((a, b) => b.sortWeight - a.sortWeight);
+
+  return result;
 }
 
 /** 给定星数，渲染层阶效果文字 */
