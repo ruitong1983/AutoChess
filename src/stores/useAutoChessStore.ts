@@ -372,12 +372,24 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     const pos = Math.max(start, Math.min(handPosition, end - 1)); // 钳位到开放区间
 
     if (handCards[pos] !== null) {
-      // 目标位置已被占用 → 放入仓库
-      set({
-        gold: gold - shopItem.price,
-        shopItems: shopItems.map((shopItem, i) => i === itemIdx ? null : shopItem),
-        warehouseCards: [...warehouseCards, shopItem.card],
-      });
+      // 目标位置已被占用 → 优先放入仓库，仓库满则找手牌空位
+      if (warehouseCards.length < 5) {
+        set({
+          gold: gold - shopItem.price,
+          shopItems: shopItems.map((shopItem, i) => i === itemIdx ? null : shopItem),
+          warehouseCards: [...warehouseCards, shopItem.card],
+        });
+      } else {
+        const emptyIdx = findOpenSlot(handCards, maxSlots);
+        if (emptyIdx === -1) return false; // 真满了
+        const newHand = [...handCards];
+        newHand[emptyIdx] = shopItem.card;
+        set({
+          gold: gold - shopItem.price,
+          shopItems: shopItems.map((shopItem, i) => i === itemIdx ? null : shopItem),
+          handCards: newHand,
+        });
+      }
       gameLogger.log(
         'shop:buyToPosition',
         `拖拽购买 ${formatCard(card)} → 棋盘 ${handPosition} 号位`,
