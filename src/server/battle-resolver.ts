@@ -7,8 +7,8 @@
  * v2: 战斗数值由 card.number × card.rank 基础值 + 流派加成构成。
  * 牌型不再作为独立倍率，而是通过流派牌型挂钩影响效果。
  */
-import type { AcCard } from '../types/card.js';
-import { getEffectType, AcEffectType } from '../types/card.js';
+import type { AcCard, HeroId } from '../types/card.js';
+import { AcSuit, getEffectType, AcEffectType } from '../types/card.js';
 import type { BattleResult, BattleEvent, HeroBattleState, StateSnapshot, DotStack, HotStack } from '../types/golem.js';
 import type { SynergyState } from '../types/synergy.js';
 import { findResonanceChains } from './synergy-engine.js';
@@ -67,18 +67,26 @@ interface CardState {
   hasAcePierce?: boolean;
 }
 
+/** 英雄猫猫被动上下文 */
+export interface BattleHeroContext {
+  playerHeroId?: HeroId;
+  opponentHeroId?: HeroId;
+}
+
 /**
  * 模拟一场战斗
  *
  * @param playerCards 玩家 9 张牌
  * @param opponentCards 对手 9 张牌
  * @param playerSynergies 玩家流派激活状态（可选）
+ * @param heroContext 英雄被动上下文（可选）
  * @returns 战斗结果
  */
 export function resolveBattle(
   playerCards: (AcCard | null)[],
   opponentCards: (AcCard | null)[],
   playerSynergies?: SynergyState[],
+  heroContext?: BattleHeroContext,
 ): BattleResult {
   // 1. 初始化玩家卡牌状态（基础效果值 = 牌面数值 × 星级）
   const playerCardsState: CardState[] = [];
@@ -131,6 +139,11 @@ export function resolveBattle(
       // 牌型挂钩: 有对子→首轮伤害+10% (在triggerCard中处理)
       // (CD缩减已经包含基础值, 挂钩仅在triggerCard中影响伤害)
       nextTriggerTime = Math.max(1, Math.round(nextTriggerTime * (1 - cdReduction)));
+    }
+
+    // 🛡️ 胖橘猫: ♦ CD -20%
+    if (heroContext?.playerHeroId === 'fatty' && c.suit === AcSuit.DIAMOND) {
+      nextTriggerTime = Math.round(nextTriggerTime * 0.8 * 10) / 10;
     }
 
     playerCardsState.push({
@@ -197,7 +210,9 @@ export function resolveBattle(
     if (!c) continue;
     opponentCardsState.push({
       card: c,
-      nextTriggerTime: c.number,
+      nextTriggerTime: heroContext?.opponentHeroId === 'fatty' && c.suit === AcSuit.DIAMOND
+        ? Math.round(c.number * 0.8 * 10) / 10
+        : c.number,
       effectType: getEffectType(c.suit),
       baseEffectValue: c.number * c.rank,
     });
@@ -702,7 +717,10 @@ function triggerCard(
         dotAtkBonus = 1 + enemy.dotStack.length * dotBonus;
       }
 
-      const evAdjusted = Math.round(ev * atkBonus * dmgMultiplier * dotAtkBonus);
+      // ⚔️ 剑客猫: ♠ bonusAttack 额外伤害
+      const bonusAtk = cs.card.bonusAttack ?? 0;
+      const evWithBonus = ev + bonusAtk;
+      const evAdjusted = Math.round(evWithBonus * atkBonus * dmgMultiplier * dotAtkBonus);
 
       // 无敌检查: 孤注一掷 T3 中心牌触发后无敌，免疫所有伤害
       if (enemy.invincibleUntil && time < enemy.invincibleUntil) {
