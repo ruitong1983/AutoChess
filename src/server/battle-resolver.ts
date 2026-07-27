@@ -330,7 +330,12 @@ export function resolveBattle(
     }
 
     // 5b. 处理卡牌 CD 触发
+    // 先衰减眩晕状态
+    if (player.stunUntil && time >= player.stunUntil) player.stunUntil = undefined;
+    if (opponent.stunUntil && time >= opponent.stunUntil) opponent.stunUntil = undefined;
+
     for (const cs of playerCardsState) {
+      if (player.stunUntil && time < player.stunUntil) break; // 方眩晕中，跳过所有卡牌触发
       if (time >= cs.nextTriggerTime) {
         const prevOpponentHp = opponent.hp;
         const wasFirstTrigger = !cs.hasTriggered; // 记录是否首轮（用于重击判定）
@@ -438,6 +443,7 @@ export function resolveBattle(
     }
 
     for (const cs of opponentCardsState) {
+      if (opponent.stunUntil && time < opponent.stunUntil) break;
       if (time >= cs.nextTriggerTime) {
         triggerCard(cs, opponent, player, 'opponent', time, events, playerSynergies);
         cs.nextTriggerTime = time + cs.card.number;
@@ -701,6 +707,10 @@ function triggerCard(
         if (hasHandRankBonus(playerSynergies, 'bloodthirst', 'convert+10%')) {
           lifestealPct += 0.10;
         }
+        // 牌型挂钩: 顺子→吸血率×1.5
+        if (hasHandRankBonus(playerSynergies, 'bloodthirst', 'vamp_x1.5')) {
+          lifestealPct *= 1.5;
+        }
         const healAmount = Math.max(1, Math.floor(evAdjusted * lifestealPct));
         owner.hp += healAmount;
 
@@ -772,6 +782,15 @@ function triggerCard(
               remainingDuration: 8,
             });
           }
+          // 牌型挂钩: 有盾友方受击给攻击者额外挂1层（两对）
+          if (hasHandRankBonus(playerSynergies, 'thorn-poison', 'extra_dot_on_hit')) {
+            owner.dotStack.push({
+              sourceCardId: 'synergy-thorn-poison',
+              damagePerSecond: retalDmg,
+              remainingDuration: 8,
+            });
+            events.push({ time, cardId: 'synergy-thorn-poison', effectType: AcEffectType.DOT, effectValue: retalDmg, source });
+          }
         }
         // ♦♣ 荆棘 Tier 3: 护盾击破时挂3层DoT
         if (isSynergyActive(playerSynergies, 'thorn-poison', 3) && enemy.shield === 0) {
@@ -804,7 +823,7 @@ function triggerCard(
         }
       }
 
-      // ♦ 不破金盾 Tier 3: 护盾击破反伤
+      // ♦ 不破金盾 Tier 3: 护盾击破反伤 + 眩晕
       if (source === 'opponent' && shieldBefore > 0 && enemy.shield === 0 && isSynergyActive(playerSynergies, 'diamond-bulwark', 3)) {
         const stars = synergyStars(playerSynergies, 'diamond-bulwark');
         let counterPct = 0.15 + stars * 0.005;
@@ -815,6 +834,12 @@ function triggerCard(
         const counterDmg = Math.max(1, Math.floor(evAdjusted * counterPct));
         owner.hp = Math.max(0, owner.hp - counterDmg);
         events.push({ time, cardId: 'synergy-diamond-bulwark', effectType: AcEffectType.ATTACK, effectValue: counterDmg, source: 'player' });
+
+        // 牌型挂钩: 四条→眩晕攻击者1s（跳过其下一次触发）
+        if (hasHandRankBonus(playerSynergies, 'diamond-bulwark', 'stun_on_break')) {
+          owner.stunUntil = time + 1;
+          events.push({ time, cardId: 'synergy-diamond-bulwark', effectType: AcEffectType.FATIGUE, effectValue: 0, source: 'player' });
+        }
       }
 
       break;
@@ -837,11 +862,15 @@ function triggerCard(
 
       const evAdjusted = Math.round(ev * dotBonus);
       const duration = cs.card.number === 14 ? Infinity : 8;
-      enemy.dotStack.push({
-        sourceCardId: cs.card.id,
-        damagePerSecond: evAdjusted,
-        remainingDuration: duration,
-      });
+      // 瘟疫之源 DotStack上限: 默认20层（防止极端情况），dot_stack+1提升至21层
+      const maxDotStacks = hasHandRankBonus(playerSynergies, 'plague-source', 'dot_stack+1') ? 21 : 20;
+      if (enemy.dotStack.length < maxDotStacks) {
+        enemy.dotStack.push({
+          sourceCardId: cs.card.id,
+          damagePerSecond: evAdjusted,
+          remainingDuration: duration,
+        });
+      }
       events.push({ time, cardId: cs.card.id, effectType: AcEffectType.DOT, effectValue: evAdjusted, source });
       break;
     }
@@ -885,13 +914,18 @@ function applyDotTick(
       spreadChance *= 2;
     }
     if (Math.random() < spreadChance) {
-      const avgDps = Math.max(1, Math.round(totalDmg / Math.max(1, dmgByCard.size)));
-      target.dotStack.push({
-        sourceCardId: 'synergy-plague-spread',
-        damagePerSecond: avgDps,
-        remainingDuration: 8,
-      });
-      events.push({ time, cardId: 'synergy-plague-spread', effectType: AcEffectType.DOT, effectValue: avgDps, source });
+      // 牌型挂钩: 四条→传染跳过有盾目标
+      if (hasHandRankBonus(playerSynergies, 'plague-source', 'spread_skip_shield') && target.shield > 0) {
+        events.push({ time, cardId: 'synergy-plague-spread', effectType: AcEffectType.DOT, effectValue: 0, source });
+      } else {
+        const avgDps = Math.max(1, Math.round(totalDmg / Math.max(1, dmgByCard.size)));
+        target.dotStack.push({
+          sourceCardId: 'synergy-plague-spread',
+          damagePerSecond: avgDps,
+          remainingDuration: 8,
+        });
+        events.push({ time, cardId: 'synergy-plague-spread', effectType: AcEffectType.DOT, effectValue: avgDps, source });
+      }
     }
   }
 

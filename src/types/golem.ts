@@ -91,6 +91,8 @@ export interface HeroBattleState {
   hotStack: HotStack[];
   /** 无敌截止时间（战斗时间），仅玩家端生效 */
   invincibleUntil?: number;
+  /** 眩晕截止时间 — 此时间内该方所有卡牌不可触发 */
+  stunUntil?: number;
 }
 
 /** 单层 DoT */
