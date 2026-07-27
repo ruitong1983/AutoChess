@@ -9,6 +9,7 @@ import type { AcCard, ShopItem, AcSnapshot, HandCard, ShopType } from '../types/
 import type { SynergyState } from '../types/synergy.js';
 import { calculateSynergies } from '../server/synergy-engine.js';
 import { AcRank } from '../types/card.js';
+import type { HeroId } from '../types/card.js';
 import { gameLogger, formatCard } from '../services/GameLogger.js';
 
 // ─── 状态类型 ────────────────────────────────────────
@@ -54,6 +55,9 @@ export interface AutoChessState {
 
   selectedHandIdx: number | null;
 
+  /** 所选英雄 ID（null=未选或旧存档） */
+  heroId: HeroId;
+
   /** 当前激活的流派状态 */
   activeSynergies: SynergyState[];
 
@@ -81,6 +85,7 @@ export interface AutoChessState {
   advanceDay: () => void;
   incrementWins: () => void;
   setSelectedHandIdx: (idx: number | null) => void;
+  setHeroId: (id: HeroId) => void;
 
   // 合成
   setShopType: (type: ShopType | null) => void;
@@ -178,6 +183,7 @@ const INITIAL_STATE = {
   error: null as string | null,
   toast: null as string | null,
   selectedHandIdx: null as number | null,
+  heroId: null as HeroId,
   activeSynergies: [] as SynergyState[],
 };
 
@@ -419,12 +425,14 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
   },
 
   sellCard: (idx, fromWarehouse) => {
-    const { handCards, warehouseCards, gold } = get();
+    const { handCards, warehouseCards, gold, heroId } = get();
     const card = fromWarehouse ? warehouseCards[idx] : handCards[idx];
     if (!card) return;
     // 出售价 = floor(统一基准价 × 星级倍率 / 2)
     // 统一基准价 3 金，黑铁★=1，白银★★=2，黄金★★★=4，彩虹★★★★=8
-    const price = Math.floor((3 * card.rank) / 2);
+    const basePrice = Math.floor((3 * card.rank) / 2);
+    const heroBonus = heroId === 'shopkeep' ? 1 : 0;
+    const price = basePrice + heroBonus;
     if (fromWarehouse) {
       set({ warehouseCards: warehouseCards.filter((_, i) => i !== idx), gold: gold + price });
     } else {
@@ -446,6 +454,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
   setError: (error) => set({ error }),
   setToast: (toast) => set({ toast }),
   setSelectedHandIdx: (idx) => set({ selectedHandIdx: idx }),
+  setHeroId: (id) => set({ heroId: id }),
 
   setShopType: (type) => set({ shopType: type }),
   setHasRefreshedToday: (val) => set({ hasRefreshedToday: val }),
@@ -481,7 +490,14 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     if (card1.rank !== card2.rank) return false;
     const newRank = nextRank(card1.rank);
     if (!newRank) return false; // 彩虹不能再升
-    const mergedCard: AcCard = { ...card1, id: `${card1.id}-merged`, rank: newRank };
+    // 继承较大的 bonusAttack
+    const maxBonus = Math.max(card1.bonusAttack ?? 0, card2.bonusAttack ?? 0);
+    const mergedCard: AcCard = {
+      ...card1,
+      id: `${card1.id}-merged`,
+      rank: newRank,
+      bonusAttack: maxBonus > 0 ? maxBonus : undefined,
+    };
 
     const newHand = [...handCards];
     newHand[idx1] = null;
@@ -602,8 +618,8 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
   },
 
   saveToLocal: () => {
-    const { currentDay, playerHp, gold, isAlive, totalWins, handCards, warehouseCards, shopType, hasRefreshedToday } = get();
-    const data = { currentDay, playerHp, gold, isAlive, totalWins, handCards, warehouseCards, shopType, hasRefreshedToday };
+    const { currentDay, playerHp, gold, isAlive, totalWins, handCards, warehouseCards, shopType, hasRefreshedToday, heroId } = get();
+    const data = { currentDay, playerHp, gold, isAlive, totalWins, handCards, warehouseCards, shopType, hasRefreshedToday, heroId };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     set({ hasSave: true });
   },
@@ -642,6 +658,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
         warehouseCards,
         shopType: data.shopType ?? null,
         hasRefreshedToday: data.hasRefreshedToday ?? false,
+        heroId: data.heroId ?? null,
         hasSave: true,
         phase: 'shop-choice' as AutoChessState['phase'],
         selectedHandIdx: null,
