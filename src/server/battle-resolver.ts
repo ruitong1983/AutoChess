@@ -25,6 +25,11 @@ function synergyFrom(synergies: SynergyState[] | undefined, id: string): Synergy
   return synergies?.find(s => s.id === id);
 }
 
+/** 检查流派 AceBreak（王牌强化）是否激活 */
+function hasAceBreak(synergies: SynergyState[] | undefined, id: string): boolean {
+  return synergyFrom(synergies, id)?.hasAceBreak ?? false;
+}
+
 /** 检查流派是否至少达到指定阶 */
 function isSynergyActive(synergies: SynergyState[] | undefined, id: string, minTier: number = 1): boolean {
   const s = synergyFrom(synergies, id);
@@ -58,6 +63,8 @@ interface CardState {
   effectType: AcEffectType;
   baseEffectValue: number;
   hasTriggered?: boolean; // 用于 💥重击 首轮判定
+  /** AceBreak 强制满穿标记（用于重击/孤注一掷 AceBreak） */
+  hasAcePierce?: boolean;
 }
 
 /**
@@ -543,6 +550,11 @@ function triggerCard(
         }
         owner.invincibleUntil = time + invDuration;
       }
+
+      // ♠ AceBreak: 孤注一掷 — 满穿+斩杀线20%
+      if (isCenter && hasAceBreak(playerSynergies, 'all-in')) {
+        cs.hasAcePierce = true;
+      }
     }
   }
 
@@ -553,6 +565,10 @@ function triggerCard(
       // 牌型挂钩: 四条→首轮三倍
       if (hasHandRankBonus(playerSynergies, 'heavy-strike', 'first_triple')) {
         ev = ev * 1.5; // 2 * 1.5 = 3x
+      }
+      // ♠ AceBreak: 重击 — 满穿+双倍=首轮斩杀
+      if (hasAceBreak(playerSynergies, 'heavy-strike')) {
+        cs.hasAcePierce = true;
       }
       cs.hasTriggered = true;
     } else if (isSynergyActive(playerSynergies, 'heavy-strike', 2)) {
@@ -588,7 +604,18 @@ function triggerCard(
       }
 
       const totalHeal = (cs.card.number === 14 ? ev * 2 : ev) * healBonus;
-      const instantHeal = Math.floor(totalHeal * 0.5);
+      // ♥ AceBreak: 治疗可暴击(1.5-3倍) — Ace治疗时30%概率1.5倍，10%概率3倍
+      let healCritMultiplier = 1;
+      if (cs.card.number === 14 && hasAceBreak(playerSynergies, 'heart-eternal')) {
+        const roll = Math.random();
+        if (roll < 0.10) {
+          healCritMultiplier = 3;
+        } else if (roll < 0.40) { // 30% in [0.10, 0.40)
+          healCritMultiplier = 1.5;
+        }
+      }
+      const finalHeal = Math.round(totalHeal * healCritMultiplier);
+      const instantHeal = Math.floor(finalHeal * 0.5);
       const hotTotal = totalHeal - instantHeal;
       const hotDps = Math.max(1, Math.round((hotTotal + 6) / 4));
 
@@ -684,17 +711,27 @@ function triggerCard(
       }
 
       // ♠ 穿透机制:
-      //   有盾 → 打盾 full ev + 穿透 50%ev 到血量 (♠A 穿透 100%ev)
+      //   有盾 → 打盾 full ev + 穿透 50%ev 到血量 (♠A 或 AceBreak 满穿 100%ev)
       //   无盾 → 双倍伤害 2×ev 到血量
       const shieldBefore = enemy.shield;
       if (enemy.shield > 0) {
-        const pierce = cs.card.number === 14 ? evAdjusted : Math.floor(evAdjusted * 0.5);
+        const fullPierce = cs.card.number === 14 || cs.hasAcePierce;
+        const pierce = fullPierce ? evAdjusted : Math.floor(evAdjusted * 0.5);
         enemy.shield = Math.max(0, enemy.shield - evAdjusted);
         enemy.hp = Math.max(0, enemy.hp - pierce);
       } else {
         enemy.hp = Math.max(0, enemy.hp - evAdjusted * 2);
       }
       events.push({ time, cardId: cs.card.id, effectType: AcEffectType.ATTACK, effectValue: evAdjusted, source });
+
+      // ♠ AceBreak: 暗影刺杀 — 20%概率斩杀HP<15%目标
+      if (source === 'player' && hasAceBreak(playerSynergies, 'spade-assassin')) {
+        const executeThreshold = Math.floor(INITIAL_HP * 0.15); // 45 HP
+        if (enemy.hp > 0 && enemy.hp < executeThreshold && Math.random() < 0.20) {
+          enemy.hp = 0;
+          events.push({ time, cardId: 'ace-execute', effectType: AcEffectType.ATTACK, effectValue: enemy.hp, source });
+        }
+      }
 
       // ⑤ ♠♥ 嗜血 Tier 1+2: 攻击→治疗转换（分层吸血率叠加）
       if (source === 'player' && isSynergyActive(playerSynergies, 'bloodthirst', 1)) {
@@ -711,7 +748,11 @@ function triggerCard(
         if (hasHandRankBonus(playerSynergies, 'bloodthirst', 'vamp_x1.5')) {
           lifestealPct *= 1.5;
         }
-        const healAmount = Math.max(1, Math.floor(evAdjusted * lifestealPct));
+        let healAmount = Math.max(1, Math.floor(evAdjusted * lifestealPct));
+        // ♠ AceBreak: 嗜血 — 满穿确保吸血足额（无视护盾吸收全额吸血）
+        if (source === 'player' && hasAceBreak(playerSynergies, 'bloodthirst') && cs.card.number === 14) {
+          healAmount = Math.max(healAmount, Math.floor(ev * lifestealPct));
+        }
         owner.hp += healAmount;
 
         // ♠♥ 嗜血 Tier 3: 溢出治疗→真实伤害
@@ -779,7 +820,7 @@ function triggerCard(
             owner.dotStack.push({
               sourceCardId: 'synergy-thorn-poison',
               damagePerSecond: retalDmg,
-              remainingDuration: 8,
+              remainingDuration: hasAceBreak(playerSynergies, 'thorn-poison') ? Infinity : 8,
             });
           }
           // 牌型挂钩: 有盾友方受击给攻击者额外挂1层（两对）
@@ -787,7 +828,7 @@ function triggerCard(
             owner.dotStack.push({
               sourceCardId: 'synergy-thorn-poison',
               damagePerSecond: retalDmg,
-              remainingDuration: 8,
+              remainingDuration: hasAceBreak(playerSynergies, 'thorn-poison') ? Infinity : 8,
             });
             events.push({ time, cardId: 'synergy-thorn-poison', effectType: AcEffectType.DOT, effectValue: retalDmg, source });
           }
@@ -911,6 +952,10 @@ function applyDotTick(
     let spreadChance = 0.05 + synergyStars(playerSynergies, 'plague-source') * 0.003;
     // 牌型挂钩: 同花顺→传染概率翻倍
     if (hasHandRankBonus(playerSynergies, 'plague-source', 'spread_x2')) {
+      spreadChance *= 2;
+    }
+    // ♣ AceBreak: 瘟疫之源 — 传染概率翻倍
+    if (hasAceBreak(playerSynergies, 'plague-source')) {
       spreadChance *= 2;
     }
     if (Math.random() < spreadChance) {
