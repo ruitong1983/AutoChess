@@ -41,6 +41,8 @@ import { useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect } fr
 import gsap from 'gsap';
 import type { AcCard } from '../../types/card.js';
 import { AcEffectType } from '../../types/card.js';
+import type { HeroId } from '../../types/card.js';
+import { HERO_AVATAR_URLS } from '../../config/heroes.js';
 import type { BattleEvent, StateSnapshot } from '../../types/golem.js';
 import type { AcSnapshot } from '../../types/snapshot.js';
 import type { HandCard } from '../../types/store.js';
@@ -48,6 +50,7 @@ import { getMaxSlots } from '../../stores/useAutoChessStore.js';
 import { centerPadSlots } from '../../utils/padSlots.js';
 import { calcArcY } from '../../utils/animation.js';
 import { SoundManager } from '../../services/sound/SoundManager.js';
+import { getHdCardUrl } from '../../services/asset-preloader.js';
 import './AcBattleAnimator.scss';
 
 // ─── 常量 ──────────────────────────────────────────────
@@ -163,6 +166,8 @@ export interface AcBattleAnimatorProps {
   onComplete: () => void;
   maxHp?: number;
   playerName?: string;
+  /** 玩家所选英雄 ID（用于显示猫脸头像） */
+  playerHeroId?: HeroId;
 }
 
 // ─── 工具函数 ─────────────────────────────────────────
@@ -291,11 +296,35 @@ function CdProgressBar({ progress, suit, cd, side }: { progress: number; suit: s
 
 // ─── 子组件：单张卡牌动画槽 ──────────────────────────
 
+const SUIT_SYMBOL: Record<string, string> = {
+  heart: '♥', diamond: '♦', spade: '♠', club: '♣',
+};
+
+const SUIT_COLOR: Record<string, string> = {
+  heart: '#ff7a8a', diamond: '#fbbf24', spade: '#818cf8', club: '#34d399',
+};
+
+const RANK_STARS: Record<number, string> = {
+  1: '★', 2: '★★', 4: '★★★', 8: '★★★★',
+};
+
+/** 数值 → 文件名中的数字字符串 */
+function numToStr(n: number): string {
+  const map: Record<number, string> = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+  return map[n] ?? String(n);
+}
+
+/** 花色枚举值 → 复数形式文件名片段 */
+function suitToPlural(suit: string): string {
+  const map: Record<string, string> = {
+    heart: 'hearts', diamond: 'diamonds', spade: 'spades', club: 'clubs',
+  };
+  return map[suit] ?? suit;
+}
+
+/** 通过 asset-preloader 获取 HD 卡牌 URL（与 AcCardSlot 共享同一套映射） */
 function getCardImageUrl(card: AcCard): string {
-  const numMap: Record<number, string> = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
-  const numStr = numMap[card.number] ?? String(card.number);
-  const suitMap: Record<string, string> = { heart: 'hearts', diamond: 'diamonds', spade: 'spades', club: 'clubs' };
-  return `/assets/images/cards/${numStr}_${suitMap[card.suit]}.png`;
+  return getHdCardUrl(numToStr(card.number), suitToPlural(card.suit));
 }
 
 function AnimatedCardSlot({
@@ -313,7 +342,9 @@ function AnimatedCardSlot({
   onFloatDone: (id: number) => void;
   side: 'player' | 'opponent';
 }) {
-  const imgPath = useMemo(() => card ? getCardImageUrl(card) : '', [card]);
+  // 🖼️ 三态图片加载：loading → loaded → error（防止 60fps 重渲染下假阳性 onError）
+  const [imgStatus, setImgStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
+
   const cdProgress = card ? (currentTime % card.number) / card.number : 0;
 
   // 🆕 Wind-up: CD 即将转满时进入蓄力状态
@@ -335,13 +366,22 @@ function AnimatedCardSlot({
       {card ? (
         <>
           {hasBurnRing && <div className="ac-burn-ring" />}
+          {imgStatus === 'error' ? (
+            <div className="ac-animator__card-fallback" style={{ '--suit-color': SUIT_COLOR[card.suit] ?? '#888' } as React.CSSProperties}>
+              <span className="ac-animator__card-fallback-suit">{SUIT_SYMBOL[card.suit] ?? '?'}</span>
+              <span className="ac-animator__card-fallback-num">{String(card.number)}</span>
+              <span className="ac-animator__card-fallback-rank">{RANK_STARS[card.rank] ?? '★'}</span>
+            </div>
+          ) : (
           <img
             className="ac-animator__card-img"
-            src={imgPath}
+            src={getCardImageUrl(card)}
             alt={`${card.suit} ${card.number}`}
             draggable={false}
-            loading="lazy"
+            onLoad={() => { if (imgStatus !== 'loaded') setImgStatus('loaded'); }}
+            onError={() => setImgStatus('error')}
           />
+          )}
           {/* 星级辉光提示 */}
           {card.rank >= 4 && <div className="ac-animator__rank-glow" />}
           {card.rank >= 8 && <div className="ac-animator__rank-glow ac-animator__rank-glow--rainbow" />}
@@ -685,6 +725,7 @@ export function AcBattleAnimator({
   onComplete,
   maxHp = 20,
   playerName = '玩家',
+  playerHeroId,
 }: AcBattleAnimatorProps) {
   // ─── 时间驱动 ──────────────────────────────────
   const [currentTime, setCurrentTime] = useState(0);
@@ -804,25 +845,8 @@ export function AcBattleAnimator({
     if (hasAnimatedRef.current) return;
     hasAnimatedRef.current = true;
 
-    if (opponentCardsRef.current) {
-      const oppCards = opponentCardsRef.current.querySelectorAll<HTMLDivElement>('.ac-animator__slot');
-      if (oppCards.length) {
-        gsap.fromTo(oppCards,
-          { y: -60, opacity: 0, scale: 0.85 },
-          { y: 0, opacity: 1, scale: 1, duration: 0.5, stagger: 0.05, ease: 'back.out(1.7)', clearProps: 'transform' }
-        );
-      }
-    }
-
-    if (playerCardsRef.current) {
-      const playerSlots = playerCardsRef.current.querySelectorAll<HTMLDivElement>('.ac-animator__slot');
-      if (playerSlots.length) {
-        gsap.fromTo(playerSlots,
-          { y: 60, opacity: 0, scale: 0.85 },
-          { y: 0, opacity: 1, scale: 1, duration: 0.5, stagger: 0.05, ease: 'back.out(1.7)', clearProps: 'transform' }
-        );
-      }
-    }
+    // 卡牌已直接渲染在自然位置（无 GSAP 入场偏移），
+    // CD 触发动画会接管后续 scale/y 变换，不与入场残留样式冲突
 
     if (vsRef.current) {
       gsap.fromTo(vsRef.current,
@@ -1601,7 +1625,10 @@ export function AcBattleAnimator({
       <div className="ac-center__shop-area">
         <div className="ac-battle-panel" ref={oppPanelRef}>
           <div className="ac-battle-panel__hero">
-            <span>🔴 {opponent.heroName}</span>
+            {opponent.heroId && HERO_AVATAR_URLS[opponent.heroId] ? (
+              <img className="ac-battle-panel__hero-icon" src={HERO_AVATAR_URLS[opponent.heroId]} alt={opponent.heroName} draggable={false} onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} />
+            ) : <span>🔴</span>}
+            <span>{opponent.heroName}</span>
             {opponent.isBot && <span className="ac-badge">Bot</span>}
           </div>
           <div className="ac-hp-bar">
@@ -1734,7 +1761,10 @@ export function AcBattleAnimator({
             ))}
           </div>
           <div className="ac-battle-panel__hero">
-            <span>🟢 {playerName}</span>
+            {playerHeroId && HERO_AVATAR_URLS[playerHeroId] ? (
+              <img className="ac-battle-panel__hero-icon" src={HERO_AVATAR_URLS[playerHeroId]} alt={playerName} draggable={false} onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} />
+            ) : <span>🟢</span>}
+            <span>{playerName}</span>
           </div>
         </div>
       </div>

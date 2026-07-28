@@ -65,18 +65,19 @@ describe('calculateSynergies', () => {
     assert.equal(bt!.activeTier, 1);
   });
 
-  it('detects swift-rush with 4 small cards', () => {
+  it('detects swift-rush with 5 small cards', () => {
     const hand: (AcCard | null)[] = [
       makeCard(AcSuit.SPADE, 2),
       makeCard(AcSuit.HEART, 3),
       makeCard(AcSuit.DIAMOND, 4),
       makeCard(AcSuit.CLUB, 5),
-      null, null, null, null, null,
+      makeCard(AcSuit.HEART, 2),
+      null, null, null, null,
     ];
     const result = calculateSynergies(hand);
     const sr = result.find(s => s.id === 'swift-rush');
     assert.ok(sr);
-    assert.equal(sr!.tiers[0].current, 4);
+    assert.equal(sr!.tiers[0].current, 5);
     assert.equal(sr!.tiers[0].met, true);
   });
 
@@ -232,10 +233,10 @@ describe('calculateSynergies', () => {
   it('all-in detects T3 when center card is overwhelmingly strong', () => {
     const hand: (AcCard | null)[] = [
       makeCard(AcSuit.HEART, 2),
-      makeCard(AcSuit.SPADE, 3),
-      makeCard(AcSuit.DIAMOND, 4),
-      makeCard(AcSuit.CLUB, 5),
-      makeCard(AcSuit.HEART, 14), // Ace at center, others sum=14 → T3
+      makeCard(AcSuit.SPADE, 2),
+      makeCard(AcSuit.DIAMOND, 3),
+      makeCard(AcSuit.CLUB, 4),
+      makeCard(AcSuit.HEART, 14), // Ace at center, others sum=11, maxOther=4 → 14>4*3, 14>11*0.65 → T3
       null, null, null, null,
     ];
     const result = calculateSynergies(hand);
@@ -246,35 +247,35 @@ describe('calculateSynergies', () => {
 
   it('all-in works correctly when null slots precede center card (regression)', () => {
     // Day 1: slots 0-1 locked, center at index 4
-    // Bug: compacted cards array [2,3,4,5] has center at index 3, not 4
+    // Bug: compacted cards array [2,3,4] has center at index 3, not 4
     const hand: (AcCard | null)[] = [
       null, null, null, null,           // locked slots
       makeCard(AcSuit.HEART, 14),        // center: Ace
       makeCard(AcSuit.SPADE, 2),
       makeCard(AcSuit.CLUB, 3),
       makeCard(AcSuit.DIAMOND, 4),
-      makeCard(AcSuit.HEART, 5),
+      null,
     ];
     const result = calculateSynergies(hand);
     const allIn = result.find(s => s.id === 'all-in');
     assert.ok(allIn, 'all-in should be active with center Ace');
-    assert.equal(allIn!.activeTier, 3, 'Ace at center vs small cards → T3');
+    assert.equal(allIn!.activeTier, 3, 'Ace at center vs [2,3,4] → T3 (14>9*0.65, 14>=4*3)');
     assert.ok(allIn!.totalStars > 0, 'totalStars should be > 0 (was 0 due to compacted array bug)');
   });
 
-  it('all-in aceBreak detected when center card is Ace of correct suit with nulls before it', () => {
+  it('all-in detects T3 with Ace and nulls before it (regression)', () => {
     const hand: (AcCard | null)[] = [
       null, null, null, null,            // locked slots
-      makeCard(AcSuit.SPADE, 14, 4),     // center: ♠A ★★★ (high stars)
+      makeCard(AcSuit.SPADE, 14, 4),     // center: ♠A ★★★★ (high stars)
       makeCard(AcSuit.HEART, 2),
       makeCard(AcSuit.DIAMOND, 3),
       makeCard(AcSuit.CLUB, 4),
-      makeCard(AcSuit.HEART, 5),
+      null,
     ];
     const result = calculateSynergies(hand);
     const allIn = result.find(s => s.id === 'all-in');
     assert.ok(allIn, 'all-in should be active');
-    assert.ok(allIn!.hasAceBreak, 'all-in should have aceBreak with ♠A at center');
+    assert.equal(allIn!.activeTier, 3, 'Ace center vs [2,3,4] → T3');
     assert.ok(allIn!.totalStars >= 4, 'totalStars should include center card rank');
   });
 

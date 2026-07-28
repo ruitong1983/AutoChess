@@ -27,11 +27,11 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'heart-eternal', name: '永恒之心', icon: '♥',
     condition: { type: 'suit', suit: S.HEART, required: [2, 4, 6] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: (s) => `全体治疗 +${s * 3}%`,
+      { tier: 1, required: 2, effectLabel: (_s) => `治疗量 20% → 额外伤害`,
         handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'heal_target+1', description: () => '治疗目标+1', requiresTierActive: true }] },
-      { tier: 2, required: 4, effectLabel: (s) => `溢出治疗 ${s * 2}% → 护盾`,
+      { tier: 2, required: 4, effectLabel: (_s) => `治疗量 35% → 额外伤害`,
         handRankHooks: [{ handType: AcHandType.FLUSH, effectId: 'overflow_x1.5', description: () => '转化率×1.5', requiresTierActive: true }] },
-      { tier: 3, required: 6, effectLabel: (s) => `每8s全体回复 ${(3 + s * 0.5).toFixed(1)} HP`,
+      { tier: 3, required: 6, effectLabel: (_s) => `治疗量 50% → 额外伤害`,
         handRankHooks: [
           { handType: AcHandType.STRAIGHT_FLUSH, effectId: 'tick_interval_6s', description: () => '间隔降至6s', requiresTierActive: true },
           { handType: AcHandType.ROYAL_FLUSH, effectId: 'clean_dot_on_tick', description: () => '回复清DoT', requiresTierActive: true },
@@ -63,11 +63,11 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'diamond-bulwark', name: '不破金盾', icon: '♦',
     condition: { type: 'suit', suit: S.DIAMOND, required: [2, 4, 6] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: (s) => `全体护盾 +${s * 3}%`,
+      { tier: 1, required: 2, effectLabel: (s) => `全体护盾 +${(s * 6).toFixed(0)}%`,
         handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'shield+5%', description: () => '护盾再+5%', requiresTierActive: true }] },
-      { tier: 2, required: 4, effectLabel: (s) => `开场获得 ${10 + s * 2} 护盾`,
+      { tier: 2, required: 4, effectLabel: (s) => `开场获得 ${20 + s * 4} 护盾`,
         handRankHooks: [{ handType: AcHandType.FLUSH, effectId: 'opening_shield_x1.5', description: () => '开场盾×1.5', requiresTierActive: true }] },
-      { tier: 3, required: 6, effectLabel: (s) => `护盾击破反伤 ${(15 + s * 0.5).toFixed(1)}%`,
+      { tier: 3, required: 6, effectLabel: (s) => `护盾击破反伤 ${(30 + s * 1.5).toFixed(1)}%`,
         handRankHooks: [
           { handType: AcHandType.FULL_HOUSE, effectId: 'retal_x1.5', description: () => '反伤×1.5', requiresTierActive: true },
           { handType: AcHandType.FOUR_OF_A_KIND, effectId: 'stun_on_break', description: () => '击破眩晕攻击者1s', requiresTierActive: true },
@@ -99,11 +99,11 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'bloodthirst', name: '嗜血狂战', icon: '⚔️',
     condition: { type: 'two_suit', suits: [S.SPADE, S.HEART], required: [2, 3, 4] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: (s) => `攻击 ${(20 + s * 0.5).toFixed(1)}% → 治疗`,
+      { tier: 1, required: 2, effectLabel: (s) => `攻击 ${(30 + s * 0.5).toFixed(1)}% → 治疗`,
         handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'convert+10%', description: () => '转化率+10%', requiresTierActive: true }] },
-      { tier: 2, required: 3, effectLabel: (s) => `吸血率 +${s * 0.5}%`,
+      { tier: 2, required: 3, effectLabel: (s) => `吸血率 +${(s * 1).toFixed(1)}%`,
         handRankHooks: [{ handType: AcHandType.STRAIGHT, effectId: 'vamp_x1.5', description: () => '顺子卡吸血率×1.5', requiresTierActive: true }] },
-      { tier: 3, required: 4, effectLabel: () => `溢出治疗 2:1 转为ATK`,
+      { tier: 3, required: 4, effectLabel: () => `溢出治疗 1:1 转为ATK`,
         handRankHooks: [
           { handType: AcHandType.FULL_HOUSE, effectId: 'convert_1:1', description: () => '溢出→ATK提升到1:1', requiresTierActive: true },
         ] },
@@ -131,13 +131,13 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'sacred-cycle', name: '圣盾永动', icon: '♻️',
     condition: { type: 'two_suit', suits: [S.HEART, S.DIAMOND], required: [2, 3, 4] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: () => 'HoT 20% → 护盾',
-        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'convert_25%', description: () => '转化率提到25%', requiresTierActive: true }] },
-      { tier: 2, required: 3, effectLabel: (s) => `转化率 +${s * 0.5}%`,
-        handRankHooks: [{ handType: AcHandType.STRAIGHT, effectId: 'extra_2shield', description: () => '循环每跳额外+2盾', requiresTierActive: true }] },
-      { tier: 3, required: 4, effectLabel: () => '护盾每吸收100伤害回5HP',
+      { tier: 1, required: 2, effectLabel: (_s) => '每10盾 CD-1%（上限20%）',
+        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'convert_25%', description: () => '获得盾+50%', requiresTierActive: true }] },
+      { tier: 2, required: 3, effectLabel: (_s) => '每10盾 CD-1%（上限40%）',
+        handRankHooks: [{ handType: AcHandType.STRAIGHT, effectId: 'extra_2shield', description: () => '每10盾 ATK+2', requiresTierActive: true }] },
+      { tier: 3, required: 4, effectLabel: (_s) => '每10盾 CD-1%（上限60%）',
         handRankHooks: [
-          { handType: AcHandType.FULL_HOUSE, effectId: 'heal_8per100', description: () => '回8HP/100伤害', requiresTierActive: true },
+          { handType: AcHandType.FULL_HOUSE, effectId: 'heal_8per100', description: () => '每10盾 ATK+5', requiresTierActive: true },
           { handType: AcHandType.FOUR_OF_A_KIND, effectId: 'shield_no_decay', description: () => '盾永不衰减', requiresTierActive: true },
         ] },
     ],
@@ -162,72 +162,46 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
   // ⑨ ⚡ 疾风快攻
   {
     id: 'swift-rush', name: '疾风快攻', icon: '⚡',
-    condition: { type: 'number_range', range: [2, 6], required: [4, 6, 9] },
+    condition: { type: 'number_range', range: [2, 6], required: [2, 4, 6] },
     tiers: [
-      { tier: 1, required: 4, effectLabel: (s) => `全队CD -${(s * 0.8).toFixed(1)}%`,
-        handRankHooks: [{ handType: AcHandType.THREE_OF_A_KIND, effectId: 'cd-5%', description: () => 'CD再-5%', requiresTierActive: true }] },
-      { tier: 2, required: 6, effectLabel: (s) => `CD -${(15 + s * 0.5).toFixed(1)}%，效果-10%`,
-        handRankHooks: [
-          { handType: AcHandType.FOUR_OF_A_KIND, effectId: 'cancel_penalty', description: () => '取消惩罚', requiresTierActive: true },
-          { handType: AcHandType.FULL_HOUSE, effectId: 'penalty-5%', description: () => '惩罚降至-5%', requiresTierActive: true },
-        ] },
-      { tier: 3, required: 9, effectLabel: (s) => `CD -${(25 + s * 0.3).toFixed(1)}%，取消惩罚`,
-        handRankHooks: [{ handType: AcHandType.FOUR_OF_A_KIND, effectId: 'cd-5%_t3', description: () => 'CD再-5%', requiresTierActive: true }] },
+      { tier: 1, required: 2, effectLabel: () => '全队CD-10%，伤害-15%' },
+      { tier: 2, required: 4, effectLabel: () => '全队CD-20%，伤害-20%' },
+      { tier: 3, required: 6, effectLabel: () => '全队CD-25%，无伤害惩罚' },
     ],
-    tags: ['⚡高频率', '前期统治', '后期乏力'],
+    tags: ['⚡高频率'],
   },
   // ⑩ 💥 聚能重击
   {
     id: 'heavy-strike', name: '聚能重击', icon: '💥',
-    condition: { type: 'number_range', range: [10, 14], required: [4, 6, 9] },
+    condition: { type: 'number_range', range: [10, 14], required: [2, 4, 6] },
     tiers: [
-      { tier: 1, required: 4, effectLabel: (s) => `首轮CD -${(15 + s * 0.5).toFixed(1)}%`,
-        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'first_dmg+10%', description: () => '首轮伤害+10%', requiresTierActive: true }] },
-      { tier: 2, required: 6, effectLabel: (s) => `首轮CD -${(25 + s * 0.3).toFixed(1)}%，伤害+30%`,
-        handRankHooks: [
-          { handType: AcHandType.TWO_PAIR, effectId: 'first_dmg+15%', description: () => '首轮再+15%', requiresTierActive: true },
-          { handType: AcHandType.STRAIGHT, effectId: 'first_crit+15%', description: () => '首轮暴击率+15%', requiresTierActive: true },
-        ] },
-      { tier: 3, required: 9, effectLabel: () => '首轮双倍伤害，后续CD+15%',
-        handRankHooks: [
-          { handType: AcHandType.FOUR_OF_A_KIND, effectId: 'first_triple', description: () => '首轮三倍', requiresTierActive: true },
-          { handType: AcHandType.STRAIGHT_FLUSH, effectId: 'remove_penalty', description: () => '后续CD惩罚取消', requiresTierActive: true },
-        ] },
+      { tier: 1, required: 2, effectLabel: () => '首轮CD-15%，首轮伤害+50%' },
+      { tier: 2, required: 4, effectLabel: () => '首轮CD-20%，首轮伤害+100%' },
+      { tier: 3, required: 6, effectLabel: () => '首轮CD-25%，首轮伤害+200%，后续CD+20%' },
     ],
-    aceBreak: { suit: S.SPADE, description: '满穿+双倍=首轮斩杀' },
-    tags: ['💥一波流', '高风险', 'Day5+发力'],
+    tags: ['💥一波流'],
   },
   // ⑪ 🧲 同频共振
   {
     id: 'resonance', name: '同频共振', icon: '🧲',
     condition: { type: 'resonance_chain', required: [1, 2, 3] },
     tiers: [
-      { tier: 1, required: 1, effectLabel: (s) => `共享CD，强度+${(s * 2).toFixed(0)}%`,
-        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'chain_dmg-15%', description: () => '衰减降至15%', requiresTierActive: true }] },
-      { tier: 2, required: 2, effectLabel: (s) => `${(20 + s).toFixed(0)}% 跨链触发`,
-        handRankHooks: [{ handType: AcHandType.FULL_HOUSE, effectId: 'chain_no_decay', description: () => '衰减取消', requiresTierActive: true }] },
-      { tier: 3, required: 3, effectLabel: () => '全场共振(衰减30%)',
-        handRankHooks: [{ handType: AcHandType.FOUR_OF_A_KIND, effectId: 'chain_full_effect', description: () => '本链满效传递', requiresTierActive: true }] },
+      { tier: 1, required: 1, effectLabel: () => '链上牌共享CD' },
+      { tier: 2, required: 2, effectLabel: () => '50%概率触发另一链' },
+      { tier: 3, required: 3, effectLabel: () => '全部链同时触发' },
     ],
-    tags: ['🧲链接', '🔄共振', '反直觉'],
+    tags: ['🧲共振'],
   },
   // ⑫ 🎯 孤注一掷
   {
     id: 'all-in', name: '孤注一掷', icon: '🎯',
     condition: { type: 'center_card', required: [1, 2, 3] },
     tiers: [
-      { tier: 1, required: 1, effectLabel: (s) => `中心CD-15%，效果+${(s * 10).toFixed(0)}%`,
-        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'center_effect+5%', description: () => '效果再+5%', requiresTierActive: true }] },
-      { tier: 2, required: 2, effectLabel: () => '中心触发2次,邻牌CD+10%',
-        handRankHooks: [{ handType: AcHandType.STRAIGHT, effectId: 'remove_adj_penalty', description: () => '邻牌CD惩罚取消', requiresTierActive: true }] },
-      { tier: 3, required: 3, effectLabel: () => '中心Boss化(×3、无敌2s)',
-        handRankHooks: [
-          { handType: AcHandType.STRAIGHT_FLUSH, effectId: 'invincible_4s', description: () => '无敌延长至4s', requiresTierActive: true },
-          { handType: AcHandType.ROYAL_FLUSH, effectId: 'first_hit_x5', description: () => '首次触发×5', requiresTierActive: true },
-        ] },
+      { tier: 1, required: 1, effectLabel: () => '中心+15%，非中心-10%' },
+      { tier: 2, required: 2, effectLabel: () => '中心+25%，非中心-10%' },
+      { tier: 3, required: 3, effectLabel: () => '中心+40%' },
     ],
-    aceBreak: { suit: S.SPADE, description: '满穿+斩杀线20%' },
-    tags: ['🎯聚焦', '💥高风险', '🃏养C位'],
+    tags: ['🎯聚焦', '🃏养C位'],
   },
 ];
 
@@ -329,8 +303,8 @@ export function checkAllInCondition(cards: (AcCard | null)[]): number {
   const maxOther = Math.max(...others.map(c => c.number));
   const sumOthers = others.reduce((s, c) => s + c.number, 0);
 
-  if (center.number >= maxOther * 2 && center.number > sumOthers / 2) return 3; // T3
-  if (center.number > sumOthers / 2) return 2; // T2
+  if (center.number > sumOthers * 0.65 && center.number >= maxOther * 3) return 3; // T3
+  if (center.number > sumOthers * 0.55) return 2; // T2
   if (center.number >= maxOther) return 1; // T1
   return 0;
 }

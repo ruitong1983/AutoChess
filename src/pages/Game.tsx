@@ -40,6 +40,7 @@ import { gameLogger, formatCard } from '../services/GameLogger.js';
 import { centerPadSlots } from '../utils/padSlots.js';
 import { calcArcY, calcArcScale } from '../utils/animation.js';
 import { AcHeroSelect } from '../components/ac-hero/AcHeroSelect.js';
+import { HEROES } from '../config/heroes.js';
 import '../styles/game.scss';
 
 export default function GamePage() {
@@ -1221,6 +1222,23 @@ export default function GamePage() {
                 />
               </div>
 
+              {/* 英雄头像区（与战斗回放面板位置一致） */}
+              {store.heroId && (
+                <div className="ac-left__hero">
+                  <img
+                    className="ac-left__hero-icon"
+                    src={HEROES[store.heroId].imageUrl}
+                    alt={HEROES[store.heroId].name}
+                    draggable={false}
+                    onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
+                  />
+                  <div className="ac-left__hero-info">
+                    <span className="ac-left__hero-name">{HEROES[store.heroId].name}</span>
+                    <span className="ac-left__hero-title">{HEROES[store.heroId].title}</span>
+                  </div>
+                </div>
+              )}
+
               {/* 流派面板 */}
               {battlePhase !== 'settle' && (
                 <AcSynergyPanel synergies={store.activeSynergies} />
@@ -1244,11 +1262,8 @@ export default function GamePage() {
               <div className="ac-phase-wrap" key="phase-loading">
               <AcBattleLoading
                 playerName={playerName}
-                playerCards={store.handCards}
-                playerHp={store.playerHp}
                 opponent={store.opponent}
-                opponentHp={20}
-                maxHp={20}
+                playerHeroId={store.heroId}
               />
               </div>
             ) : battlePhase === 'replaying' && store.opponent ? (
@@ -1262,6 +1277,7 @@ export default function GamePage() {
                 totalTime={totalBattleTime}
                 maxHp={300}
                 playerName={playerName}
+                playerHeroId={store.heroId}
                 onComplete={handleReplayComplete}
               />
               </div>
@@ -1277,6 +1293,7 @@ export default function GamePage() {
                 opponentHp={store.battleOpponentHp}
                 maxHp={300}
                 playerName={playerName}
+                playerHeroId={store.heroId}
               />
               </div>
             ) : (

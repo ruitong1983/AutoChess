@@ -3,6 +3,7 @@
  */
 import { AcSnapshotDB, AcBotPlayerDB, initAcTables, AcSaveDB } from './db/ac-db.js';
 import { generateBotPool, BOT_NAMES } from './bot-generator.js';
+import { generateAllSynergyBots } from './bot-generator-synergy.js';
 import type { AcCard, HeroId } from '../types/card.js';
 
 // ─── 类型 ────────────────────────────────────────────
@@ -50,7 +51,7 @@ function seedBotPool(count: number): void {
 
   // 生成并写入快照
   const pool = generateBotPool(count);
-  const rows = pool.map(s => ({
+  const poolRows = pool.map(s => ({
     id: s.id,
     playerId: s.playerId,
     day: s.day,
@@ -60,8 +61,33 @@ function seedBotPool(count: number): void {
     isBot: true,
     heroId: s.heroId ?? null,
   }));
-  AcSnapshotDB.bulkInsert(rows);
-  console.log(`[ac-snapshot] 已播种 ${count} 个 Bot 玩家、${rows.length} 个 Bot 快照（第 1 天 5 张，第 2 天 7 张，第 3 天起 9 张）`);
+
+  // 生成并写入流派专属 Bot
+  const synergyPool = generateAllSynergyBots();
+  const synergyRows = synergyPool.map(s => ({
+    id: s.id,
+    playerId: s.playerId,
+    day: s.day,
+    handCards: s.handCards,
+    warehouseCards: s.warehouseCards,
+    heroName: s.heroName,
+    isBot: true,
+    heroId: s.heroId ?? null,
+  }));
+
+  // 写入流派 Bot 玩家记录
+  const synergyPlayerIds = new Set(synergyPool.map(s => s.playerId));
+  for (const playerId of synergyPlayerIds) {
+    const firstSnap = synergyPool.find(s => s.playerId === playerId);
+    AcBotPlayerDB.upsert({
+      id: playerId,
+      botName: firstSnap?.heroName ?? playerId,
+      seed: [...playerId].reduce((acc, c) => acc + c.charCodeAt(0), 0),
+    });
+  }
+
+  AcSnapshotDB.bulkInsert([...poolRows, ...synergyRows]);
+  console.log(`[ac-snapshot] 已播种 ${count} 个通用 Bot + ${synergyPool.length} 个流派 Bot 快照`);
 }
 
 // ─── 服务方法 ───────────────────────────────────────

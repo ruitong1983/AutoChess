@@ -39,6 +39,18 @@ $cl-error:   #f87171;   // --color-error
     font-size: clamp(13px, 0.85vw, 16px);
     font-weight: 600;
     color: var(--color-text);
+
+    &-icon {
+      width: clamp(28px, 2vw, 36px);
+      height: clamp(28px, 2vw, 36px);
+      object-fit: contain;
+      image-rendering: pixelated;
+      -ms-interpolation-mode: nearest-neighbor;
+      border-radius: 50%;
+      background: rgba(255, 122, 138, 0.1);
+      padding: 2px;
+      flex-shrink: 0;
+    }
   }
 
 }
@@ -87,6 +99,9 @@ $cl-error:   #f87171;   // --color-error
   border-radius: var(--radius-card);
   overflow: visible;
   transition: filter 0.3s var(--spring);
+  /* 卡牌白色底在浅色背景下需要阴影托出 */
+  box-shadow: 0 1px 4px rgba(120, 60, 60, 0.15), 0 0 0 1px rgba(120, 60, 60, 0.08);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 /* 🆕 Wind-up 蓄力前摇 — CD 即将转满时卡牌脉冲发光 */
@@ -128,6 +143,39 @@ $cl-error:   #f87171;   // --color-error
   height: 100%;
   border: 2px dashed rgba(255, 255, 255, 0.12);
   border-radius: 6px;
+}
+
+/* ─── 卡牌图片回退（图片加载失败时的文本备选） ──────── */
+
+.ac-animator__card-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--suit-color, #888);
+  gap: 2px;
+
+  &-suit {
+    font-size: clamp(20px, 1.5vw, 30px);
+    line-height: 1;
+  }
+
+  &-num {
+    font-size: clamp(14px, 1vw, 20px);
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  &-rank {
+    font-size: clamp(10px, 0.6vw, 13px);
+    opacity: 0.7;
+    line-height: 1;
+  }
 }
 
 /* ─── CD 进度条（自下而上水位） ──────────────────────── */

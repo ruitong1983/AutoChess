@@ -282,6 +282,6 @@ describe('流派集成 — 孤注一掷 🎯', () => {
     const atkEvents = result.events.filter(e => e.effectType === AcEffectType.ATTACK);
     assert.ok(atkEvents.length > 0);
     const maxAtk = Math.max(...atkEvents.map(e => e.effectValue));
-    assert.ok(maxAtk > 150); // synergy boost makes it exceed base 112
+    assert.ok(maxAtk > 120); // all-in T1: 112 × 1.10 = ~123
   });
 });

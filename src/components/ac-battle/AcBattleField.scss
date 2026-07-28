@@ -35,6 +35,18 @@
     font-size: clamp(13px, 0.85vw, 16px);
   }
 
+  &__hero-icon {
+    width: clamp(28px, 2vw, 36px);
+    height: clamp(28px, 2vw, 36px);
+    object-fit: contain;
+    image-rendering: pixelated;
+    -ms-interpolation-mode: nearest-neighbor;
+    border-radius: 50%;
+    background: rgba(255, 122, 138, 0.1);
+    padding: 2px;
+    flex-shrink: 0;
+  }
+
   &__hero-name {
     font-weight: 600;
     color: var(--color-text);

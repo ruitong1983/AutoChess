@@ -86,6 +86,7 @@ src/
     ac-header/        # 顶栏
     ac-layout/        # 三栏布局容器
     ac-synergy/       # 流派面板（左栏常驻 + 悬停详情 Tooltip）
+    ac-hero/          # 英雄选择界面（CatFaceIcon PNG 素材）
   hooks/              # 自定义 React Hooks
     useKeyboardShortcuts.ts
     useDragAndDrop.ts
@@ -110,6 +111,7 @@ e2e/                  # Playwright E2E 测试
 scripts/              # 工具脚本
   verify-all.mjs     # 全局验证管道（typecheck → build → test → components → e2e）
 public/assets/images/cards/  # 卡牌 PNG 素材（53 张）
+public/assets/images/CatFaceIcons/  # 英雄猫脸头像 PNG（43 张）
 docs/                 # 设计文档
 ```
 
@@ -131,22 +133,27 @@ GalleryPage (pages/Gallery.tsx) — 公开路由 /gallery
 
 GamePage (pages/Game.tsx)
 │
+├─ 初始入口: AcHeroSelect ← 新游戏且未选英雄时全屏展示（CatFaceIcon PNG）
+│
 ├─ useAutoChessStore          ← Zustand 全局状态
 ├─ useKeyboardShortcuts       ← 键盘快捷键监听
 ├─ useDragAndDrop             ← HTML5 拖拽换位
 ├─ useGameAction              ← 操作防抖（防止快速点击/API 重放）
 ├─ preloadCardImages          ← 初始化时预加载全部卡牌 PNG
 │
-└─ AcGameLayout               ← 三栏 CSS Grid 容器
-   ├─ AcTopBar                ← 顶栏：天数 / HP / 金币 / 胜场（无匹配按钮）
-   │
-   ├─ [左栏] 商店/仓库切换按钮
+└─ AcGameLayout               ← 双栏 CSS Grid 容器
+   ├─ [左栏] AcTopBar          ← 顶栏：天数 / HP / 金币 / 胜场
+   │         ▸ 头像区          ← 英雄 CatFaceIcon + 名称 + 称号（选中后常驻）
+   │         AcSynergyPanel    ← 流派面板
+   │         按钮（仓库/商店切换）
    │
    ├─ [中栏] （上）AcShopPanel  ← 事件选择（上午/下午 × 2店型）/ 购物（5张商品）/ 备战（🌙夜晚+匹配按钮）
    │         （上）AcWarehouseStrip ← 仓库（最多 5 张后备牌）
    │         （下）AcHandBoard  ← 9 格棋盘（固定 9 槽，null=空位）
    │                             手牌数组始终 length 9，每格独立监听拖放
-   │                             battle: AcBattleLoading → AcBattleAnimator → AcBattleSettlement
+   │                             battle: AcBattleLoading（英雄头像+HP VS 画面）
+   │                                   → AcBattleAnimator（CatFaceIcon 头像区）
+   │                                   → AcBattleSettlement
    │            └─ AcCardSlot ×9  ← 单张卡牌（PNG 图片/文本回退）
    │
    └─ [右栏] AcHandPreview    ← 5 窗口德州牌型判定
@@ -158,19 +165,22 @@ GamePage (pages/Game.tsx)
 ### 布局策略
 
 ```
-┌──────────┬──────────────────────────────────┬──────────┐
-│  左栏     │       中栏                      │  右栏     │
-│ 160px    │       flex: 1                   │ 300px    │
-│          │   ┌──────────────────────┐      │          │
-│ [切换]   │   │  🎲 事件选择/购物/夜晚 │      │ 📊牌型   │
-│ 商店/仓库 │   │  或  📦 仓库(5格)    │      │ ⚔️对手   │
-│          │   ├──────────────────────┤      │ 🏆结果   │
-│          │   │  [0] [1] [2]        │      │          │
-│          │   │  [3] [4] [5]        │      │          │
-│          │   │  [6] [7] [8]        │      │          │
-│          │   └──────────────────────┘      │          │
-└──────────┴──────────────────────────────────┴──────────┘
-ShopPanel 在中心栏上方，棋盘在下方。
+┌──────────────┬──────────────────────────────────┐
+│  左栏 340px   │       中栏 flex: 1               │
+│ ──────────── │ ┌── shop-area ────────────────┐ │
+│ 📅第X天 🏆    │ │ 🛒 购物 / 🌙 夜晚+⚔️匹配按钮 │ │  ← 匹配按钮在 shop-area
+│ 💎HP 🪙金    │ │ 或 📦 仓库(5格)           │ │     备战阶段显示
+│ ──────────── │ └────────────────────────────┘ │
+│ 🐱英雄头像    │ ┌── board-area ──────────────┐ │
+│  剑客猫      │ │ [0][1][2][3][4]             │ │  ← 9 格横排单行
+│  胜者愈强    │ │ [5][6][7][8]                │ │     flex-direction: row
+│ ──────────── │ └────────────────────────────┘ │
+│ 流派面板     │                                 │
+│ ──────────── │                                 │
+│ [仓库切换]   │                                 │
+└──────────────┴──────────────────────────────────┘
+ShopPanel (含匹配按钮) 在中心栏 shop-area，棋盘在 board-area。
+英雄头像区在左栏顶栏下方常驻显示。
 ```
 
 ## ⌨️ 快捷键参考
@@ -180,7 +190,7 @@ ShopPanel 在中心栏上方，棋盘在下方。
 | `R` | 刷新商店 | shop |
 | `Space` | 匹配对手 | preparation |
 | `1`-`9` | 选中对应位置卡牌 | 任意 |
-| `M` | 合成选中的两张牌 | 已选中卡牌 |
+| `M` | 手动合成选中牌（购买时自动合成） | 已选中卡牌 |
 | `W` | 将选中牌移入仓库 | 已选中卡牌 |
 | `S` | 出售选中牌 | 已选中卡牌 |
 | `Escape` | 取消选中 / 关闭菜单 | 任意 |

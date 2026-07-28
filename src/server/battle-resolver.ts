@@ -87,6 +87,7 @@ export function resolveBattle(
   opponentCards: (AcCard | null)[],
   playerSynergies?: SynergyState[],
   heroContext?: BattleHeroContext,
+  opponentSynergies?: SynergyState[],
 ): BattleResult {
   // 1. 初始化玩家卡牌状态（基础效果值 = 牌面数值 × 星级）
   const playerCardsState: CardState[] = [];
@@ -97,48 +98,26 @@ export function resolveBattle(
     // 初始CD
     let nextTriggerTime: number = c.number;
 
-    // ⑨ ⚡ 快攻: CD缩减
+    // ⑨ ⚡ 快攻: CD缩减 + 伤害惩罚
     if (isSynergyActive(playerSynergies, 'swift-rush')) {
-      const stars = synergyStars(playerSynergies, 'swift-rush');
-      let reductionPct: number;
-      let penalty = 1;
       if (isSynergyActive(playerSynergies, 'swift-rush', 3)) {
-        reductionPct = 0.25 + stars * 0.003;
-        // 牌型挂钩: 四条→CD再-5%
-        if (hasHandRankBonus(playerSynergies, 'swift-rush', 'cd-5%_t3')) {
-          reductionPct += 0.05;
-        }
+        nextTriggerTime = Math.max(1, Math.round(c.number * 0.75)); // -25%
       } else if (isSynergyActive(playerSynergies, 'swift-rush', 2)) {
-        reductionPct = 0.15 + stars * 0.005;
-        penalty = 0.9;
-        // 牌型挂钩: 四条→取消惩罚
-        if (hasHandRankBonus(playerSynergies, 'swift-rush', 'cancel_penalty')) {
-          penalty = 1;
-        } else if (hasHandRankBonus(playerSynergies, 'swift-rush', 'penalty-5%')) {
-          penalty = 0.95;
-        }
+        nextTriggerTime = Math.max(1, Math.round(c.number * 0.80)); // -20%
       } else {
-        reductionPct = stars * 0.008;
-        // 牌型挂钩: 三条→CD再-5%
-        if (hasHandRankBonus(playerSynergies, 'swift-rush', 'cd-5%')) {
-          reductionPct += 0.05;
-        }
+        nextTriggerTime = Math.max(1, Math.round(c.number * 0.90)); // -10%
       }
-      nextTriggerTime = Math.max(1, Math.round(c.number * (1 - reductionPct * penalty)));
     }
 
     // ⑩ 💥 重击: 首轮CD缩减
     if (isSynergyActive(playerSynergies, 'heavy-strike')) {
-      const stars = synergyStars(playerSynergies, 'heavy-strike');
-      let cdReduction: number;
-      if (isSynergyActive(playerSynergies, 'heavy-strike', 2)) {
-        cdReduction = 0.25 + stars * 0.003;
+      if (isSynergyActive(playerSynergies, 'heavy-strike', 3)) {
+        nextTriggerTime = Math.max(1, Math.round(nextTriggerTime * 0.75)); // -25%
+      } else if (isSynergyActive(playerSynergies, 'heavy-strike', 2)) {
+        nextTriggerTime = Math.max(1, Math.round(nextTriggerTime * 0.80)); // -20%
       } else {
-        cdReduction = 0.15 + stars * 0.005;
+        nextTriggerTime = Math.max(1, Math.round(nextTriggerTime * 0.85)); // -15%
       }
-      // 牌型挂钩: 有对子→首轮伤害+10% (在triggerCard中处理)
-      // (CD缩减已经包含基础值, 挂钩仅在triggerCard中影响伤害)
-      nextTriggerTime = Math.max(1, Math.round(nextTriggerTime * (1 - cdReduction)));
     }
 
     // 🛡️ 胖橘猫: ♦ CD -20%
@@ -146,11 +125,22 @@ export function resolveBattle(
       nextTriggerTime = Math.round(nextTriggerTime * 0.8 * 10) / 10;
     }
 
+    let baseVal = c.number * c.rank;
+    // ⚡ 快攻伤害惩罚
+    if (isSynergyActive(playerSynergies, 'swift-rush')) {
+      if (isSynergyActive(playerSynergies, 'swift-rush', 3)) {
+        // T3: 无惩罚
+      } else if (isSynergyActive(playerSynergies, 'swift-rush', 2)) {
+        baseVal = Math.round(baseVal * 0.80); // -20%
+      } else {
+        baseVal = Math.round(baseVal * 0.85); // -15%
+      }
+    }
     playerCardsState.push({
       card: c,
       nextTriggerTime,
       effectType: getEffectType(c.suit),
-      baseEffectValue: c.number * c.rank,
+      baseEffectValue: baseVal,
     });
   }
 
@@ -181,7 +171,7 @@ export function resolveBattle(
   if (isSynergyActive(playerSynergies, 'all-in', 1) && centerCard) {
     const cs = playerCardsState.find(c => c.card.id === centerCard.id);
     if (cs) {
-      cs.nextTriggerTime = Math.max(1, Math.round(cs.nextTriggerTime * 0.85));
+      cs.nextTriggerTime = Math.max(1, Math.round(cs.nextTriggerTime * 1.00));
     }
 
     // 孤注一掷 T2: 邻牌CD惩罚
@@ -203,34 +193,161 @@ export function resolveBattle(
     }
   }
 
-  // 2. 初始化对手卡牌状态（仅基础值，无流派加成）
+  // 2. 初始化对手卡牌状态（含流派加成 — 使用 opponentSynergies）
   const opponentCardsState: CardState[] = [];
   for (let i = 0; i < opponentCards.length; i++) {
     const c = opponentCards[i];
     if (!c) continue;
+
+    // 初始CD
+    let nextTriggerTime: number = c.number;
+
+    // ⑨ ⚡ 快攻: CD缩减
+    if (isSynergyActive(opponentSynergies, 'swift-rush')) {
+      if (isSynergyActive(opponentSynergies, 'swift-rush', 3)) {
+        nextTriggerTime = Math.max(1, Math.round(c.number * 0.75)); // -25%
+      } else if (isSynergyActive(opponentSynergies, 'swift-rush', 2)) {
+        nextTriggerTime = Math.max(1, Math.round(c.number * 0.80)); // -20%
+      } else {
+        nextTriggerTime = Math.max(1, Math.round(c.number * 0.90)); // -10%
+      }
+    }
+
+    // ⑩ 💥 重击: 首轮CD缩减
+    if (isSynergyActive(opponentSynergies, 'heavy-strike')) {
+      if (isSynergyActive(opponentSynergies, 'heavy-strike', 3)) {
+        nextTriggerTime = Math.max(1, Math.round(nextTriggerTime * 0.75));
+      } else if (isSynergyActive(opponentSynergies, 'heavy-strike', 2)) {
+        nextTriggerTime = Math.max(1, Math.round(nextTriggerTime * 0.80));
+      } else {
+        nextTriggerTime = Math.max(1, Math.round(nextTriggerTime * 0.85));
+      }
+    }
+
+    // 🛡️ 胖橘猫: ♦ CD -20%
+    if (heroContext?.opponentHeroId === 'fatty' && c.suit === AcSuit.DIAMOND) {
+      nextTriggerTime = Math.round(nextTriggerTime * 0.8 * 10) / 10;
+    }
+
+    let baseVal = c.number * c.rank;
+    if (isSynergyActive(opponentSynergies, 'swift-rush')) {
+      if (isSynergyActive(opponentSynergies, 'swift-rush', 3)) {
+        // T3: 无惩罚
+      } else if (isSynergyActive(opponentSynergies, 'swift-rush', 2)) {
+        baseVal = Math.round(baseVal * 0.80);
+      } else {
+        baseVal = Math.round(baseVal * 0.85);
+      }
+    }
     opponentCardsState.push({
       card: c,
-      nextTriggerTime: heroContext?.opponentHeroId === 'fatty' && c.suit === AcSuit.DIAMOND
-        ? Math.round(c.number * 0.8 * 10) / 10
-        : c.number,
+      nextTriggerTime,
       effectType: getEffectType(c.suit),
-      baseEffectValue: c.number * c.rank,
+      baseEffectValue: baseVal,
     });
+  }
+
+  // 同频共振 T1: 链上牌共享CD (对手)
+  if (isSynergyActive(opponentSynergies, 'resonance', 1)) {
+    const chains = findResonanceChains(opponentCards);
+    for (const chain of chains) {
+      const chainCards: CardState[] = [];
+      for (const idx of chain.indices) {
+        const card = opponentCards[idx];
+        if (!card) continue;
+        const cs = opponentCardsState.find(c => c.card.id === card.id);
+        if (cs) chainCards.push(cs);
+      }
+      if (chainCards.length >= 2) {
+        const total = chainCards.reduce((s, cs) => s + cs.nextTriggerTime, 0);
+        const avgCd = Math.round(total / chainCards.length);
+        for (const cs of chainCards) {
+          cs.nextTriggerTime = avgCd;
+        }
+      }
+    }
+  }
+
+  // 孤注一掷 T1: 中心牌CD缩减 (对手)
+  const oppCenterCard = opponentCards[4];
+  if (isSynergyActive(opponentSynergies, 'all-in', 1) && oppCenterCard) {
+    const cs = opponentCardsState.find(c => c.card.id === oppCenterCard.id);
+    if (cs) {
+      cs.nextTriggerTime = Math.max(1, Math.round(cs.nextTriggerTime * 1.00));
+    }
+    // 孤注一掷 T2: 邻牌CD惩罚
+    if (isSynergyActive(opponentSynergies, 'all-in', 2)) {
+      const adjIndices = [3, 5];
+      for (const idx of adjIndices) {
+        const adjCard = opponentCards[idx];
+        if (!adjCard) continue;
+        const adjCs = opponentCardsState.find(c => c.card.id === adjCard.id);
+        if (adjCs) {
+          let penalty = 0.10;
+          if (hasHandRankBonus(opponentSynergies, 'all-in', 'remove_adj_penalty')) {
+            penalty = 0;
+          }
+          adjCs.nextTriggerTime = Math.round(adjCs.nextTriggerTime * (1 + penalty));
+        }
+      }
+    }
   }
 
   // 4. 初始化英雄状态
   const player: HeroBattleState = { hp: INITIAL_HP, shield: 0, dotStack: [], hotStack: [] };
   const opponent: HeroBattleState = { hp: INITIAL_HP, shield: 0, dotStack: [], hotStack: [] };
 
-  // ⑥ ♦ 不破金盾 Tier 2: 开场护盾
+  // ♻️ 圣盾永动: 累积护盾跟踪
+  let playerShieldAccum = 0;
+  let opponentShieldAccum = 0;
+
+  // ⑥ ♦ 不破金盾 Tier 2: 开场护盾 (玩家)
   if (isSynergyActive(playerSynergies, 'diamond-bulwark', 2)) {
     const stars = synergyStars(playerSynergies, 'diamond-bulwark');
-    let openingShield = 10 + stars * 2;
+    let openingShield = 40 + stars * 7;
     // 牌型挂钩: 同花→开场盾×1.5
     if (hasHandRankBonus(playerSynergies, 'diamond-bulwark', 'opening_shield_x1.5')) {
       openingShield = Math.round(openingShield * 1.5);
     }
-    player.shield += openingShield;
+    const shieldGain1 = openingShield;
+    player.shield += shieldGain1;
+    playerShieldAccum += shieldGain1;
+    if (isSynergyActive(playerSynergies, 'sacred-cycle')) {
+      applySacredCDR(shieldGain1, playerShieldAccum, playerSynergies, playerCardsState);
+    }
+  }
+
+  // ⑥ ♦ 不破金盾 Tier 2: 开场护盾 (对手)
+  if (isSynergyActive(opponentSynergies, 'diamond-bulwark', 2)) {
+    const stars = synergyStars(opponentSynergies, 'diamond-bulwark');
+    let openingShield = 40 + stars * 7;
+    if (hasHandRankBonus(opponentSynergies, 'diamond-bulwark', 'opening_shield_x1.5')) {
+      openingShield = Math.round(openingShield * 1.5);
+    }
+    const shieldGain2 = openingShield;
+    opponent.shield += shieldGain2;
+    opponentShieldAccum += shieldGain2;
+    if (isSynergyActive(opponentSynergies, 'sacred-cycle')) {
+      applySacredCDR(shieldGain2, opponentShieldAccum, opponentSynergies, opponentCardsState);
+    }
+  }
+
+  // ♻️ 圣盾永动 Tier 3: 开场护盾 (玩家)
+  if (isSynergyActive(playerSynergies, 'sacred-cycle', 3)) {
+    const stars = synergyStars(playerSynergies, 'sacred-cycle');
+    const shieldGain3 = 60 + stars * 7;
+    player.shield += shieldGain3;
+    playerShieldAccum += shieldGain3;
+    applySacredCDR(shieldGain3, playerShieldAccum, playerSynergies, playerCardsState);
+  }
+
+  // ♻️ 圣盾永动 Tier 3: 开场护盾 (对手)
+  if (isSynergyActive(opponentSynergies, 'sacred-cycle', 3)) {
+    const stars = synergyStars(opponentSynergies, 'sacred-cycle');
+    const shieldGain4 = 60 + stars * 7;
+    opponent.shield += shieldGain4;
+    opponentShieldAccum += shieldGain4;
+    applySacredCDR(shieldGain4, opponentShieldAccum, opponentSynergies, opponentCardsState);
   }
 
   // 5. 战斗模拟
@@ -315,24 +432,42 @@ export function resolveBattle(
     const currentSecond = Math.floor(time);
     if (currentSecond > prevSecond) {
       // DoT 跳伤（敌方英雄承受）
-      applyDotTick(opponent, 'player', time, events, playerSynergies);
-      applyDotTick(player, 'opponent', time, events, playerSynergies);
+      applyDotTick(opponent, 'player', time, events, playerSynergies, opponentSynergies);
+      applyDotTick(player, 'opponent', time, events, playerSynergies, opponentSynergies);
       // HoT 跳治疗（己方英雄受益）
-      applyHotTick(player, 'player', time, events, playerSynergies);
-      applyHotTick(opponent, 'opponent', time, events, playerSynergies);
+      {
+        const pShieldBefore = player.shield;
+        applyHotTick(player, 'player', time, events, playerSynergies, opponentSynergies);
+        const pGained = Math.max(0, player.shield - pShieldBefore);
+        if (pGained > 0) {
+          playerShieldAccum += pGained;
+          if (isSynergyActive(playerSynergies, 'sacred-cycle')) {
+            applySacredCDR(pGained, playerShieldAccum, playerSynergies, playerCardsState);
+          }
+        }
+      }
+      {
+        const oShieldBefore = opponent.shield;
+        applyHotTick(opponent, 'opponent', time, events, playerSynergies, opponentSynergies);
+        const oGained = Math.max(0, opponent.shield - oShieldBefore);
+        if (oGained > 0) {
+          opponentShieldAccum += oGained;
+          if (isSynergyActive(opponentSynergies, 'sacred-cycle')) {
+            applySacredCDR(oGained, opponentShieldAccum, opponentSynergies, opponentCardsState);
+          }
+        }
+      }
       pushState(time);
 
-      // ⑨ ♥ 永恒之心 Tier 3: 每tickInterval秒群体回复
-      // 外层 %8 条件与同花顺间隔6s存在 LCM 冲突（24s），
-      // 改为仅用 tickInterval 作为触发条件
+      // ⑨ ♥ 永恒之心 Tier 3: 每tickInterval秒群体回复 (双流派支持)
       if (isSynergyActive(playerSynergies, 'heart-eternal', 3) && Math.floor(time) > 0) {
-        let tickInterval = 8;
-        // 牌型挂钩: 同花顺→间隔降至6s
+        let tickInterval = 4;
+        // 牌型挂钩: 同花顺→间隔降至3s
         if (hasHandRankBonus(playerSynergies, 'heart-eternal', 'tick_interval_6s')) {
-          tickInterval = 6;
+          tickInterval = 3;
         }
         if (Math.floor(time) % tickInterval === 0) {
-          const healTick = Math.round(3 + synergyStars(playerSynergies, 'heart-eternal') * 0.5);
+          const healTick = Math.round(5 + synergyStars(playerSynergies, 'heart-eternal') * 0.8);
           player.hp += healTick;
           events.push({ time, cardId: 'synergy-heart-eternal', effectType: AcEffectType.HEAL, effectValue: healTick, source: 'player' });
           pushState(time);
@@ -341,6 +476,23 @@ export function resolveBattle(
           if (hasHandRankBonus(playerSynergies, 'heart-eternal', 'clean_dot_on_tick')) {
             player.dotStack = [];
             events.push({ time, cardId: 'synergy-heart-eternal', effectType: AcEffectType.HEAL, effectValue: 0, source: 'player' });
+          }
+        }
+      }
+
+      // ♥ 永恒之心 Tier 3: 对手侧
+      if (isSynergyActive(opponentSynergies, 'heart-eternal', 3) && Math.floor(time) > 0) {
+        let tickInterval = 4;
+        if (hasHandRankBonus(opponentSynergies, 'heart-eternal', 'tick_interval_6s')) {
+          tickInterval = 3;
+        }
+        if (Math.floor(time) % tickInterval === 0) {
+          const healTick = Math.round(5 + synergyStars(opponentSynergies, 'heart-eternal') * 0.8);
+          opponent.hp += healTick;
+          events.push({ time, cardId: 'synergy-heart-eternal', effectType: AcEffectType.HEAL, effectValue: healTick, source: 'opponent' });
+          pushState(time);
+          if (hasHandRankBonus(opponentSynergies, 'heart-eternal', 'clean_dot_on_tick')) {
+            opponent.dotStack = [];
           }
         }
       }
@@ -361,7 +513,15 @@ export function resolveBattle(
       if (time >= cs.nextTriggerTime) {
         const prevOpponentHp = opponent.hp;
         const wasFirstTrigger = !cs.hasTriggered; // 记录是否首轮（用于重击判定）
-        triggerCard(cs, player, opponent, 'player', time, events, playerSynergies, centerCardId);
+        const playerShieldBefore = player.shield;
+        triggerCard(cs, player, opponent, 'player', time, events, playerSynergies, opponentSynergies, centerCardId);
+        const playerGained = Math.max(0, player.shield - playerShieldBefore);
+        if (playerGained > 0) {
+          playerShieldAccum += playerGained;
+          if (isSynergyActive(playerSynergies, 'sacred-cycle')) {
+            applySacredCDR(playerGained, playerShieldAccum, playerSynergies, playerCardsState);
+          }
+        }
         cs.nextTriggerTime = time + cs.card.number;
 
         // ⑧ ♠ 暗影刺杀 Tier 2: 击杀刷新CD — 仅在实际击杀时触发
@@ -378,45 +538,29 @@ export function resolveBattle(
           }
         }
 
-        // ⑩ 💥 重击 Tier 3: 首轮后CD+15%（不覆盖击杀刷新）
+        // ⑩ 💥 重击 Tier 3: 首轮后CD+20%
         if (!wasFirstTrigger && isSynergyActive(playerSynergies, 'heavy-strike', 3) && cs.nextTriggerTime !== time) {
-          if (hasHandRankBonus(playerSynergies, 'heavy-strike', 'remove_penalty')) {
-            cs.nextTriggerTime = time + cs.card.number;
-          } else {
-            cs.nextTriggerTime = time + Math.round(cs.card.number * 1.15);
-          }
+          cs.nextTriggerTime = time + Math.round(cs.card.number * 1.20);
         }
 
-        // 孤注一掷 T2: 中心牌首次触发两次
-        if (wasFirstTrigger && isSynergyActive(playerSynergies, 'all-in', 2)) {
-          const isCenter = playerCards[4]?.id === cs.card.id;
-          if (isCenter) {
-            cs.nextTriggerTime = time; // 立即再次触发
-          }
-        }
+        // (孤注一掷 T2/T3 仅增伤，无额外效果)
 
-        // ⑪ 同频共振 T2: 跨链触发 — 链上牌触发时，其它链有概率也跟着触发
+        // ⑪ 同频共振 T2: 50%概率触发另一链
         if (isSynergyActive(playerSynergies, 'resonance', 2)) {
           const chains = findResonanceChains(playerCards);
           if (chains.length >= 2) {
-            // 当前牌所在链
             const currentChain = chains.find(ch => ch.indices.includes(
               playerCards.findIndex(c => c?.id === cs.card.id)
             ));
             if (currentChain) {
               const crossChains = chains.filter(ch => ch !== currentChain);
               for (const crossChain of crossChains) {
-                // 基础跨链触发概率: 20% + 每星级 2%
-                let crossChance = 0.20 + synergyStars(playerSynergies, 'resonance') * 0.02;
-                if (Math.random() < crossChance) {
+                if (Math.random() < 0.50) {
                   for (const idx of crossChain.indices) {
                     const crossCard = playerCards[idx];
                     if (!crossCard) continue;
                     const crossCs = playerCardsState.find(s => s.card.id === crossCard.id);
-                    if (crossCs) {
-                      // T3: 全程共振 — 链间效果衰减30%（非T3时触发已由概率控制）
-                      crossCs.nextTriggerTime = time;
-                    }
+                    if (crossCs) crossCs.nextTriggerTime = time;
                   }
                 }
               }
@@ -424,33 +568,19 @@ export function resolveBattle(
           }
         }
 
-        // ⑪ 同频共振 T3: 全场共振 — 所有链牌共享触发，效果衰减30%
+        // ⑪ 同频共振 T3: 全部链同时触发
         if (isSynergyActive(playerSynergies, 'resonance', 3)) {
           const chains = findResonanceChains(playerCards);
           if (chains.length >= 1) {
-            // 收集所有链上的牌
             const allChainIndices = new Set(chains.flatMap(ch => ch.indices));
             const currentIdx = playerCards.findIndex(c => c?.id === cs.card.id);
             if (currentIdx !== -1 && allChainIndices.has(currentIdx)) {
               for (const idx of allChainIndices) {
-                if (idx === currentIdx) continue; // 跳过当前已触发的牌
+                if (idx === currentIdx) continue;
                 const chainCard = playerCards[idx];
                 if (!chainCard) continue;
                 const chainCs = playerCardsState.find(s => s.card.id === chainCard.id);
-                if (chainCs) {
-                  // 牌型挂钩: 四条→全效传递（无衰减）
-                  if (hasHandRankBonus(playerSynergies, 'resonance', 'chain_full_effect')) {
-                    chainCs.nextTriggerTime = time;
-                  } else if (hasHandRankBonus(playerSynergies, 'resonance', 'chain_no_decay')) {
-                    // 牌型挂钩: 葫芦→取消衰减
-                    chainCs.nextTriggerTime = time;
-                  } else if (hasHandRankBonus(playerSynergies, 'resonance', 'chain_dmg-15%')) {
-                    // 牌型挂钩: 有对子→衰减降至15%
-                    chainCs.nextTriggerTime = time; // 触发由衰减率体现效果值
-                  } else {
-                    chainCs.nextTriggerTime = time; // 触发但效果带30%衰减
-                  }
-                }
+                if (chainCs) chainCs.nextTriggerTime = time;
               }
             }
           }
@@ -467,7 +597,15 @@ export function resolveBattle(
     for (const cs of opponentCardsState) {
       if (opponent.stunUntil && time < opponent.stunUntil) break;
       if (time >= cs.nextTriggerTime) {
-        triggerCard(cs, opponent, player, 'opponent', time, events, playerSynergies);
+        const opponentShieldBefore = opponent.shield;
+        triggerCard(cs, opponent, player, 'opponent', time, events, playerSynergies, opponentSynergies);
+        const opponentGained = Math.max(0, opponent.shield - opponentShieldBefore);
+        if (opponentGained > 0) {
+          opponentShieldAccum += opponentGained;
+          if (isSynergyActive(opponentSynergies, 'sacred-cycle')) {
+            applySacredCDR(opponentGained, opponentShieldAccum, opponentSynergies, opponentCardsState);
+          }
+        }
         cs.nextTriggerTime = time + cs.card.number;
         pushState(time);
         if (checkDefeat(player, opponent, time, events)) {
@@ -531,89 +669,50 @@ function triggerCard(
   time: number,
   events: BattleEvent[],
   playerSynergies?: SynergyState[],
+  opponentSynergies?: SynergyState[],
   centerCardId?: string,
 ): void {
   let ev = cs.baseEffectValue;
+  // 当前方的流派状态（攻击方用己方加成）
+  const syn = source === 'player' ? playerSynergies : opponentSynergies;
 
-  // 孤注一掷 T1: 中心牌效果加成
-  if (source === 'player' && isSynergyActive(playerSynergies, 'all-in', 1)) {
-    const stars = synergyStars(playerSynergies, 'all-in');
-    const isCenter = cs.card.id === centerCardId;
+  // 🎯 孤注一掷: 中心伤害+非中心惩罚
+  if (isSynergyActive(syn, 'all-in', 1)) {
+    const isCenter = source === 'player' && cs.card.id === centerCardId;
     if (isCenter) {
-      ev = Math.round(ev * (1 + stars * 0.1));
-      // 牌型挂钩: 有对子→效果再+5%
-      if (hasHandRankBonus(playerSynergies, 'all-in', 'center_effect+5%')) {
-        ev = Math.round(ev * 1.05);
+      let multiplier = 1.10; // T1: +10%
+      if (isSynergyActive(syn, 'all-in', 3)) {
+        multiplier = 1.20;   // T3: +20%
+      } else if (isSynergyActive(syn, 'all-in', 2)) {
+        multiplier = 1.15;   // T2: +15%
       }
-      // 孤注一掷 T3: 中心牌×3效果
-      if (isSynergyActive(playerSynergies, 'all-in', 3)) {
-        let bossMultiplier = 3;
-        // 牌型挂钩: 皇家同花顺→首次触发×5
-        if (!cs.hasTriggered && hasHandRankBonus(playerSynergies, 'all-in', 'first_hit_x5')) {
-          bossMultiplier = 5;
-        }
-        ev = Math.round(ev * bossMultiplier);
-        cs.hasTriggered = true;
-      }
-
-      // 孤注一掷 T3: 中心牌触发后无敌
-      if (isSynergyActive(playerSynergies, 'all-in', 3)) {
-        let invDuration = 2; // 基础无敌 2s
-        // 牌型挂钩: 同花顺→无敌延长至4s
-        if (hasHandRankBonus(playerSynergies, 'all-in', 'invincible_4s')) {
-          invDuration = 4;
-        }
-        owner.invincibleUntil = time + invDuration;
-      }
-
-      // ♠ AceBreak: 孤注一掷 — 满穿+斩杀线20%
-      if (isCenter && hasAceBreak(playerSynergies, 'all-in')) {
-        cs.hasAcePierce = true;
-      }
+      ev = Math.round(ev * multiplier);
+    } else if (!isSynergyActive(syn, 'all-in', 3)) {
+      ev = Math.round(ev * 0.90); // T1/T2: 非中心-10%
     }
   }
 
-  // 重击: 首轮伤害加成 + 牌型挂钩
-  if (source === 'player' && !cs.hasTriggered) {
-    if (isSynergyActive(playerSynergies, 'heavy-strike', 3)) {
-      ev *= 2;
-      // 牌型挂钩: 四条→首轮三倍
-      if (hasHandRankBonus(playerSynergies, 'heavy-strike', 'first_triple')) {
-        ev = ev * 1.5; // 2 * 1.5 = 3x
-      }
-      // ♠ AceBreak: 重击 — 满穿+双倍=首轮斩杀
-      if (hasAceBreak(playerSynergies, 'heavy-strike')) {
-        cs.hasAcePierce = true;
-      }
+  // 💥 聚能重击: 首轮伤害加成
+  if (!cs.hasTriggered) {
+    if (isSynergyActive(syn, 'heavy-strike', 3)) {
+      ev *= 3.0; // +200%
       cs.hasTriggered = true;
-    } else if (isSynergyActive(playerSynergies, 'heavy-strike', 2)) {
-      let firstDmgBonus = 1.3;
-      // 牌型挂钩: 两对→首轮再+15%
-      if (hasHandRankBonus(playerSynergies, 'heavy-strike', 'first_dmg+15%')) {
-        firstDmgBonus += 0.15;
-      }
-      // 牌型挂钩: 顺子→首轮暴击率+15% (作为伤害加成实现)
-      if (hasHandRankBonus(playerSynergies, 'heavy-strike', 'first_crit+15%')) {
-        firstDmgBonus += 0.15;
-      }
-      ev *= firstDmgBonus;
+    } else if (isSynergyActive(syn, 'heavy-strike', 2)) {
+      ev *= 2.0; // +100%
       cs.hasTriggered = true;
-    } else if (isSynergyActive(playerSynergies, 'heavy-strike', 1)) {
-      // 牌型挂钩: 有对子→首轮伤害+10%
-      if (hasHandRankBonus(playerSynergies, 'heavy-strike', 'first_dmg+10%')) {
-        ev *= 1.1;
-      }
+    } else if (isSynergyActive(syn, 'heavy-strike', 1)) {
+      ev *= 1.5; // +50%
     }
   }
 
   switch (cs.effectType) {
     case AcEffectType.HEAL: {
-      // ① ♥ 永恒之心 Tier 1: 全体治疗加成
+      // ① ♥ 永恒之心 Tier 1: 全体治疗加成 (双流派支持)
       let healBonus = 1;
-      if (source === 'player' && isSynergyActive(playerSynergies, 'heart-eternal', 1)) {
-        healBonus = 1 + synergyStars(playerSynergies, 'heart-eternal') * 0.03;
+      if (isSynergyActive(syn, 'heart-eternal', 1)) {
+        healBonus = 1 + synergyStars(syn, 'heart-eternal') * 0.06;
         // 牌型挂钩: 有对子→治疗目标+1 (额外10%)
-        if (hasHandRankBonus(playerSynergies, 'heart-eternal', 'heal_target+1')) {
+        if (hasHandRankBonus(syn, 'heart-eternal', 'heal_target+1')) {
           healBonus += 0.1;
         }
       }
@@ -621,7 +720,7 @@ function triggerCard(
       const totalHeal = (cs.card.number === 14 ? ev * 2 : ev) * healBonus;
       // ♥ AceBreak: 治疗可暴击(1.5-3倍) — Ace治疗时30%概率1.5倍，10%概率3倍
       let healCritMultiplier = 1;
-      if (cs.card.number === 14 && hasAceBreak(playerSynergies, 'heart-eternal')) {
+      if (cs.card.number === 14 && hasAceBreak(syn, 'heart-eternal')) {
         const roll = Math.random();
         if (roll < 0.10) {
           healCritMultiplier = 3;
@@ -637,12 +736,12 @@ function triggerCard(
       owner.hp += instantHeal;
       events.push({ time, cardId: cs.card.id, effectType: AcEffectType.HEAL, effectValue: instantHeal, source });
 
-      // ② ♥ 永恒之心 Tier 2: 溢出→护盾
-      if (source === 'player' && isSynergyActive(playerSynergies, 'heart-eternal', 2)) {
-        const stars = synergyStars(playerSynergies, 'heart-eternal');
-        let overflowRate = stars * 0.02;
+      // ② ♥ 永恒之心 Tier 2: 溢出→护盾 (双流派支持)
+      if (isSynergyActive(syn, 'heart-eternal', 2)) {
+        const stars = synergyStars(syn, 'heart-eternal');
+        let overflowRate = stars * 0.03;
         // 牌型挂钩: 同花→转化率×1.5
-        if (hasHandRankBonus(playerSynergies, 'heart-eternal', 'overflow_x1.5')) {
+        if (hasHandRankBonus(syn, 'heart-eternal', 'overflow_x1.5')) {
           overflowRate *= 1.5;
         }
         const overflowShield = Math.floor(instantHeal * overflowRate);
@@ -658,16 +757,30 @@ function triggerCard(
         remainingDuration: 4,
       });
       events.push({ time, cardId: cs.card.id, effectType: AcEffectType.HEAL_HOT, effectValue: hotDps, source });
+
+      // ♥ 永恒之心: 治疗附带额外伤害（每层提高转化率）
+      if (isSynergyActive(syn, 'heart-eternal', 1)) {
+        let dmgPct = 0.20;
+        if (isSynergyActive(syn, 'heart-eternal', 3)) {
+          dmgPct = 0.50;
+        } else if (isSynergyActive(syn, 'heart-eternal', 2)) {
+          dmgPct = 0.35;
+        }
+        const bonusDmg = Math.max(1, Math.round(finalHeal * dmgPct));
+        enemy.hp = Math.max(0, enemy.hp - bonusDmg);
+        events.push({ time, cardId: 'synergy-heart-eternal', effectType: AcEffectType.ATTACK, effectValue: bonusDmg, source });
+      }
+
       break;
     }
 
     case AcEffectType.SHIELD: {
-      // ⑤ ♦ 不破金盾 Tier 1: 全体护盾加成
+      // ⑤ ♦ 不破金盾 Tier 1: 全体护盾加成 (双流派支持)
       let shieldBonus = 1;
-      if (source === 'player' && isSynergyActive(playerSynergies, 'diamond-bulwark', 1)) {
-        shieldBonus = 1 + synergyStars(playerSynergies, 'diamond-bulwark') * 0.03;
+      if (isSynergyActive(syn, 'diamond-bulwark', 1)) {
+        shieldBonus = 1 + synergyStars(syn, 'diamond-bulwark') * 0.12;
         // 牌型挂钩: 有对子→护盾再+5%
-        if (hasHandRankBonus(playerSynergies, 'diamond-bulwark', 'shield+5%')) {
+        if (hasHandRankBonus(syn, 'diamond-bulwark', 'shield+5%')) {
           shieldBonus += 0.05;
         }
       }
@@ -679,39 +792,39 @@ function triggerCard(
     }
 
     case AcEffectType.ATTACK: {
-      // ③ ♠ 暗影刺杀 Tier 1: 全体攻击加成
+      // ③ ♠ 暗影刺杀 Tier 1: 全体攻击加成 (双流派支持)
       let atkBonus = 1;
-      if (source === 'player' && isSynergyActive(playerSynergies, 'spade-assassin', 1)) {
-        atkBonus = 1 + synergyStars(playerSynergies, 'spade-assassin') * 0.03;
+      if (isSynergyActive(syn, 'spade-assassin', 1)) {
+        atkBonus = 1 + synergyStars(syn, 'spade-assassin') * 0.05;
         // 牌型挂钩: 有对子→攻击再+5%
-        if (hasHandRankBonus(playerSynergies, 'spade-assassin', 'atk+5%')) {
+        if (hasHandRankBonus(syn, 'spade-assassin', 'atk+5%')) {
           atkBonus += 0.05;
         }
       }
 
-      // ④ ♠ 暗影刺杀 Tier 3: 双倍概率
+      // ④ ♠ 暗影刺杀 Tier 3: 双倍概率 (双流派支持)
       let dmgMultiplier = 1;
-      if (source === 'player' && isSynergyActive(playerSynergies, 'spade-assassin', 3)) {
-        let critChance = 0.10 + synergyStars(playerSynergies, 'spade-assassin') * 0.005;
+      if (isSynergyActive(syn, 'spade-assassin', 3)) {
+        let critChance = 0.15 + synergyStars(syn, 'spade-assassin') * 0.01;
         // 牌型挂钩: 有四条→双倍概率+15%
-        if (hasHandRankBonus(playerSynergies, 'spade-assassin', 'double+15%')) {
+        if (hasHandRankBonus(syn, 'spade-assassin', 'double+15%')) {
           critChance += 0.15;
         }
         if (Math.random() < critChance) {
           dmgMultiplier = 2;
           // 牌型挂钩: 有同花顺→三倍
-          if (hasHandRankBonus(playerSynergies, 'spade-assassin', 'triple_damage')) {
+          if (hasHandRankBonus(syn, 'spade-assassin', 'triple_damage')) {
             dmgMultiplier = 3;
           }
         }
       }
 
-      // ♠♣ 黑死病 Tier 3: 每层DoT使攻击+5%
+      // ♠♣ 黑死病 Tier 3: 每层DoT使攻击+5% (双流派支持)
       let dotAtkBonus = 1;
-      if (source === 'player' && isSynergyActive(playerSynergies, 'black-death', 3)) {
+      if (isSynergyActive(syn, 'black-death', 3)) {
         let dotBonus = 0.05;
         // 牌型挂钩: 有四条→每层+10%
-        if (hasHandRankBonus(playerSynergies, 'black-death', 'atk_per_dot+10%')) {
+        if (hasHandRankBonus(syn, 'black-death', 'atk_per_dot+10%')) {
           dotBonus = 0.10;
         }
         dotAtkBonus = 1 + enemy.dotStack.length * dotBonus;
@@ -731,19 +844,36 @@ function triggerCard(
       // ♠ 穿透机制:
       //   有盾 → 打盾 full ev + 穿透 50%ev 到血量 (♠A 或 AceBreak 满穿 100%ev)
       //   无盾 → 双倍伤害 2×ev 到血量
+      // ♦不破金盾 T3: 护盾期间提供 20% 减伤（穿透伤害）
       const shieldBefore = enemy.shield;
+      const defenderSyn = source === 'player' ? opponentSynergies : playerSynergies;
       if (enemy.shield > 0) {
         const fullPierce = cs.card.number === 14 || cs.hasAcePierce;
-        const pierce = fullPierce ? evAdjusted : Math.floor(evAdjusted * 0.5);
-        enemy.shield = Math.max(0, enemy.shield - evAdjusted);
+        let pierce = fullPierce ? evAdjusted : Math.floor(evAdjusted * 0.5);
+        // 防守方有金盾 T3 时减穿透伤
+        if (isSynergyActive(defenderSyn, 'diamond-bulwark', 3)) {
+          pierce = Math.floor(pierce * 0.60);
+        }
+        // ♦不破金盾 T3: 护盾受击-35%（更长续航）
+        const shieldDmg = isSynergyActive(defenderSyn, 'diamond-bulwark', 3)
+          ? Math.floor(evAdjusted * 0.65)
+          : evAdjusted;
+        enemy.shield = Math.max(0, enemy.shield - shieldDmg);
         enemy.hp = Math.max(0, enemy.hp - pierce);
       } else {
         enemy.hp = Math.max(0, enemy.hp - evAdjusted * 2);
       }
       events.push({ time, cardId: cs.card.id, effectType: AcEffectType.ATTACK, effectValue: evAdjusted, source });
 
-      // ♠ AceBreak: 暗影刺杀 — 20%概率斩杀HP<15%目标
-      if (source === 'player' && hasAceBreak(playerSynergies, 'spade-assassin')) {
+      // ⚔️ 嗜血狂战: 受击回血 — 防守方有嗜血时每次被攻击回复 5% 伤害值
+      if (isSynergyActive(defenderSyn, 'bloodthirst', 1)) {
+        const reactiveHeal = Math.max(1, Math.floor(evAdjusted * 0.40));
+        enemy.hp = Math.min(INITIAL_HP, enemy.hp + reactiveHeal);
+        events.push({ time, cardId: `synergy-bloodthirst-defend`, effectType: AcEffectType.HEAL, effectValue: reactiveHeal, source });
+      }
+
+      // ♠ AceBreak: 暗影刺杀 — 20%概率斩杀HP<15%目标 (双流派支持)
+      if (hasAceBreak(syn, 'spade-assassin')) {
         const executeThreshold = Math.floor(INITIAL_HP * 0.15); // 45 HP
         if (enemy.hp > 0 && enemy.hp < executeThreshold && Math.random() < 0.20) {
           enemy.hp = 0;
@@ -751,36 +881,36 @@ function triggerCard(
         }
       }
 
-      // ⑤ ♠♥ 嗜血 Tier 1+2: 攻击→治疗转换（分层吸血率叠加）
-      if (source === 'player' && isSynergyActive(playerSynergies, 'bloodthirst', 1)) {
-        const stars = synergyStars(playerSynergies, 'bloodthirst');
-        let lifestealPct = 0.20 + stars * 0.005;
-        if (isSynergyActive(playerSynergies, 'bloodthirst', 2)) {
-          lifestealPct += stars * 0.005;
+      // ⑤ ♠♥ 嗜血 Tier 1+2: 攻击→治疗转换 (双流派支持)
+      if (isSynergyActive(syn, 'bloodthirst', 1)) {
+        const stars = synergyStars(syn, 'bloodthirst');
+        let lifestealPct = 0.50 + stars * 0.03;
+        if (isSynergyActive(syn, 'bloodthirst', 2)) {
+          lifestealPct += stars * 0.04;
         }
         // 牌型挂钩: 有对子→转化率+10%
-        if (hasHandRankBonus(playerSynergies, 'bloodthirst', 'convert+10%')) {
+        if (hasHandRankBonus(syn, 'bloodthirst', 'convert+10%')) {
           lifestealPct += 0.10;
         }
         // 牌型挂钩: 顺子→吸血率×1.5
-        if (hasHandRankBonus(playerSynergies, 'bloodthirst', 'vamp_x1.5')) {
+        if (hasHandRankBonus(syn, 'bloodthirst', 'vamp_x1.5')) {
           lifestealPct *= 1.5;
         }
         let healAmount = Math.max(1, Math.floor(evAdjusted * lifestealPct));
-        // ♠ AceBreak: 嗜血 — 满穿确保吸血足额（无视护盾吸收全额吸血）
-        if (source === 'player' && hasAceBreak(playerSynergies, 'bloodthirst') && cs.card.number === 14) {
+        // ♠ AceBreak: 嗜血 — 满穿确保吸血足额
+        if (hasAceBreak(syn, 'bloodthirst') && cs.card.number === 14) {
           healAmount = Math.max(healAmount, Math.floor(ev * lifestealPct));
         }
         owner.hp += healAmount;
 
-        // ♠♥ 嗜血 Tier 3: 溢出治疗→真实伤害
-        if (isSynergyActive(playerSynergies, 'bloodthirst', 3)) {
+        // ♠♥ 嗜血 Tier 3: 溢出治疗→真实伤害 (双流派支持)
+        if (isSynergyActive(syn, 'bloodthirst', 3)) {
           const overflow = Math.max(0, owner.hp - INITIAL_HP);
           if (overflow > 0) {
-            let ratio = 2;
-            // 牌型挂钩: 葫芦→1:1
-            if (hasHandRankBonus(playerSynergies, 'bloodthirst', 'convert_1:1')) {
-              ratio = 1;
+            let ratio = 1;
+            // 牌型挂钩: 葫芦→1:1 (基准已是1:1)
+            if (hasHandRankBonus(syn, 'bloodthirst', 'convert_1:1')) {
+              ratio = 0.8;
             }
             const trueDmg = Math.floor(overflow / ratio);
             owner.hp = INITIAL_HP;
@@ -794,11 +924,11 @@ function triggerCard(
         events.push({ time, cardId: cs.card.id, effectType: AcEffectType.HEAL, effectValue: healAmount, source });
       }
 
-      // ⑧ ♠♣ 黑死病 Tier 1: 攻击刷新DoT持续时间
-      if (source === 'player' && isSynergyActive(playerSynergies, 'black-death', 1)) {
+      // ⑧ ♠♣ 黑死病 Tier 1: 攻击刷新DoT持续时间 (双流派支持)
+      if (isSynergyActive(syn, 'black-death', 1)) {
         let refreshDuration = 8;
         // 牌型挂钩: 有对子→刷新+2s
-        if (hasHandRankBonus(playerSynergies, 'black-death', 'refresh+2s')) {
+        if (hasHandRankBonus(syn, 'black-death', 'refresh+2s')) {
           refreshDuration = 10;
         }
         for (const dot of enemy.dotStack) {
@@ -806,11 +936,11 @@ function triggerCard(
         }
       }
 
-      // ⑨ ♠♣ 黑死病 Tier 2: 攻击额外挂1层DoT
-      if (source === 'player' && isSynergyActive(playerSynergies, 'black-death', 2)) {
+      // ⑨ ♠♣ 黑死病 Tier 2: 攻击额外挂1层DoT (双流派支持)
+      if (isSynergyActive(syn, 'black-death', 2)) {
         let dotCount = 1;
         // 牌型挂钩: 有顺子→挂2层
-        if (hasHandRankBonus(playerSynergies, 'black-death', 'dot_on_hit_x2')) {
+        if (hasHandRankBonus(syn, 'black-death', 'dot_on_hit_x2')) {
           dotCount = 2;
         }
         for (let d = 0; d < dotCount; d++) {
@@ -873,9 +1003,9 @@ function triggerCard(
       if (source === 'opponent' && shieldBefore > 0 && isSynergyActive(playerSynergies, 'sacred-cycle', 3)) {
         const absorbed = Math.min(shieldBefore, evAdjusted);
         if (absorbed >= 100) {
-          let healPer100 = 5;
+          let healPer100 = 12;
           if (hasHandRankBonus(playerSynergies, 'sacred-cycle', 'heal_8per100')) {
-            healPer100 = 8;
+            healPer100 = 16;
           }
           const healFromAbsorb = Math.floor(absorbed / 100) * healPer100;
           enemy.hp += healFromAbsorb;
@@ -885,7 +1015,7 @@ function triggerCard(
       // ♦ 不破金盾 Tier 3: 护盾击破反伤 + 眩晕
       if (source === 'opponent' && shieldBefore > 0 && enemy.shield === 0 && isSynergyActive(playerSynergies, 'diamond-bulwark', 3)) {
         const stars = synergyStars(playerSynergies, 'diamond-bulwark');
-        let counterPct = 0.15 + stars * 0.005;
+        let counterPct = 0.30 + stars * 0.015;
         // 牌型挂钩: 葫芦→反伤×1.5
         if (hasHandRankBonus(playerSynergies, 'diamond-bulwark', 'retal_x1.5')) {
           counterPct *= 1.5;
@@ -905,15 +1035,15 @@ function triggerCard(
     }
 
     case AcEffectType.DOT: {
-      // ⑦ ♣ 瘟疫之源 Tier 1+2: DoT伤害加成
+      // ⑦ ♣ 瘟疫之源 Tier 1+2: DoT伤害加成 (双流派支持)
       let dotBonus = 1;
-      if (source === 'player' && isSynergyActive(playerSynergies, 'plague-source', 1)) {
-        dotBonus = 1 + synergyStars(playerSynergies, 'plague-source') * 0.03;
+      if (isSynergyActive(syn, 'plague-source', 1)) {
+        dotBonus = 1 + synergyStars(syn, 'plague-source') * 0.03;
       }
-      if (source === 'player' && isSynergyActive(playerSynergies, 'plague-source', 2)) {
-        let t2Bonus = synergyStars(playerSynergies, 'plague-source') * 0.002;
+      if (isSynergyActive(syn, 'plague-source', 2)) {
+        let t2Bonus = synergyStars(syn, 'plague-source') * 0.002;
         // 牌型挂钩: 同花→额外伤害翻倍
-        if (hasHandRankBonus(playerSynergies, 'plague-source', 'dot_extra_x2')) {
+        if (hasHandRankBonus(syn, 'plague-source', 'dot_extra_x2')) {
           t2Bonus *= 2;
         }
         dotBonus += t2Bonus;
@@ -921,8 +1051,8 @@ function triggerCard(
 
       const evAdjusted = Math.round(ev * dotBonus);
       const duration = cs.card.number === 14 ? Infinity : 8;
-      // 瘟疫之源 DotStack上限: 默认20层（防止极端情况），dot_stack+1提升至21层
-      const maxDotStacks = hasHandRankBonus(playerSynergies, 'plague-source', 'dot_stack+1') ? 21 : 20;
+      // 瘟疫之源 DotStack上限: 默认20层
+      const maxDotStacks = hasHandRankBonus(syn, 'plague-source', 'dot_stack+1') ? 21 : 20;
       if (enemy.dotStack.length < maxDotStacks) {
         enemy.dotStack.push({
           sourceCardId: cs.card.id,
@@ -943,6 +1073,7 @@ function applyDotTick(
   time: number,
   events: BattleEvent[],
   playerSynergies?: SynergyState[],
+  opponentSynergies?: SynergyState[],
 ): void {
   let totalDmg = 0;
   const dmgByCard = new Map<string, number>();
@@ -965,20 +1096,21 @@ function applyDotTick(
 
   target.dotStack = target.dotStack.filter(d => d.remainingDuration > 0 || d.remainingDuration === Infinity);
 
-  // ♣ 瘟疫之源 Tier 3: 传染（玩家DoT对敌人造成伤害时）
-  if (source === 'player' && isSynergyActive(playerSynergies, 'plague-source', 3) && totalDmg > 0) {
-    let spreadChance = 0.05 + synergyStars(playerSynergies, 'plague-source') * 0.003;
+  // ♣ 瘟疫之源 Tier 3: 传染 (双流派支持)
+  const dotSyn = source === 'player' ? playerSynergies : opponentSynergies;
+  if (isSynergyActive(dotSyn, 'plague-source', 3) && totalDmg > 0) {
+    let spreadChance = 0.05 + synergyStars(dotSyn, 'plague-source') * 0.003;
     // 牌型挂钩: 同花顺→传染概率翻倍
-    if (hasHandRankBonus(playerSynergies, 'plague-source', 'spread_x2')) {
+    if (hasHandRankBonus(dotSyn, 'plague-source', 'spread_x2')) {
       spreadChance *= 2;
     }
     // ♣ AceBreak: 瘟疫之源 — 传染概率翻倍
-    if (hasAceBreak(playerSynergies, 'plague-source')) {
+    if (hasAceBreak(dotSyn, 'plague-source')) {
       spreadChance *= 2;
     }
     if (Math.random() < spreadChance) {
       // 牌型挂钩: 四条→传染跳过有盾目标
-      if (hasHandRankBonus(playerSynergies, 'plague-source', 'spread_skip_shield') && target.shield > 0) {
+      if (hasHandRankBonus(dotSyn, 'plague-source', 'spread_skip_shield') && target.shield > 0) {
         events.push({ time, cardId: 'synergy-plague-spread', effectType: AcEffectType.DOT, effectValue: 0, source });
       } else {
         const avgDps = Math.max(1, Math.round(totalDmg / Math.max(1, dmgByCard.size)));
@@ -996,10 +1128,10 @@ function applyDotTick(
   if (source === 'opponent' && totalDmg > 0 && target.shield > 0 && isSynergyActive(playerSynergies, 'sacred-cycle', 3)) {
     const absorbed = Math.min(target.shield, totalDmg);
     if (absorbed >= 100) {
-      let healPer100 = 5;
-      // 牌型挂钩: 葫芦→回8HP/100伤害
+      let healPer100 = 12;
+      // 牌型挂钩: 葫芦→回16HP/100伤害
       if (hasHandRankBonus(playerSynergies, 'sacred-cycle', 'heal_8per100')) {
-        healPer100 = 8;
+        healPer100 = 16;
       }
       const healFromAbsorb = Math.floor(absorbed / 100) * healPer100;
       target.hp += healFromAbsorb;
@@ -1033,6 +1165,7 @@ function applyHotTick(
   time: number,
   events: BattleEvent[],
   playerSynergies?: SynergyState[],
+  opponentSynergies?: SynergyState[],
 ): void {
   let totalHeal = 0;
   const healByCard = new Map<string, number>();
@@ -1051,16 +1184,17 @@ function applyHotTick(
 
   target.hotStack = target.hotStack.filter(h => h.remainingDuration > 0);
 
-  // ♥♦ 圣盾 Tier 1+2: HoT→护盾转换（玩家HoT回复时）
-  if (source === 'player' && isSynergyActive(playerSynergies, 'sacred-cycle', 1) && totalHeal > 0) {
-    let conversionRate = 0.20;
-    if (hasHandRankBonus(playerSynergies, 'sacred-cycle', 'convert_25%')) {
-      conversionRate = 0.25;
+  // ♥♦ 圣盾 Tier 1+2: HoT→护盾转换 (双流派支持)
+  const hotSyn = source === 'player' ? playerSynergies : opponentSynergies;
+  if (isSynergyActive(hotSyn, 'sacred-cycle', 1) && totalHeal > 0) {
+    let conversionRate = 0.65;
+    if (hasHandRankBonus(hotSyn, 'sacred-cycle', 'convert_25%')) {
+      conversionRate = 0.70;
     }
-    if (isSynergyActive(playerSynergies, 'sacred-cycle', 2)) {
-      conversionRate += synergyStars(playerSynergies, 'sacred-cycle') * 0.005;
-      if (hasHandRankBonus(playerSynergies, 'sacred-cycle', 'extra_2shield')) {
-        target.shield += 2;
+    if (isSynergyActive(hotSyn, 'sacred-cycle', 2)) {
+      conversionRate += synergyStars(hotSyn, 'sacred-cycle') * 0.02;
+      if (hasHandRankBonus(hotSyn, 'sacred-cycle', 'extra_2shield')) {
+        target.shield += 12;
       }
     }
     const healToShield = Math.floor(totalHeal * conversionRate);
@@ -1077,6 +1211,29 @@ function applyHotTick(
 
   if (totalHeal > 0) {
     target.hp += totalHeal;
+  }
+}
+
+/** ♻️ 圣盾永动: 每10盾 全队CD -1%（累积） */
+function applySacredCDR(
+  gained: number,
+  accumulated: number,
+  synergies: SynergyState[] | undefined,
+  cardsState: CardState[],
+): void {
+  if (!isSynergyActive(synergies, 'sacred-cycle') || gained <= 0) return;
+  const prevUnits = Math.floor((accumulated - gained) / 10);
+  const newUnits = Math.floor(accumulated / 10);
+  if (newUnits <= prevUnits) return;
+  const deltaUnits = newUnits - prevUnits;
+  let cap: number;
+  if (isSynergyActive(synergies, 'sacred-cycle', 3)) cap = 60;
+  else if (isSynergyActive(synergies, 'sacred-cycle', 2)) cap = 40;
+  else cap = 20;
+  const cappedDelta = Math.min(deltaUnits, cap - Math.min(cap, prevUnits));
+  if (cappedDelta <= 0) return;
+  for (const cs of cardsState) {
+    cs.nextTriggerTime = Math.max(1, Math.round(cs.nextTriggerTime * (1 - cappedDelta * 0.01)));
   }
 }
 

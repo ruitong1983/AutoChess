@@ -7,6 +7,8 @@
 import type { ReactNode } from 'react';
 import type { AcSnapshot } from '../../types/snapshot.js';
 import type { HandCard } from '../../types/store.js';
+import type { HeroId } from '../../types/card.js';
+import { HERO_AVATAR_URLS } from '../../config/heroes.js';
 import { getMaxSlots } from '../../stores/useAutoChessStore.js';
 import { centerPadSlots } from '../../utils/padSlots.js';
 import { AcCardSlot } from '../ac-card/AcCardSlot.js';
@@ -31,6 +33,8 @@ export interface AcBattleFieldProps {
   maxHp?: number;
   /** 玩家名称（默认"玩家"） */
   playerName?: string;
+  /** 玩家所选英雄 ID（用于显示猫脸头像） */
+  playerHeroId?: HeroId;
 }
 
 export function AcBattleField({
@@ -48,6 +52,7 @@ export function AcBattleField({
   opponentHp,
   maxHp: maxHpProp,
   playerName = '玩家',
+  playerHeroId,
 }: AcBattleFieldProps) {
   const oppMaxSlots = getMaxSlots(opponent.day);
   const opponentCards = centerPadSlots(opponent.handCards, oppMaxSlots);
@@ -60,7 +65,10 @@ export function AcBattleField({
       {/* ── 对手区域 ────────────────────────────── */}
       <div className="ac-battlefield__side ac-battlefield__side--opponent">
         <div className="ac-battlefield__side-header">
-          <span className="ac-battlefield__hero-name">🔴 {opponent.heroName}</span>
+          {opponent.heroId && HERO_AVATAR_URLS[opponent.heroId] ? (
+            <img className="ac-battlefield__hero-icon" src={HERO_AVATAR_URLS[opponent.heroId]} alt={opponent.heroName} draggable={false} onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} />
+          ) : <span>🔴</span>}
+          <span className="ac-battlefield__hero-name">{opponent.heroName}</span>
           {opponent.isBot && <span className="ac-badge">Bot</span>}
         </div>
         {opponentHp != null && (
@@ -114,7 +122,10 @@ export function AcBattleField({
           </div>
         )}
         <div className="ac-battlefield__side-header">
-          <span className="ac-battlefield__hero-name">🟢 {playerName}</span>
+          {playerHeroId && HERO_AVATAR_URLS[playerHeroId] ? (
+            <img className="ac-battlefield__hero-icon" src={HERO_AVATAR_URLS[playerHeroId]} alt={playerName} draggable={false} onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} />
+          ) : <span>🟢</span>}
+          <span className="ac-battlefield__hero-name">{playerName}</span>
         </div>
       </div>
 
