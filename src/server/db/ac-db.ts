@@ -40,6 +40,18 @@ export interface AcSaveRow {
   updated_at: number;
 }
 
+export interface AcPlayerEloRow {
+  player_id: string;
+  elo: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  streak: number;
+  peak_elo: number;
+  created_at: number;
+  updated_at: number;
+}
+
 // ─── DB 连接 ─────────────────────────────────────────
 
 const DB_PATH = process.env.DB_PATH || path.join(process.cwd(), 'data', 'auto-chess.db');
@@ -97,6 +109,19 @@ export function initAcTables(): void {
         warehouse   TEXT NOT NULL DEFAULT '[]',
         updated_at  INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
       );
+
+      CREATE TABLE IF NOT EXISTS ac_player_elo (
+        player_id   TEXT PRIMARY KEY,
+        elo         INTEGER NOT NULL DEFAULT 0,
+        wins        INTEGER NOT NULL DEFAULT 0,
+        losses      INTEGER NOT NULL DEFAULT 0,
+        draws       INTEGER NOT NULL DEFAULT 0,
+        streak      INTEGER NOT NULL DEFAULT 0,
+        peak_elo    INTEGER NOT NULL DEFAULT 0,
+        created_at  INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER)),
+        updated_at  INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
+      );
+      CREATE INDEX IF NOT EXISTS idx_ac_player_elo_elo ON ac_player_elo(elo DESC);
     `);
 
     // 迁移 v2: 新增 hero_id 列（如果不存在）
@@ -129,7 +154,7 @@ export const AcSnapshotDB = {
           warehouse = excluded.warehouse,
           hero_name = excluded.hero_name,
           hero_id = excluded.hero_id,
-          created_at = unixepoch
+          created_at = (cast(strftime('%s','now') as integer))
       `).run(
         snapshot.id, snapshot.playerId, snapshot.day,
         JSON.stringify(snapshot.handCards), JSON.stringify(snapshot.warehouseCards),
@@ -292,14 +317,14 @@ export const AcSaveDB = {
     try {
       db.prepare(`
         INSERT INTO ac_saves (player_id, current_day, player_hp, gold, hand_cards, warehouse, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, unixepoch)
+        VALUES (?, ?, ?, ?, ?, ?, (cast(strftime('%s','now') as integer)))
         ON CONFLICT(player_id) DO UPDATE SET
           current_day = excluded.current_day,
           player_hp = excluded.player_hp,
           gold = excluded.gold,
           hand_cards = excluded.hand_cards,
           warehouse = excluded.warehouse,
-          updated_at = unixepoch
+          updated_at = (cast(strftime('%s','now') as integer))
       `).run(
         save.playerId, save.currentDay, save.playerHp, save.gold,
         JSON.stringify(save.handCards), JSON.stringify(save.warehouseCards),
@@ -322,6 +347,96 @@ export const AcSaveDB = {
     const db = getDb();
     try {
       db.prepare('DELETE FROM ac_saves WHERE player_id = ?').run(playerId);
+    } finally {
+      db.close();
+    }
+  },
+};
+
+// ─── ELO CRUD ─────────────────────────────────────────
+
+export const AcPlayerEloDB = {
+  /** 创建或更新 ELO 记录 */
+  upsert(row: {
+    playerId: string; elo: number;
+    wins: number; losses: number; draws: number;
+    streak: number; peakElo: number;
+  }): void {
+    const db = getDb();
+    try {
+      db.prepare(`
+        INSERT INTO ac_player_elo (player_id, elo, wins, losses, draws, streak, peak_elo, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, (cast(strftime('%s','now') as integer)))
+        ON CONFLICT(player_id) DO UPDATE SET
+          elo = excluded.elo,
+          wins = excluded.wins,
+          losses = excluded.losses,
+          draws = excluded.draws,
+          streak = excluded.streak,
+          peak_elo = excluded.peak_elo,
+          updated_at = (cast(strftime('%s','now') as integer))
+      `).run(row.playerId, row.elo, row.wins, row.losses, row.draws, row.streak, row.peakElo);
+    } finally {
+      db.close();
+    }
+  },
+
+  /** 获取单个玩家的 ELO 记录 */
+  get(playerId: string): AcPlayerEloRow | undefined {
+    const db = getDb();
+    try {
+      return db.prepare('SELECT * FROM ac_player_elo WHERE player_id = ?').get(playerId) as AcPlayerEloRow | undefined;
+    } finally {
+      db.close();
+    }
+  },
+
+  /** 查询 ELO 范围内的玩家（用于匹配） */
+  getByEloRange(minElo: number, maxElo: number, excludePlayerId?: string): AcPlayerEloRow[] {
+    const db = getDb();
+    try {
+      if (excludePlayerId) {
+        return db.prepare(
+          'SELECT * FROM ac_player_elo WHERE elo >= ? AND elo <= ? AND player_id != ? ORDER BY elo ASC'
+        ).all(minElo, maxElo, excludePlayerId) as AcPlayerEloRow[];
+      }
+      return db.prepare(
+        'SELECT * FROM ac_player_elo WHERE elo >= ? AND elo <= ? ORDER BY elo ASC'
+      ).all(minElo, maxElo) as AcPlayerEloRow[];
+    } finally {
+      db.close();
+    }
+  },
+
+  /** 排行榜 Top N */
+  getTopPlayers(limit: number = 100): AcPlayerEloRow[] {
+    const db = getDb();
+    try {
+      return db.prepare('SELECT * FROM ac_player_elo ORDER BY elo DESC LIMIT ?').all(limit) as AcPlayerEloRow[];
+    } finally {
+      db.close();
+    }
+  },
+
+  /** 获取玩家排名位置（按 ELO 降序） */
+  getPlayerRank(playerId: string): number | null {
+    const db = getDb();
+    try {
+      const row = db.prepare(
+        'SELECT COUNT(*) as rank FROM ac_player_elo WHERE elo > (SELECT elo FROM ac_player_elo WHERE player_id = ?)'
+      ).get(playerId) as { rank: number } | undefined;
+      return row ? row.rank + 1 : null;
+    } finally {
+      db.close();
+    }
+  },
+
+  /** 总玩家人数 */
+  getPlayerCount(): number {
+    const db = getDb();
+    try {
+      const row = db.prepare('SELECT COUNT(*) as count FROM ac_player_elo').get() as { count: number };
+      return row.count;
     } finally {
       db.close();
     }
