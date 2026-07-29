@@ -10,7 +10,7 @@ import type { AcSnapshot } from '../types/snapshot.js';
 import type { BattleResult } from '../types/golem.js';
 import type { AcCard, HeroId } from '../types/card.js';
 import type { AuthResponse } from '../types/auth.js';
-import type { OwnedCardInfo, ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ShopGenerateResponse, ShopType, ExtractRequest, ExtractResponse, FuseRequest, FuseResponse } from '../types/protocol.js';
+import type { OwnedCardInfo, ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ShopGenerateResponse, ShopType, ExtractRequest, ExtractResponse, FuseRequest, FuseResponse, SnapshotRequest } from '../types/protocol.js';
 
 // ─── 自定义错误类型 ────────────────────────────────
 
@@ -69,10 +69,10 @@ export function fetchShop(day: number, ownedCards: OwnedCardInfo[] = []): Promis
 // ─── 商店多店型系统 ──────────────────────────────────
 
 /** 获取今日可选商店选项 */
-export function fetchShopOptions(day: number, eventIndex = 0): Promise<ShopOptionsResponse> {
+export function fetchShopOptions(day: number, eventIndex = 0, gameSeed?: number): Promise<ShopOptionsResponse> {
   return request<ShopOptionsResponse>(AC_API_PATHS.SHOP_OPTIONS, {
     method: 'POST',
-    body: JSON.stringify({ day, eventIndex } satisfies ShopOptionsRequest),
+    body: JSON.stringify({ day, eventIndex, ...(gameSeed !== undefined && { gameSeed }) } satisfies ShopOptionsRequest),
   });
 }
 
@@ -81,11 +81,13 @@ export function fetchShopGenerate(
   day: number,
   shopType: ShopType,
   ownedCards: OwnedCardInfo[] = [],
-  _isRefresh?: boolean,
+  isRefresh?: boolean,
+  gameSeed?: number,
+  eventIndex?: number,
 ): Promise<ShopGenerateResponse> {
   return request<ShopGenerateResponse>(AC_API_PATHS.SHOP_GENERATE, {
     method: 'POST',
-    body: JSON.stringify({ day, shopType, ownedCards } satisfies ShopGenerateRequest),
+    body: JSON.stringify({ day, shopType, ownedCards, isRefresh, eventIndex, ...(gameSeed !== undefined && { gameSeed }) } satisfies ShopGenerateRequest),
   });
 }
 
@@ -112,6 +114,7 @@ export function fetchFuse(data: FuseRequest): Promise<FuseResponse> {
 export interface MatchRequest {
   playerId: string;
   day: number;
+  gameSeed?: number;
 }
 
 export interface MatchResponse {
@@ -133,6 +136,7 @@ export interface BattleRequest {
   opponentCards: (AcCard | null)[];
   playerHeroId?: HeroId;
   opponentHeroId?: HeroId;
+  gameSeed?: number;
 }
 
 export interface BattleResponse {
@@ -178,5 +182,118 @@ export function authMe(token: string): Promise<{ id: string; username: string; c
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${token}`,
     },
+  });
+}
+
+// ─── 存档 ───────────────────────────────────────────
+
+export interface SaveGameRequest {
+  playerId: string;
+  currentDay: number;
+  playerHp: number;
+  gold: number;
+  handCards: (AcCard | null)[];
+  warehouseCards: AcCard[];
+}
+
+/** 保存游戏进度到服务端 */
+export function saveGame(data: SaveGameRequest): Promise<{ success: boolean }> {
+  return request<{ success: boolean }>('/api/save', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export interface LoadGameResponse {
+  currentDay: number;
+  playerHp: number;
+  gold: number;
+  handCards: (AcCard | null)[];
+  warehouseCards: AcCard[];
+}
+
+/** 从服务端读取游戏进度 */
+export function loadGame(playerId: string): Promise<LoadGameResponse> {
+  return request<LoadGameResponse>(`/api/load/${playerId}`, {
+    method: 'GET',
+  });
+}
+
+// ─── 快照 ───────────────────────────────────────────
+
+/** 保存玩家阵容快照（匹配后调用） */
+export function saveSnapshot(data: SnapshotRequest): Promise<{ success: boolean }> {
+  return request<{ success: boolean }>(AC_API_PATHS.SNAPSHOT, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+// ─── 天梯排行榜 API ──────────────────────────────────
+
+export interface UpdateEloRequest {
+  playerId: string;
+  opponentId: string;
+  result: 'win' | 'loss' | 'draw';
+  isBot: boolean;
+}
+
+export interface UpdateEloResponse {
+  oldElo: number;
+  newElo: number;
+  change: number;
+  tier: string;
+  level: number;
+}
+
+/** 更新 ELO */
+export function updateElo(data: UpdateEloRequest): Promise<UpdateEloResponse> {
+  return request<UpdateEloResponse>('/api/rank/update-elo', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  playerId: string;
+  elo: number;
+  tier: string;
+  level: number;
+  wins: number;
+  losses: number;
+  streak: number;
+}
+
+export interface LeaderboardResponse {
+  rankings: LeaderboardEntry[];
+  playerRank: { rank: number; elo: number; tier: string; level: number } | null;
+  totalPlayers: number;
+}
+
+/** 获取排行榜 */
+export function fetchLeaderboard(playerId?: string): Promise<LeaderboardResponse> {
+  const params = playerId ? `?playerId=${encodeURIComponent(playerId)}` : '';
+  return request<LeaderboardResponse>(`/api/rank/leaderboard${params}`, {
+    method: 'GET',
+  });
+}
+
+export interface RankStatsResponse {
+  elo: number;
+  tier: string;
+  level: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  streak: number;
+  peakElo: number;
+  rank: number | null;
+}
+
+/** 获取玩家天梯统计 */
+export function fetchRankStats(playerId: string): Promise<RankStatsResponse> {
+  return request<RankStatsResponse>(`/api/rank/stats/${encodeURIComponent(playerId)}`, {
+    method: 'GET',
   });
 }
