@@ -247,9 +247,29 @@ export interface UpdateEloResponse {
   level: number;
 }
 
-/** 更新 ELO */
+/** 更新 ELO（每日战斗按场结算，已废弃 → 改用 completeGame） */
 export function updateElo(data: UpdateEloRequest): Promise<UpdateEloResponse> {
   return request<UpdateEloResponse>('/api/rank/update-elo', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/** 整局结算 ELO 变更请求 */
+export interface CompleteGameRequest {
+  playerId: string;
+  result: 'win' | 'loss';
+  daysSurvived: number;
+  totalWins: number;
+  finalHp: number;
+}
+
+/** 整局结算 ELO 变更响应 */
+export type CompleteGameResponse = UpdateEloResponse;
+
+/** 整局结算（通关或出局时调用，替换每天 per-battle update） */
+export function completeGame(data: CompleteGameRequest): Promise<CompleteGameResponse> {
+  return request<CompleteGameResponse>('/api/rank/complete-game', {
     method: 'POST',
     body: JSON.stringify(data),
   });

@@ -5,6 +5,7 @@ import {
   computeEloChange,
   eloToRank,
   expectedScore,
+  computeGameEloChange,
 } from './elo-engine.js';
 
 void describe('expectedScore', () => {
@@ -54,6 +55,49 @@ void describe('computeEloChange', () => {
     // newElo = max(0, 1 - 2) = 0
     assert.equal(result.newElo, 0);
     assert(result.change < 0);
+  });
+});
+
+void describe('computeGameEloChange', () => {
+  void it('通关胜利 +50（HP 300）', () => {
+    const r = computeGameEloChange(1000, 'win', 10, 10, 300);
+    // 基础 50 + HP 加成 min(30, 300/10=30) = 80
+    assert.equal(r.change, 80);
+    assert.equal(r.newElo, 1080);
+  });
+  void it('通关胜利 +50（HP 100）', () => {
+    const r = computeGameEloChange(1000, 'win', 10, 10, 100);
+    // 基础 50 + min(30, 100/10=10) = 60
+    assert.equal(r.change, 60);
+    assert.equal(r.newElo, 1060);
+  });
+  void it('通关胜利最低 +50（HP 0）', () => {
+    const r = computeGameEloChange(1000, 'win', 10, 10, 0);
+    assert.equal(r.change, 50);
+    assert.equal(r.newElo, 1050);
+  });
+  void it('快速出局 -30（Day 3 死）', () => {
+    const r = computeGameEloChange(1000, 'loss', 3, 2, 0);
+    // 40 - 3*3 = 31, max(10, 31) = 31
+    assert.equal(r.change, -31);
+    assert.equal(r.newElo, 969);
+  });
+  void it('坚持到 Day 9 才死 -13', () => {
+    const r = computeGameEloChange(1000, 'loss', 9, 5, 0);
+    // 40 - 9*3 = 13, max(10, 13) = 13
+    assert.equal(r.change, -13);
+    assert.equal(r.newElo, 987);
+  });
+  void it('Day 10 败北保底 -10', () => {
+    const r = computeGameEloChange(1000, 'loss', 10, 9, 0);
+    // 40 - 10*3 = 10, max(10, 10) = 10
+    assert.equal(r.change, -10);
+    assert.equal(r.newElo, 990);
+  });
+  void it('不会低于 0', () => {
+    const r = computeGameEloChange(3, 'loss', 1, 0, 0);
+    // 40 - 1*3 = 37, -37 → newElo = max(0, 3-37) = 0
+    assert.equal(r.newElo, 0);
   });
 });
 

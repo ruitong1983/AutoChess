@@ -16,7 +16,7 @@ import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCar
 import { appendLog, logRouter } from './log-service.js';
 import { SeededRandom, deriveSeed, CONTEXT_CODES } from './rng.js';
 import { AcPlayerEloDB } from './db/ac-db.js';
-import { computeEloChange, eloToRank, applyTierFloor } from './elo-engine.js';
+import { computeEloChange, computeGameEloChange, eloToRank, applyTierFloor } from './elo-engine.js';
 import type { AcCard, HeroId } from '../types/card.js';
 import type { ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ExtractRequest, FuseRequest } from '../types/protocol.js';
 
@@ -342,6 +342,59 @@ app.post('/api/rank/update-elo', (req, res) => {
     });
 
     // 返回变动信息
+    const newRank = eloToRank(protectedElo);
+    res.json({
+      oldElo: eloResult.oldElo,
+      newElo: protectedElo,
+      change: eloResult.change,
+      tier: newRank.tier,
+      level: newRank.level,
+    });
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+/** 整局结算（通关或出局时调用，替换 per-battle update-elo） */
+app.post('/api/rank/complete-game', (req, res) => {
+  try {
+    const { playerId, result, daysSurvived, totalWins, finalHp } = req.body as {
+      playerId: string;
+      result: 'win' | 'loss';
+      daysSurvived: number;
+      totalWins: number;
+      finalHp: number;
+    };
+    if (!playerId || !result) {
+      res.status(400).json({ error: '需要 playerId 和 result' });
+      return;
+    }
+
+    const playerRow = AcPlayerEloDB.get(playerId);
+    const playerElo = playerRow?.elo ?? 0;
+
+    // 整局 ELO 变动（不依赖对手，基于游戏表现）
+    const eloResult = computeGameEloChange(playerElo, result, daysSurvived, totalWins, finalHp);
+
+    // 段位保护
+    const currentTier = eloToRank(playerElo).tier;
+    const protectedElo = applyTierFloor(eloResult.newElo, currentTier);
+
+    // 更新统计
+    const wins = (playerRow?.wins ?? 0) + (result === 'win' ? 1 : 0);
+    const losses = (playerRow?.losses ?? 0) + (result === 'win' ? 0 : 1);
+    const draws = playerRow?.draws ?? 0;
+    const oldStreak = playerRow?.streak ?? 0;
+    const streak = result === 'win'
+      ? (oldStreak >= 0 ? oldStreak + 1 : 1)
+      : (oldStreak <= 0 ? oldStreak - 1 : -1);
+    const peakElo = Math.max(playerRow?.peak_elo ?? 0, protectedElo);
+
+    AcPlayerEloDB.upsert({
+      playerId, elo: protectedElo,
+      wins, losses, draws, streak, peakElo,
+    });
+
     const newRank = eloToRank(protectedElo);
     res.json({
       oldElo: eloResult.oldElo,

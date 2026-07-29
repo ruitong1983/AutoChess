@@ -21,7 +21,9 @@
     "typecheck": "tsc --noEmit",
     "verify-all": "node scripts/verify-all.mjs",
     "verify-all:e2e": "node scripts/verify-all.mjs --e2e",
-    "verify-all:quick": "node scripts/verify-all.mjs --quick"
+    "verify-all:quick": "node scripts/verify-all.mjs --quick",
+    "generate:cards": "node scripts/generate-ranked-cards.mjs",
+    "generate:cards:samples": "node scripts/generate-ranked-cards.mjs --samples"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -52,6 +54,7 @@
     "concurrently": "^9.0.0",
     "jsdom": "^29.1.1",
     "sass": "^1.77.0",
+    "sharp": "^0.35.3",
     "tsx": "^4.16.0",
     "typescript": "^5.5.0",
     "vite": "^5.4.0",

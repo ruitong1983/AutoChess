@@ -364,16 +364,10 @@ export function AcShopPanel({
                   setTimeout(() => onSelectShop?.(type), 300);
                 }}
               >
-                <div className="ac-shop__option-flipper">
-                  <div className="ac-shop__option-front">
-                    <span className="ac-shop__option-back-icon">🃏</span>
-                    <span className="ac-shop__option-back-text">点击翻开</span>
-                  </div>
-                  <div className="ac-shop__option-back">
-                    <span className="ac-shop__option-icon">{info.icon}</span>
-                    <span className="ac-shop__option-name">{info.name}</span>
-                    <span className="ac-shop__option-desc">{info.desc}</span>
-                  </div>
+                <div className="ac-shop__option-content">
+                  <span className="ac-shop__option-icon">{info.icon}</span>
+                  <span className="ac-shop__option-name">{info.name}</span>
+                  <span className="ac-shop__option-desc">{info.desc}</span>
                 </div>
               </button>
             );
@@ -646,7 +640,7 @@ export function AcShopPanel({
       {/* ── 商品列表（购物模式；夜晚备战时不展示）── */}
       {!onMatch && (
         <div className="ac-shop__items">
-          {Array.from({ length: 5 }).map((_, i) => {
+          {Array.from({ length: 3 }).map((_, i) => {
             const item = items && i < items.length ? items[i] : null;
             const canAfford = item ? gold >= item.price : false;
             const itemPhase = refreshPhase === 'exiting' ? 'is-exiting'

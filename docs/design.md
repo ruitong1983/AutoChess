@@ -1,6 +1,6 @@
 # ♟️ 自走棋扑克模式重构设计
 
-> **建立日期:** 2026-07-21 | **最后更新:** 2026-07-27 | **近期:** 英雄系统 — AcHeroSelect 选英雄 + CatFaceIcon 头像区（游戏左栏/战斗三阶段均展示）
+> **建立日期:** 2026-07-21 | **最后更新:** 2026-07-29 | **近期:** 服务端存档/读档 API 实现 — `POST /api/save` + `GET /api/load/:playerId`，备战/新天自动存档
 > **状态:** 已实现
 > **关联设计文档:** [旧版玩法设计](../../02-gameplay/auto-chess-mode.md)（待更新）
 
@@ -530,21 +530,28 @@ t = 每秒: 所有 DoT 层同时造成伤害 + 所有 HoT 层同时回血
 - 薄荷绿 `#34d399` 配色，字号与 HP/盾对齐
 - 中毒时 HP 条叠加绿色脉冲动画 `hp-dot-pulse`
 
-**DOT_TICK 跳伤浮动**（`.ac-hp-dot-tick`）：
-- 每秒跳伤显示 `☠️ {伤害值}` 从 HP 条位置飘出
-- 面板轻闪烁（淡绿径向覆盖层，不同于攻击的红闪）
+**DOT_TICK 跳伤浮动**（🆕 已迁移至头像区 `ac-hero-float.is-negative`）：
+- 每秒跳伤显示 `☠️ {伤害值}` 从**对方头像区右侧**向右飘散
+- 面板轻闪烁保留（淡绿径向覆盖层，不同于攻击的红闪）
 - 不发射投射物（持续伤害的 tick，非新攻击）
+- 随机路径：水平 40-90px + 垂直 10-40px + 旋转 ±15° + 时长 0.9-1.3s 后淡出
 
 #### 3.7.12 🛡️ 护盾吸收反馈
 
 攻击/DoT 命中时有护盾的目标，触发护盾吸收反馈，让玩家看到护盾在起作用：
 
 1. **护盾条脉冲** — `.ac-shield-fill` 亮度 `brightness(2.2)` 闪烁 50ms → 0.25s 渐变恢复
-2. **伤害浮字变色** — 穿透护盾的伤害浮字 `.is-shielded` 变为护盾蓝色系 + 🛡️ 前缀 + 降饱和度，表示"伤害被格挡"
+2. **伤害浮字变色** — 穿透护盾的伤害浮字 `.is-shielded` 在头像区变为护盾蓝色系 + 🛡️ 前缀 + 降饱和度，表示"伤害被格挡"
 
-#### 3.7.13 🎯 浮字冲击波（StS 风格）
+#### 3.7.13 🆕 头像区浮字飘散动画
 
-所有浮字出现时附带 CSS 径向扩散圆环，`::after` 伪元素在 0.3s 内从 `scale: 0.3→5` 扩散。暴击/合并数字冲击波放大到 24px。
+所有伤害/治疗/护盾数值已从卡牌位置迁移到双方**头像区**：
+- **有益效果**（HEAL/SHIELD/HOT_TICK）→ 己方头像区**向左**飘散
+- **有害效果**（ATTACK/DOT/DOT_TICK/FATIGUE）→ 对方头像区**向右**飘散
+- 每条浮字独立生成 6 维随机参数（水平/垂直偏移、旋转、延迟、时长、中间插值），视觉上路径不重复
+- 逐步淡出（`opacity: 1→0`），不阻挡操作
+
+迁移后卡牌不再显示浮动数字，保留：CD 进度条、Wind-up 蓄力脉冲、星级辉光、DoT 燃烧环。
 
 #### 3.7.14 ⏱ 错帧方案 B
 
@@ -560,7 +567,7 @@ t = 每秒: 所有 DoT 层同时造成伤害 + 所有 HoT 层同时回血
 
 当单次伤害 ≥ 80 时：
 - 屏幕边缘红色辉光边框（`.ac-edge-danger`），`inset box-shadow` 动画 0.5s
-- 伤害数字 2x 尺寸 + 金色边框 + 旋转弹射弹出（`.is-critical` 修饰符）
+- 头像区伤害数字 1.3x 尺寸 + 金色边框 + 金色辉光外发光（`.ac-hero-float.is-critical`）
 - 粒子数量翻倍（`isCritical = true` → count × 2，距离 × 1.5）
 - 屏幕震动强度加倍（repeat 10 vs 5）
 - 投射物飞行速度减慢（致命一击 0.6s vs 0.3s）
@@ -859,7 +866,11 @@ function getTodayOptions(day: number): [ShopType, ShopType] {
 | POST | `/api/shop/extract` | `{ card, ownedCards }` | `{ cardA, cardB }` |
 | POST | `/api/shop/fuse` | `{ cardA, cardB, ownedCards }` | `{ card }` |
 
-- **`/api/shop/options`**：获取当天可选的 2 种店型（后端按天数+种子确定性计算）
+| POST | `/api/save` | `{ playerId, currentDay, playerHp, gold, handCards, warehouseCards }` | `{ success: boolean }` |
+| GET | `/api/load/:playerId` | — | `{ currentDay, playerHp, gold, handCards, warehouseCards }` |
+
+- **`/api/save`**：保存游戏进度到 `ac_saves` 表，玩家 id 从 JWT token 中提取
+- **`/api/load/:playerId`**：读取指定玩家的存档，404 表示无存档
 - **`/api/shop/generate`**：选定店型后获取 5 张商品。`isRefresh=true` 表示刷新（同店型换 5 张），`ownedCards` 用于星级对齐和满星排除
 - **`/api/shop/extract`**：执行萃取操作，服务端校验点数合法性后返回 2 张结果卡
 - **`/api/shop/fuse`**：执行融合操作，服务端校验同花色/同星级/和≤14 后返回结果卡
@@ -978,7 +989,7 @@ function alignDown(card: AcCard, ownedCards: OwnedCardInfo[]): AcCard {
 
 ### 6.1 快照机制
 
-- 玩家**锁定阵型后**（进入战斗前），当前 9 张手牌被保存为快照
+- 玩家**匹配成功后**自动保存当前阵容快照（`Game.tsx` `handleStartBattle` 中 `saveSnapshot` 调用），不阻塞战斗流程
 - 快照存于 `ac_snapshots` 表，供其他同天玩家匹配
 - 快照 ID = `{playerId}-day-{day}`
 - 快照 `handCards` 保存为**扁平数组**（仅实际卡牌，无 null 占位），使用前必须居中补齐到 9 槽
@@ -989,17 +1000,21 @@ function alignDown(card: AcCard, ownedCards: OwnedCardInfo[]): AcCard {
 
 ### 6.2 匹配流程
 
+备战阶段点击"⚔️ 匹配对手"→ 一键完成匹配+快照保存+战斗+回放：
+
 ```
 玩家排好阵型 → 点击"匹配对手"
   → 服务端从同天快照池中随机选一个真人快照（排除自己 + 排除近期匹配过的）
   → 真人不够 → Bot 快照兜底
-  → 返回对手信息（对手卡牌展示在棋盘上方）
-  → 玩家确认阵型后点击"开战！"
+  → 返回对手信息
+  → 保存当前玩家阵容快照（fire-and-forget，不阻塞战斗）
   → 服务端执行战斗模拟
   → 返回胜负结果 + 双方终局 HP
 ```
 
-> `v2` 匹配与战斗合为一步：备战阶段点击"⚔️ 匹配对手"后自动完成匹配+战斗+回放，无需手动开战。棋盘允许有空位（`null`），空位卡牌不参战。
+- 棋盘允许有空位（`null`），空位卡牌不参战
+- `playerId` 使用 `authUser.id`（或兜底 `authUser.username`），确保用户身份一致性
+- 快照保存失败仅记日志，不影响战斗流程
 
 ### 6.3 Bot 兜底
 
@@ -1008,11 +1023,44 @@ function alignDown(card: AcCard, ownedCards: OwnedCardInfo[]): AcCard {
 - Bot 的牌组进化模拟贪心策略（同现有 bot-generator.ts）
 - Bot 快照与玩家同样受渐进解锁限制：**第1天 5 张、第2天 7 张、第3天起 9 张**，取最高分的卡牌上阵
 
-### 6.4 存档机制
+### 6.5 ELO 天梯匹配（v2）
 
-- 每天结束后自动保存进度
-- 玩家可随时退出，下次进入从当天商店阶段恢复
-- 新一局完全重置数据（Roguelike 一局制）
+天梯系统已实现，基于 ELO 积分的段位体系替代纯随机匹配：
+
+**段位体系：**
+- 🥉 **青铜** 0-499（5级） → 🥈 **白银** 500-999 → 🥇 **黄金** 1000-1499 → 💎 **钻石** 1500-1999 → 🏆 **传说** 2000+
+- 初始 ELO = 0（青铜 5），最低 0，不跌入负分
+- 每小段 100 ELO
+
+**ELO 算法（FIDE 标准）：**
+- `E_A = 1 / (1 + 10^((R_B - R_A) / 400))`
+- `R'_A = R_A + K × (S_A - E_A)`，K=32（真人）/K=16（Bot）
+- 四舍五入到最接近的整数
+
+**匹配流程（`findEloMatch`）：**
+1. 在 [R_A-200, R_A+200] 范围内查找真人玩家
+2. 检查候选人是否有**当前天数**的快照
+3. 有快照的玩家中选 ELO 最接近的
+4. 无人→扩至 ±400 → ±800，仍无→Bot 兜底
+
+**段位保护：** 不掉大段（黄金 5 最低 1000，不跌回白银）
+
+**数据库：** `ac_player_elo` 表（`player_id`, `elo`, `wins`, `losses`, `draws`, `streak`, `peak_elo`）
+
+**API 端点：** `/api/rank/update-elo`, `/api/rank/leaderboard`, `/api/rank/stats/:playerId`
+
+**前端展示：** 顶栏段位（图标+名称+ELO）+ 排行榜弹窗（Top 100，毛玻璃）+ 结算 ELO 变动
+
+### 6.4 存档与快照的区别
+
+| 概念 | 时机 | 用途 | 存储 |
+|------|------|------|------|
+| **快照 (Snapshot)** | 每次匹配成功后 | 供其他玩家匹配对战（PvP 快照池） | `ac_snapshots` 表 |
+| **存档 (Save)** | 备战阶段 + 进入新天时 | 玩家自己的进度恢复 | `ac_saves` 表 |
+
+- 快照使用 `authUser.id` 作为 `playerId`，确保真人快照可准确标识玩家身份
+- 快照保存不阻塞战斗流程（fire-and-forget）
+- Bot 快照由服务端启动时播种生成（`seedBotPool` + `generateAllSynergyBots`）
 
 ---
 
@@ -1046,6 +1094,10 @@ CREATE TABLE ac_users (
 | POST | `/api/auth/register` | 用户注册 | ❌ |
 | POST | `/api/auth/login` | 用户登录 | ❌ |
 | GET | `/api/auth/me` | 获取当前用户 | ✅ Bearer Token |
+| POST | `/api/auto-chess/snapshot` | 保存玩家阵容快照（匹配后触发） | ❌ |
+| POST | `/api/rank/update-elo` | 战斗后更新 ELO 积分 | ❌ |
+| GET | `/api/rank/leaderboard` | 排行榜（Top 100 + 玩家排名） | ❌ |
+| GET | `/api/rank/stats/:playerId` | 玩家天梯统计 | ❌ |
 
 ### 7.4 路由保护
 
@@ -1092,8 +1144,10 @@ AuthState {
 
 - 每个用户有独立的 `playerId`（等于 `userId`）
 - 存档表 `ac_saves` 通过 `player_id` 与用户关联
-- 登录后自动加载对应玩家的云端存档（后续实现）
-- 当前 `ac_saves` 表的 CRUD 已就绪，待 API 路由桥接
+- `POST /api/save` + `GET /api/load/:playerId` 路由已就绪
+- 存档时机：进入备战阶段时 + 进入新一天时（`Game.tsx` 自动触发）
+- 存档失败自动降级到 `localStorage`，不丢数据
+- 读档功能（`loadFromServer`）已实现，待登录入口组件接入"继续游戏"按钮
 
 ---
 
@@ -1327,7 +1381,7 @@ AuthState {
 |------|------|------|
 | ① VS 加载 | `AcBattleLoading` | 左右分栏：双方 CatFaceIcon 头像 + 名称 + HP 条 + VS 动画（无卡牌网格） |
 | ② 战斗回放 | `AcBattleAnimator` | 镜像对撑布局，双方 CatFaceIcon 头像区 + CD 卡牌 + 弹道/特效/浮字 |
-| ③ 结算 | `AcBattleField` + `AcBattleSettlement` | 中栏静态阵容展示（CatFaceIcon 头像区），左栏胜负公告+逐卡统计 |
+| ③ 结算 | `AcBattleField` + `AcBattleSettlement` + 卡背模式 | 中栏静态阵容展示（CatFaceIcon 头像区），默认卡牌正面朝上；点击左栏「🔍 战斗明细」卡牌翻转为背，每张牌背展示逐卡统计（伤害/治疗/护盾/DoT/触发次数）；点击「🔄 回放」重新播放战斗动画。左栏保留胜负公告+战斗概览（触发/伤害/治疗/护盾）+ 下一天按钮 |
 
 ---
 
@@ -1492,7 +1546,7 @@ useEffect(() => { preloadCardImages(); }, []);
 
 | 层级 | 工具 | 覆盖 | 命令 |
 |------|------|------|------|
-| 引擎测试 | `node --test` + `tsx` | 102 个（hand-evaluator 12 + shop-generator 28 + synergy-engine 18 + battle-resolver 15 + match-maker 8）| `npm test` |
+| 引擎测试 | `node --test` + `tsx` | 122 个（hand-evaluator 12 + shop-generator 28 + synergy-engine 18 + battle-resolver 15 + match-maker 8 + rng 5 + elo-engine 17 + 其他 19）| `npm test` |
 | 组件测试 | vitest + jsdom | 21 个（AcCardSlot 6 + AcHandPreview 3 + AcBattleAnimator 12）| `npm run test:components` |
 | E2E 测试 | Playwright + Chromium | 13 个（认证 9 + 游戏流程 4）| `npm run test:e2e` |
 
@@ -1509,6 +1563,41 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 ```
 
 输出 `dist/verify-report.json` 机器可读报告，与 `/implement-feature` 的 Verification Contract 对接。`/upload-code` 提交前自动触发 `verify-all:e2e`。
+
+### 12.5 确定性随机数系统（Replay）
+
+所有游戏内随机操作统一使用 `SeededRandom`（Park-Miller LCG），通过 `gameSeed` 可复现整局。
+
+**共享 RNG 模块** `src/server/rng.ts`：
+- `SeededRandom` — `next()` / `nextInt()` / `pick()` / `shuffle()` / `random()`
+- `Rng` 接口 — `next()` / `random()` / `shuffle()`
+- `deriveSeed(gameSeed, contextCode, day, eventIndex)` — 子种子推导公式：`(gameSeed + contextCode*7919 + day*13 + eventIndex) >>> 0 % 2147483647`
+- `CONTEXT_CODES` — 操作类型枚举（SHOP_OPTIONS/SHOP_GENERATE/MATCH/BATTLE）
+
+**种子流**：
+```
+游戏开始 → resetGame() 生成 gameSeed = Date.now() >>> 0
+  ├── 商店选项  → deriveSeed(gameSeed, SHOP_OPTIONS, day, eventIndex)
+  ├── 商店商品  → deriveSeed(gameSeed, SHOP_GENERATE, day)
+  ├── 匹配对手  → deriveSeed(gameSeed, MATCH, day)
+  └── 战斗结算  → deriveSeed(gameSeed, BATTLE, day) → SeededRandom → 传入 resolveBattle
+```
+
+**覆盖的随机操作**（原 `Math.random()` → 替换为种子化版本）：
+
+| 位置 | 规则 | 概率 |
+|------|------|------|
+| battle-resolver.ts | ♠ T2 击杀刷新CD | 30% + stars |
+| battle-resolver.ts | ♥♠ T2 交叉链触发 | 50% |
+| battle-resolver.ts | ♥ AceBreak 治疗暴击 | 10%/30% |
+| battle-resolver.ts | ♠ T3 暴击 | 15% + stars |
+| battle-resolver.ts | ♠ AceBreak 斩杀 | 20% |
+| battle-resolver.ts | ♣ T3 DoT传染 | 5% + stars |
+| match-maker.ts | 对手洗牌 | 全排列等概率 |
+| shop-generator.ts | 店型选择 | 种子确定性 |
+| shop-generator.ts | 卡牌/星级生成 | 种子确定性 |
+
+**向后兼容**：所有 `rng` 参数为 optional，未传时内部 fallback `new SeededRandom(Date.now())`，行为与旧版一致。
 
 ---
 
@@ -1538,8 +1627,8 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **卡牌槽** | `AcCardSlot.tsx` | 单张卡牌渲染（PNG + 文本回退），支持高亮/暗淡态 | CardSlot |
 | **卡牌详情** | `AcCardDetail.tsx` | 右键弹出面板：卡牌身份 + 最终效果值 + CD + 流派贡献 + 位置信息 + 效果分解 | CardDetail |
 | **战斗加载** | `AcBattleLoading.tsx` | VS 画面，左右分栏展示双方阵容+HP 条 | BattleLoading |
-| **战斗动画** | `AcBattleAnimator.tsx` | 战斗回放（4s），CD 进度条（自下而上水位）+触发脉冲+浮字，镜像对撑布局 | Animator |
-| **战斗结算** | `AcBattleSettlement.tsx` | 胜负公告+战斗统计+下一天按钮，替代旧 AcBattleResult | Settlement |
+| **战斗动画** | `AcBattleAnimator.tsx` | 战斗回放（4s），CD 进度条（自下而上水位）+触发脉冲，数值浮字头像区飘散，镜像对撑布局 | Animator |
+| **战斗结算** | `AcBattleSettlement.tsx` | 胜负公告+战斗概览统计+下一天按钮（逐卡明细已迁移到卡背展示）| Settlement |
 | **战斗结果** | `AcBattleResult.tsx` | 旧版胜负展示（已废弃，被 Settlement 替代）| BattleResult |
 | **对手信息** | （棋盘区复用）| 对手 9 张牌阵展示 | OpponentBoard |
 | **设置面板** | `AcSettingsPanel.tsx` | 快捷键说明/设置 | Settings |
@@ -1558,8 +1647,8 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **购物阶段** | `phase='shop'` `shopType!==null` | 在选定的店型中浏览 5 张商品、购买、刷新（每天限一次）|
 | **备战阶段（夜晚）** | `phase='preparation'` `shopType!==null` | 已离开商店，可自由排阵/合成/仓库管理，不可买牌或回商店；商店面板显示"🌙 夜晚"+ 匹配按钮 |
 | **加载阶段** | `battlePhase='loading'` | VS 加载画面（1.5s 最短显示），期间自动完成匹配 + 战斗计算 |
-| **回放阶段** | `battlePhase='replaying'` | 战斗动画回放（4s CD 进度条（自下而上水位）+ 浮字），对手/玩家卡牌实时 HP |
-| **结算阶段** | `battlePhase='settle'` | 左栏展示胜负公告+战斗统计+下一天按钮，中栏展示对局阵容（AcBattleField 静态镜像对撑）|
+| **回放阶段** | `battlePhase='replaying'` | 战斗动画回放（CD 进度条（自下而上水位）+ 触发脉冲），数值浮字双方头像区飘散，对手/玩家卡牌实时 HP |
+| **结算阶段** | `battlePhase='settle'` | 左栏展示胜负公告+战斗概览+下一天按钮 +「🔍 战斗明细」/「🔄 回放」按钮；中栏展示对局阵容（AcBattleField 静态镜像对撑），点击「战斗明细」卡牌翻转为背、展示逐卡统计 |
 | **游戏结束** | `phase='gameover'` | 局外 HP 归零，游戏终止 |
 
 > 注：`battle` 和 `result` 阶段已移除。匹配→战斗→回放→结算是连续自动流程，不再有部署等待界面。战斗回放使用 `AcBattleAnimator`（CD 进度条（自下而上水位）+触发脉冲+镜像对撑布局），结算使用 `AcBattleSettlement`（胜负公告+统计）。`AcBattleField` 组件已在布局层面同步为镜像对撑（暂未启用）。
@@ -1648,7 +1737,7 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **DoT 层** | `DotStack` | ♣ 牌每次触发叠 1 层，每秒跳伤害 |
 | **战斗事件** | `BattleEvent` | 单次触发记录：time, cardId, effectType, effectValue, source |
 | **HoT 层** | `HotStack` | ♥ 牌每次触发挂 1 层，每秒跳治疗，4 秒衰减消失 |
-| **HoT 跳治疗** | `HOT_TICK` | HoT 每秒回血事件，绿色 `💚 +N` 浮动 |
+| **HoT 跳治疗** | `HOT_TICK` | HoT 每秒回血事件，绿色 `💚 +N` 从己方头像区向左飘出 |
 | **HoT 角标** | `.ac-hot-badge` | HP 条左侧 `💚 +{hps}` 绿色脉冲显示 |
 | **战斗结果** | `BattleResult` | winner, playerFinalHp, opponentFinalHp, totalTime, events[] |
 | **己方英雄** | `player` | 我 |
@@ -1677,7 +1766,7 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **出售** | `sellCard(idx, fromWarehouse)` | 300ms | 卖牌换金 |
 | **合成** | `mergeCards(idx1, idx2)` | 500ms | 2★→★★→★★★→★★★★ |
 | **刷新商店** | `refreshShop` | 800ms | 花 2 金 |
-| **匹配** | `match` | 1000ms | 匹配对手（网络请求，仅备战阶段在商店面板操作）|
+| **匹配** | `match` | 1000ms | 匹配对手（网络请求，匹配成功后自动保存快照）|
 | **战斗** | `battle` | 500ms | 自动战斗 |
 | **下一天** | `nextDay` | 1000ms | 进入下一天 |
 | **选中** | `setSelectedHandIdx(idx)` | — | 点击棋盘卡牌选中 |
@@ -1712,6 +1801,10 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | 术语 | 文件/类型 | 说明 |
 |------|----------|------|
 | **快照** | `AcSnapshot` | 玩家某天阵容保存，用于对战匹配 |
+| **天梯** | — | 段位体系（青铜→传说），基于 ELO 积分 |
+| **ELO** | — | 国际棋联标准 ELO 算法，K=32，范围 0-2000+ |
+| **段位** | `RankTier` | BRONZE/SILVER/GOLD/DIAMOND/LEGEND 五档 |
+| **排行榜** | `AcLeaderboard` | Top 100 天梯排名弹窗 |
 | **快照池** | `ac_snapshots` 表 | 同天玩家快照集合 |
 | **Bot 快照** | `isBot: true` | 真人不足时 Bot 兜底 |
 | **JWT 令牌** | `token` | localStorage 键 `auto-chess-auth-token` |

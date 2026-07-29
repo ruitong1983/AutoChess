@@ -118,19 +118,30 @@ function getStaggerForSuit(suit: string): number {
   return isAttackSuit(suit) ? STAGGER_ATTACK : STAGGER_SUPPORT;
 }
 
+/** 🆕 是否为有益效果（治疗/护盾/HoT — 从头像左侧往左飘） */
+function isPositiveEffect(effectType: AcEffectType): boolean {
+  return effectType === AcEffectType.HEAL ||
+    effectType === AcEffectType.SHIELD ||
+    effectType === AcEffectType.HOT_TICK;
+}
+
 // ─── 类型 ──────────────────────────────────────────────
 
-interface FloatEffect {
+/** 🆕 头像区浮动数字（替代旧卡牌浮字 + HP 条跳伤） */
+interface HeroFloat {
   id: number;
-  slotIdx: number;
-  side: 'player' | 'opponent';
+  targetSide: 'player' | 'opponent';
   effectType: AcEffectType;
   value: number;
-  createdAt: number;
-  /** 🆕 是否是合并后的数字（同一卡牌短时间内多次触发累加） */
   isBatched?: boolean;
-  /** 🛡️ 伤害命中时目标有护盾（护盾条会闪烁，数字变色） */
   shielded?: boolean;
+  isCritical?: boolean;
+  // 🎲 随机飘散参数（生成时一次确定，CSS animation 通过 custom props 消费）
+  floatX: number;   // 水平漂移终点 (px)  — 有益负数(左) / 有害正数(右)
+  floatY: number;   // 垂直漂移终点 (px)  — 始终负值(向上飘)
+  floatRot: number; // 终点旋转 (deg)
+  delay: number;    // 微延迟 (s)
+  duration: number; // 动画时长 (s)
 }
 
 /** 投射物配置 */
@@ -322,24 +333,20 @@ function suitToPlural(suit: string): string {
   return map[suit] ?? suit;
 }
 
-/** 通过 asset-preloader 获取 HD 卡牌 URL（与 AcCardSlot 共享同一套映射） */
+/** 通过 asset-preloader 获取 HD 卡牌 URL（与 AcCardSlot 共享同一套映射，带上星级） */
 function getCardImageUrl(card: AcCard): string {
-  return getHdCardUrl(numToStr(card.number), suitToPlural(card.suit));
+  return getHdCardUrl(numToStr(card.number), suitToPlural(card.suit), card.rank);
 }
 
 function AnimatedCardSlot({
   card,
   currentTime,
-  floatEffects,
   hasBurnRing,
-  onFloatDone,
   side,
 }: {
   card: AcCard | null;
   currentTime: number;
-  floatEffects: FloatEffect[];
   hasBurnRing: boolean;
-  onFloatDone: (id: number) => void;
   side: 'player' | 'opponent';
 }) {
   // 🖼️ 三态图片加载：loading → loaded → error（防止 60fps 重渲染下假阳性 onError）
@@ -370,7 +377,6 @@ function AnimatedCardSlot({
             <div className="ac-animator__card-fallback" style={{ '--suit-color': SUIT_COLOR[card.suit] ?? '#888' } as React.CSSProperties}>
               <span className="ac-animator__card-fallback-suit">{SUIT_SYMBOL[card.suit] ?? '?'}</span>
               <span className="ac-animator__card-fallback-num">{String(card.number)}</span>
-              <span className="ac-animator__card-fallback-rank">{RANK_STARS[card.rank] ?? '★'}</span>
             </div>
           ) : (
           <img
@@ -382,22 +388,18 @@ function AnimatedCardSlot({
             onError={() => setImgStatus('error')}
           />
           )}
-          {/* 星级辉光提示 */}
-          {card.rank >= 4 && <div className="ac-animator__rank-glow" />}
-          {card.rank >= 8 && <div className="ac-animator__rank-glow ac-animator__rank-glow--rainbow" />}
+          {/* 星级勋章 */}
+          <div className={`ac-animator__rank-badge rank-${card.rank}`}>
+            <span className={`ac-animator__rank-badge-stars${card.rank >= 8 ? ' is-rainbow' : ''}`}>
+              {RANK_STARS[card.rank] ?? '★'}
+            </span>
+          </div>
+          {/* 星级辉光 — 全星级按强度区分 */}
+          <div className={`ac-animator__rank-glow${card.rank >= 8 ? ' ac-animator__rank-glow--rainbow' : card.rank >= 4 ? ' ac-animator__rank-glow--gold' : card.rank >= 2 ? ' ac-animator__rank-glow--silver' : ''}`} />
 
           <CdProgressBar progress={cdProgress} suit={card.suit} cd={card.number} side={side} />
-          {floatEffects.map(fl => (
-            <div
-              key={fl.id}
-              className={`ac-animator__float type-${fl.effectType} ${Math.abs(fl.value) >= BIG_HIT_THRESHOLD ? 'is-critical' : ''}${fl.isBatched ? ' is-batched' : ''}${fl.shielded ? ' is-shielded' : ''}`}
-              style={{ '--float-color': EFFECT_LABELS[fl.effectType]?.color } as React.CSSProperties}
-              onAnimationEnd={() => onFloatDone(fl.id)}
-            >
-              <span className="ac-animator__float-icon">{EFFECT_ICONS[fl.effectType]}</span>
-              <span className="ac-animator__float-value">{formatFloatValue(fl.effectType, fl.value)}</span>
-            </div>
-          ))}
+          {/* 镜面光效果 */}
+          <div className={`ac-animator__shine shine-${card.rank}`} />
         </>
       ) : (
         <div className="ac-animator__empty-slot" />
@@ -740,8 +742,8 @@ export function AcBattleAnimator({
   /** 🎯 强制渲染 tick（hit-stop 时仍触发渲染） */
   const [tick, setTick] = useState(0);
 
-  // ─── 浮字集合 ──────────────────────────────────
-  const [floats, setFloats] = useState<FloatEffect[]>([]);
+  // ─── 🆕 头像区浮动数字集合（替代旧卡牌浮字 + HP 条跳伤）───
+  const [heroFloats, setHeroFloats] = useState<HeroFloat[]>([]);
   const floatIdRef = useRef(0);
   const processedRef = useRef(new Set<number>());
 
@@ -777,11 +779,32 @@ export function AcBattleAnimator({
   const [burnRings, setBurnRings] = useState<BurnRingEntry[]>([]);
   const burnRingSetRef = useRef(new Set<string>());
 
-  // ─── DOT_TICK 伤害浮动（中毒跳伤数字）─────────
-  const [dotTickFloats, setDotTickFloats] = useState<{ id: number; side: 'player' | 'opponent'; value: number }[]>([]);
-
-  // ─── HOT_TICK 治疗浮动（缓回跳数字）───────────
-  const [hotTickFloats, setHotTickFloats] = useState<{ id: number; side: 'player' | 'opponent'; value: number }[]>([]);
+  // 🆕 生成头像区浮动数字（含随机飘散参数）
+  const createHeroFloat = useCallback((p: {
+    targetSide: 'player' | 'opponent';
+    effectType: AcEffectType;
+    value: number;
+    isBatched?: boolean;
+    shielded?: boolean;
+    isCritical?: boolean;
+  }): HeroFloat => {
+    const isPos = isPositiveEffect(p.effectType);
+    const baseDrift = 40 + Math.random() * 50;
+    return {
+      id: ++floatIdRef.current,
+      targetSide: p.targetSide,
+      effectType: p.effectType,
+      value: p.value,
+      isBatched: p.isBatched,
+      shielded: p.shielded,
+      isCritical: p.isCritical,
+      floatX: isPos ? -baseDrift : baseDrift,
+      floatY: -(10 + Math.random() * 30),
+      floatRot: (Math.random() - 0.5) * 30,
+      delay: Math.random() * 0.08,
+      duration: 0.9 + Math.random() * 0.4,
+    };
+  }, []);
 
   // ─── prefers-reduced-motion ────────────────────
   const prefersReducedMotion = useRef(false);
@@ -799,7 +822,6 @@ export function AcBattleAnimator({
 
   // ─── 疲劳状态 ──────────────────────────────────
   const [isFatigue, setIsFatigue] = useState(false);
-  const [fatigueFloats, setFatigueFloats] = useState<{ id: number; value: number }[]>([]);
 
   // 🆕 疲劳倒计时：找到第一个实际疲劳伤害事件的时间
   const fatigueStartTime = useMemo(() => {
@@ -1170,8 +1192,11 @@ export function AcBattleAnimator({
             setIsFatigue(true);
             SoundManager.play('battle.fatigue');
           }
-          const id = ++floatIdRef.current;
-          setFatigueFloats(prev => [...prev, { id, value: ev.effectValue }]);
+          // 🆕 疲劳伤害数字 → 双方头像区浮字（有害→向右飘）
+          setHeroFloats(prev => [...prev,
+            createHeroFloat({ targetSide: 'player', effectType: AcEffectType.FATIGUE, value: ev.effectValue }),
+            createHeroFloat({ targetSide: 'opponent', effectType: AcEffectType.FATIGUE, value: ev.effectValue }),
+          ]);
 
           if (fxContainer && !prefersReducedMotion.current) {
             const containerRect = fxContainer.getBoundingClientRect();
@@ -1205,11 +1230,12 @@ export function AcBattleAnimator({
         }
         if (slotIdx == null) continue;
 
-        // 🆕 DOT_TICK — 中毒跳伤：显示浮动数字 + 轻面板闪烁，不发射投射物
+        // 🆕 DOT_TICK — 中毒跳伤：头像区有害浮字 + 轻面板闪烁
         if (ev.effectType === AcEffectType.DOT_TICK) {
           const targetSide = sourceSide === 'player' ? 'opponent' : 'player';
-          const id = ++floatIdRef.current;
-          setDotTickFloats(prev => [...prev, { id, side: targetSide, value: ev.effectValue }]);
+          setHeroFloats(prev => [...prev,
+            createHeroFloat({ targetSide, effectType: AcEffectType.DOT_TICK, value: ev.effectValue }),
+          ]);
 
           // 轻面板闪烁（中毒跳伤 — 比直接攻击轻）
           const hitPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
@@ -1221,11 +1247,12 @@ export function AcBattleAnimator({
           continue;
         }
 
-        // 🆕 HOT_TICK — 缓回跳治疗：显示绿色浮动数字，不发射投射物
+        // 🆕 HOT_TICK — 缓回跳治疗：头像区有益浮字 + 绿色面板脉冲
         if (ev.effectType === AcEffectType.HOT_TICK) {
           const healSide = sourceSide; // 治疗作用于己方
-          const id = ++floatIdRef.current;
-          setHotTickFloats(prev => [...prev, { id, side: healSide, value: ev.effectValue }]);
+          setHeroFloats(prev => [...prev,
+            createHeroFloat({ targetSide: healSide, effectType: AcEffectType.HOT_TICK, value: ev.effectValue }),
+          ]);
 
           // 轻面板闪烁（绿色治疗脉冲）
           const healPanel = sourceSide === 'player' ? playerPanelRef.current : oppPanelRef.current;
@@ -1252,37 +1279,42 @@ export function AcBattleAnimator({
           ? (sourceSide === 'player' ? state.opponentShield : state.playerShield) > 0
           : false;
 
-        // 🆕 伤害数字合并（同一卡牌 0.4s 内同类型累加）
+        // 🆕 伤害数字合并（同一卡牌 0.4s 内同类型累加）→ 头像区浮字
         const batchKey = getBatchKey(slotIdx, sourceSide, ev.effectType);
         const existingBatch = batchMapRef.current.get(batchKey);
         const currentSimTime = currentTime;
+        // 确定浮字目标方：攻击/DoT → 对方；治疗/护盾 → 己方
+        const targetSide = isDamageType(ev.effectType)
+          ? (sourceSide === 'player' ? 'opponent' : 'player')
+          : sourceSide;
 
         if (existingBatch && currentSimTime < existingBatch.expireTime) {
           // 累加到已有的浮字中
           existingBatch.accumulated += ev.effectValue;
           existingBatch.expireTime = currentSimTime + BATCH_WINDOW;
 
-          setFloats(prev => prev.map(f =>
+          setHeroFloats(prev => prev.map(f =>
             f.id === existingBatch!.floatId
               ? { ...f, value: existingBatch!.accumulated, isBatched: true, shielded: hasTargetShield }
               : f
           ));
         } else {
-          // 创建新浮字
+          // 创建新浮字（头像区）
           const id = ++floatIdRef.current;
           batchMapRef.current.set(batchKey, {
             floatId: id,
             accumulated: ev.effectValue,
             expireTime: currentSimTime + BATCH_WINDOW,
           });
-          setFloats(prev => [...prev, {
-            id, slotIdx, side: sourceSide,
-            effectType: ev.effectType,
-            value: ev.effectValue,
-            createdAt: currentTime,
-            isBatched: false,
-            shielded: hasTargetShield,
-          }]);
+          setHeroFloats(prev => [...prev,
+            createHeroFloat({
+              targetSide,
+              effectType: ev.effectType,
+              value: ev.effectValue,
+              shielded: hasTargetShield,
+              isCritical: isBigHit || isKillShot,
+            }),
+          ]);
         }
 
         // --- 特效系统（非 reduced-motion） ---
@@ -1565,33 +1597,14 @@ export function AcBattleAnimator({
   }, [currentTime, events, playerSlotMap, opponentSlotMap, isFatigue, playerCards, opponentCards,
       state.playerHp, state.opponentHp, triggerHitStop, triggerScreenEdgeDanger]);
 
-  // ─── 浮字过期清理 ──────────────────────────────
-  const handleFloatDone = useCallback((id: number) => {
-    setFloats(prev => prev.filter(f => f.id !== id));
-  }, []);
-
-  const handleFatigueFloatDone = useCallback((id: number) => {
-    setFatigueFloats(prev => prev.filter(f => f.id !== id));
-  }, []);
-
-  const handleDotTickFloatDone = useCallback((id: number) => {
-    setDotTickFloats(prev => prev.filter(f => f.id !== id));
-  }, []);
-
-  const handleHotTickFloatDone = useCallback((id: number) => {
-    setHotTickFloats(prev => prev.filter(f => f.id !== id));
+  // ─── 🆕 头像区浮字过期清理 ─────────────────────────
+  const handleHeroFloatDone = useCallback((id: number) => {
+    setHeroFloats(prev => prev.filter(f => f.id !== id));
   }, []);
 
   const slotHasBurnRing = useCallback((side: 'player' | 'opponent', slotIdx: number): boolean => {
     return burnRings.some(br => br.side === side && br.slotIdx === slotIdx);
   }, [burnRings]);
-
-  // ─── 获取某槽的浮字 ──────────────────────────
-  const getFloatsForSlot = useCallback(
-    (side: 'player' | 'opponent', slotIdx: number) =>
-      floats.filter(f => f.side === side && f.slotIdx === slotIdx),
-    [floats],
-  );
 
   // ─── 渲染 ──────────────────────────────────────
   return (
@@ -1630,6 +1643,24 @@ export function AcBattleAnimator({
             ) : <span>🔴</span>}
             <span>{opponent.heroName}</span>
             {opponent.isBot && <span className="ac-badge">Bot</span>}
+            {/* 🆕 头像区浮动数字 — 对手方 */}
+            {heroFloats.filter(f => f.targetSide === 'opponent').map(f => (
+              <div
+                key={f.id}
+                className={`ac-hero-float ${isPositiveEffect(f.effectType) ? 'is-positive' : 'is-negative'}${f.isCritical ? ' is-critical' : ''}${f.isBatched ? ' is-batched' : ''}${f.shielded ? ' is-shielded' : ''}`}
+                style={{
+                  '--float-x': `${f.floatX}px`,
+                  '--float-y': `${f.floatY}px`,
+                  '--float-rot': `${f.floatRot}deg`,
+                  '--float-delay': `${f.delay}s`,
+                  '--float-duration': `${f.duration}s`,
+                } as React.CSSProperties}
+                onAnimationEnd={() => handleHeroFloatDone(f.id)}
+              >
+                <span className="ac-hero-float__icon">{EFFECT_ICONS[f.effectType]}</span>
+                <span className="ac-hero-float__value">{formatFloatValue(f.effectType, f.value)}</span>
+              </div>
+            ))}
           </div>
           <div className="ac-hp-bar">
             {/* 🎯 Ghost 残留条（伤害后缓慢收缩） */}
@@ -1651,22 +1682,7 @@ export function AcBattleAnimator({
                 <span className="ac-dot-badge">☠️ -{state.opponentDotDps ?? 0}</span>
               )}
             </span>
-            {/* 🆕 DOT_TICK 中毒跳伤浮动 */}
-            {dotTickFloats.filter(f => f.side === 'opponent').map(f => (
-              <div
-                key={f.id}
-                className="ac-hp-dot-tick"
-                onAnimationEnd={() => handleDotTickFloatDone(f.id)}
-              >☠️ {f.value}</div>
-            ))}
-            {/* 🆕 HOT_TICK 缓回跳治疗浮动 */}
-            {hotTickFloats.filter(f => f.side === 'opponent').map(f => (
-              <div
-                key={f.id}
-                className="ac-hp-hot-tick"
-                onAnimationEnd={() => handleHotTickFloatDone(f.id)}
-              >💚 +{f.value}</div>
-            ))}
+            {/* 🆕 DOT_TICK / HOT_TICK 已迁移到头像区 */}
           </div>
           <div className="ac-battle-cards" ref={opponentCardsRef}>
             {opponentCards.map((card, i) => (
@@ -1674,9 +1690,7 @@ export function AcBattleAnimator({
                 key={`opp-${i}`}
                 card={card}
                 currentTime={currentTime}
-                floatEffects={getFloatsForSlot('opponent', i)}
                 hasBurnRing={slotHasBurnRing('opponent', i)}
-                onFloatDone={handleFloatDone}
                 side="opponent"
               />
             ))}
@@ -1696,15 +1710,7 @@ export function AcBattleAnimator({
           </div>
         )}
         {isFatigue && <span className="ac-animator__fatigue-label">⏰ 疲劳模式</span>}
-        {fatigueFloats.map(f => (
-          <div
-            key={f.id}
-            className="ac-animator__fatigue-float"
-            onAnimationEnd={() => handleFatigueFloatDone(f.id)}
-          >
-            🌀 -{f.value}
-          </div>
-        ))}
+        {/* 🆕 疲劳数字已迁移到双方头像区 */}
       </div>
 
       {/* ── 玩家阵营 ──────────────────────────── */}
@@ -1716,9 +1722,7 @@ export function AcBattleAnimator({
                 key={`player-${i}`}
                 card={card}
                 currentTime={currentTime}
-                floatEffects={getFloatsForSlot('player', i)}
                 hasBurnRing={slotHasBurnRing('player', i)}
-                onFloatDone={handleFloatDone}
                 side="player"
               />
             ))}
@@ -1743,28 +1747,31 @@ export function AcBattleAnimator({
                 <span className="ac-dot-badge">☠️ -{state.playerDotDps ?? 0}</span>
               )}
             </span>
-            {/* 🆕 DOT_TICK 中毒跳伤浮动 */}
-            {dotTickFloats.filter(f => f.side === 'player').map(f => (
-              <div
-                key={f.id}
-                className="ac-hp-dot-tick"
-                onAnimationEnd={() => handleDotTickFloatDone(f.id)}
-              >☠️ {f.value}</div>
-            ))}
-            {/* 🆕 HOT_TICK 缓回跳治疗浮动 */}
-            {hotTickFloats.filter(f => f.side === 'player').map(f => (
-              <div
-                key={f.id}
-                className="ac-hp-hot-tick"
-                onAnimationEnd={() => handleHotTickFloatDone(f.id)}
-              >💚 +{f.value}</div>
-            ))}
-          </div>
-          <div className="ac-battle-panel__hero">
-            {playerHeroId && HERO_AVATAR_URLS[playerHeroId] ? (
-              <img className="ac-battle-panel__hero-icon" src={HERO_AVATAR_URLS[playerHeroId]} alt={playerName} draggable={false} onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} />
-            ) : <span>🟢</span>}
-            <span>{playerName}</span>
+            {/* 🆕 DOT_TICK / HOT_TICK 已迁移到头像区 */}
+            {/* 🆕 头像区浮动数字 — 玩家方 */}
+            <div className="ac-battle-panel__hero">
+              {playerHeroId && HERO_AVATAR_URLS[playerHeroId] ? (
+                <img className="ac-battle-panel__hero-icon" src={HERO_AVATAR_URLS[playerHeroId]} alt={playerName} draggable={false} onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} />
+              ) : <span>🟢</span>}
+              <span>{playerName}</span>
+              {heroFloats.filter(f => f.targetSide === 'player').map(f => (
+                <div
+                  key={f.id}
+                  className={`ac-hero-float ${isPositiveEffect(f.effectType) ? 'is-positive' : 'is-negative'}${f.isCritical ? ' is-critical' : ''}${f.isBatched ? ' is-batched' : ''}${f.shielded ? ' is-shielded' : ''}`}
+                  style={{
+                    '--float-x': `${f.floatX}px`,
+                    '--float-y': `${f.floatY}px`,
+                    '--float-rot': `${f.floatRot}deg`,
+                    '--float-delay': `${f.delay}s`,
+                    '--float-duration': `${f.duration}s`,
+                  } as React.CSSProperties}
+                  onAnimationEnd={() => handleHeroFloatDone(f.id)}
+                >
+                  <span className="ac-hero-float__icon">{EFFECT_ICONS[f.effectType]}</span>
+                  <span className="ac-hero-float__value">{formatFloatValue(f.effectType, f.value)}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>

@@ -97,6 +97,34 @@ export function eloToRank(elo: number): RankInfo {
 }
 
 /**
+ * 整局游戏结算 ELO 变动
+ *
+ * 胜利（通关 10 天）：大涨分 +50~+80，剩余 HP 越多加成越高
+ * 败北（HP 归零）：扣分 -30~-10，存活越久扣越少
+ */
+export function computeGameEloChange(
+  playerElo: number,
+  result: 'win' | 'loss',
+  daysSurvived: number,
+  _totalWins: number,
+  finalHp: number,
+): EloChangeResult {
+  if (result === 'win') {
+    // 通关：基础 +50 + 剩余 HP 加成（每 10HP +1，上限 +30）
+    const hpBonus = Math.min(30, Math.floor(finalHp / 10));
+    const change = 50 + hpBonus;
+    const newElo = Math.max(0, playerElo + change);
+    return { oldElo: playerElo, newElo, change };
+  } else {
+    // 败北：存活天数越多扣分越少
+    // Day 1 → -30, Day 5 → -15, Day 9+ → -10
+    const change = -Math.max(10, 40 - daysSurvived * 3);
+    const newElo = Math.max(0, playerElo + change);
+    return { oldElo: playerElo, newElo, change };
+  }
+}
+
+/**
  * 段位显示文本
  * e.g. "黄金 3", "传说", "青铜 5"
  */

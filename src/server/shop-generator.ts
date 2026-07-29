@@ -13,6 +13,7 @@ import type { AcCard } from '../types/card.js';
 import { AcSuit, AcRank } from '../types/card.js';
 import type { AcNumber } from '../types/card.js';
 import type { OwnedCardInfo, ShopItem, ShopType } from '../types/protocol.js';
+import { SeededRandom, deriveSeed, CONTEXT_CODES, type Rng } from './rng.js';
 
 // ─── 商品类型 ────────────────────────────────────────
 
@@ -52,29 +53,36 @@ export function pickTwo<T>(arr: T[], rng: SeededRandom): [T, T] {
   return [arr[idx1], arr[idx2]];
 }
 
-/** 根据种子获取某一天的商店选项 */
-function getShopOptionsForDay(day: number): [ShopType, ShopType] {
-  const unlocked = getUnlockedShops(day);
-  const rng = new SeededRandom(day * 7919);
-  return pickTwo(unlocked, rng);
-}
-
 /**
  * 获取今日可选商店类型（确定性算法）
- * Day 1 直接随机选 2 个已解锁店型
+ * Day 1 直接随机选 2 个已解锁店型（可传入 gameSeed 实现不同游戏的差异性）
  * Day 2+ 排除昨日出现的店型，避免重复
+ * @param eventIndex 事件序号（0=上午, 1=下午），确保同一天两次事件产生不同选项
  */
-export function getTodayOptions(day: number, _eventIndex?: number): [ShopType, ShopType] {
+export function getTodayOptions(day: number, eventIndex: number = 0, gameSeed?: number): [ShopType, ShopType] {
   const unlocked = getUnlockedShops(day);
-  if (day <= 1) return getShopOptionsForDay(1);
-  const yesterdayOptions = getTodayOptions(day - 1);
+  if (day <= 1) {
+    // Day 1 也使用 gameSeed（如有），确保不同游戏有不同的开局选项
+    const seed = gameSeed !== undefined
+      ? deriveSeed(gameSeed, CONTEXT_CODES.SHOP_OPTIONS, day, eventIndex)
+      : day * 7919 + eventIndex * 13 + 100000; // +100k 避免 LCG 小种子 (<25565) 偏 'red'
+    const rng = new SeededRandom(seed);
+    return pickTwo(unlocked, rng);
+  }
+  const yesterdayOptions = getTodayOptions(day - 1, 0, gameSeed);
   const available = unlocked.filter(s => !yesterdayOptions.includes(s));
   // 安全兜底：如果所有店都被排除（极少场景），退回到全部已解锁
   if (available.length < 2) {
-    const rng = new SeededRandom(day * 7919);
+    const seed = gameSeed !== undefined
+      ? deriveSeed(gameSeed, CONTEXT_CODES.SHOP_OPTIONS, day, eventIndex)
+      : day * 7919 + eventIndex * 13;
+    const rng = new SeededRandom(seed);
     return pickTwo(unlocked, rng);
   }
-  const rng = new SeededRandom(day * 7919);
+  const seed = gameSeed !== undefined
+    ? deriveSeed(gameSeed, CONTEXT_CODES.SHOP_OPTIONS, day, eventIndex)
+    : day * 7919 + eventIndex * 13;
+  const rng = new SeededRandom(seed);
   return pickTwo(available, rng);
 }
 
@@ -144,23 +152,7 @@ const STAR_WEIGHTS: Record<number, StarWeight[]> = {
 
 // ─── 随机工具 ────────────────────────────────────────
 
-/** RNG 接口（供 rollByWeights / rollRank 使用，兼容各处的 SeededRandom 实现）*/
-export interface Rng { next(): number; }
-
-export class SeededRandom {
-  private seed: number;
-  constructor(seed: number) {
-    this.seed = seed % 2147483647;
-    if (this.seed <= 0) this.seed += 2147483646;
-  }
-  next(): number {
-    this.seed = (this.seed * 16807) % 2147483647;
-    return (this.seed - 1) / 2147483646;
-  }
-  nextInt(min: number, max: number): number {
-    return Math.floor(this.next() * (max - min + 1)) + min;
-  }
-}
+// Rng 接口和 SeededRandom 已移至 ./rng.js
 
 // ─── 核心函数 ────────────────────────────────────────
 
@@ -227,7 +219,7 @@ function generateCard(rng: SeededRandom, day: number, usedKeys: Set<string>): Ac
  * 为第 N 天生成商店商品
  *
  * 星级解锁规则：IRON(Day1) → SILVER(Day2) → GOLD(Day5) → RAINBOW(Day8)。
- * 每张牌的花色+数值在 5 件商品中唯一。
+ * 每张牌的花色+数值在 3 件商品中唯一。
  *
  * 当传入 ownedCards 时，执行星级对齐 + 满星排除：
  * 1. 玩家已有 ★★★★ 的牌型 → 从商店排除（重 roll 其他牌）
@@ -236,14 +228,14 @@ function generateCard(rng: SeededRandom, day: number, usedKeys: Set<string>): Ac
  * @param day 当前天数（>=1，超过 15 天按第 15 天概率封顶）
  * @param rngSeed 随机种子
  * @param ownedCards 玩家已有卡牌摘要（用于星级对齐和满星排除）
- * @returns 5 张商品牌 + 售价
+ * @returns 3 张商品牌 + 售价
  */
 export function generateShop(
   day: number,
   rngSeed?: number,
   ownedCards?: OwnedCardInfo[],
 ): ShopItem[] {
-  const seed = rngSeed ?? day * 10000 + 42;
+  const seed = rngSeed ?? day * 100000 + 42; // *100k 确保 ≥ 25565 避免 LCG 小种子偏
   const rng = new SeededRandom(seed);
   const items: ShopItem[] = [];
   const usedKeys = new Set<string>();
@@ -264,7 +256,7 @@ export function generateShop(
     }
   }
 
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 3; i++) {
     let card = generateCard(rng, day, usedKeys);
 
     // 满星排除：玩家已有 ★★★★ 的牌型 → 重 roll
@@ -346,6 +338,12 @@ function generateCardForType(
   return { id: `ac-fallback-${rng.nextInt(1000, 9999)}`, suit: AcSuit.SPADE, number: 2 as AcNumber, rank: AcRank.IRON };
 }
 
+/** 店类型 → 哈希值（用于默认种子派生） */
+const SHOP_TYPE_HASH: Record<ShopType, number> = {
+  red: 11, black: 13, small: 17, medium: 19, large: 23,
+  silver: 29, gold: 31, rainbow: 37, extract: 41, fuse: 43,
+};
+
 /**
  * 按店类型生成商店商品列表
  *
@@ -353,7 +351,7 @@ function generateCardForType(
  * @param shopType 店类型
  * @param ownedCards 玩家已有卡牌（用于星级对齐 + 满星排除）
  * @param rngSeed 随机种子（可选，默认基于 day+shopType）
- * @returns 5 张商品牌 + 售价
+ * @returns 3 张商品牌 + 售价
  */
 export function generateShopByType(
   day: number,
@@ -361,7 +359,7 @@ export function generateShopByType(
   ownedCards?: OwnedCardInfo[],
   rngSeed?: number,
 ): ShopItem[] {
-  const seed = rngSeed ?? day * 10000 + 42;
+  const seed = rngSeed ?? day * 100000 + (SHOP_TYPE_HASH[shopType] ?? 0) * 100 + 42; // *100k 确保 ≥ 25565
   const rng = new SeededRandom(seed);
   const rule = SHOP_TYPE_RULES[shopType];
   const items: ShopItem[] = [];
@@ -384,7 +382,7 @@ export function generateShopByType(
     }
   }
 
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 3; i++) {
     let card = generateCardForType(rng, day, usedKeys, rule, excludedTypes);
 
     // 星级对齐（仅 enableAlignment 店）

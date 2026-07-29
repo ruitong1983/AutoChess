@@ -6,7 +6,7 @@
  *
  * 🆕 P0 增强：逐卡战斗统计面板（collapsible），让玩家清晰看到每张牌的贡献。
  */
-import { useMemo, useEffect, useState, useCallback } from 'react';
+import { useMemo, useEffect, useState } from 'react';
 import gsap from 'gsap';
 import type { BattleEvent } from '../../types/golem.js';
 import { AcEffectType } from '../../types/card.js';
@@ -61,7 +61,7 @@ function getStarString(rank: AcRank): string {
 
 // ─── 逐卡统计类型 ──────────────────────────────
 
-interface CardCombatRecord {
+export interface CardCombatRecord {
   cardId: string;
   displayName: string;
   rank: AcRank;
@@ -111,7 +111,7 @@ function computeStats(events: BattleEvent[]): BattleStats {
 }
 
 /** 从事件列表中提取单卡贡献统计 */
-function computePerCardStats(
+export function computePerCardStats(
   events: BattleEvent[],
   cards: AcCard[],
   side: 'player' | 'opponent',
@@ -175,41 +175,7 @@ function computePerCardStats(
 
 // ─── 子组件：单行卡牌统计条 ───────────────────
 
-function CardStatRow({ record, delay }: { record: CardCombatRecord; delay: number }) {
-  const rowRef = useCallback((el: HTMLDivElement | null) => {
-    if (el) {
-      gsap.fromTo(el,
-        { opacity: 0, x: -16 },
-        { opacity: 1, x: 0, duration: 0.3, delay: delay * 0.06, ease: 'power2.out' }
-      );
-    }
-  }, [delay]);
-
-  return (
-    <div className="ac-settlement__card-row" ref={rowRef} style={{ '--suit-color': record.suitColor } as React.CSSProperties}>
-      <span className="ac-settlement__card-name">
-        <span className="ac-settlement__card-suit" style={{ color: record.suitColor }}>
-          {record.displayName}
-        </span>
-        <span className="ac-settlement__card-stars">{record.starStr}</span>
-        <span className="ac-settlement__card-triggers">{record.triggers}次</span>
-      </span>
-      <span className="ac-settlement__card-stat is-damage">
-        {record.damageDealt > 0 ? record.damageDealt : '-'}
-      </span>
-      <span className="ac-settlement__card-stat is-heal">
-        {record.healingDone > 0 ? record.healingDone : '-'}
-      </span>
-      <span className="ac-settlement__card-stat is-shield">
-        {record.shieldApplied > 0 ? record.shieldApplied : '-'}
-      </span>
-      <span className="ac-settlement__card-stat is-dot">
-        {record.dotDamage > 0 ? record.dotDamage : '-'}
-      </span>
-      <span className="ac-settlement__card-total">{record.total}</span>
-    </div>
-  );
-}
+// 🗑️ 已移除：逐卡详细统计已迁移到卡背展示，见 AcBattleField CardBackWithStats
 
 // ─── 主组件 ─────────────────────────────────────
 
@@ -217,8 +183,6 @@ export function AcBattleSettlement({
   winner,
   events,
   totalTime,
-  playerCards,
-  opponentCards,
   day,
   totalWins,
   isVictory,
@@ -228,18 +192,6 @@ export function AcBattleSettlement({
 }: AcBattleSettlementProps) {
   const isWin = winner === 'player';
   const rawStats = useMemo(() => computeStats(events), [events]);
-
-  // ─── 展开/收起逐卡统计 ────────
-  const [showDetails, setShowDetails] = useState(true);
-
-  // ─── 逐卡统计 ─────────────────
-  const playerNonEmpty = useMemo(() => playerCards.filter((c): c is AcCard => c !== null), [playerCards]);
-  const playerRecords = useMemo(() => computePerCardStats(events, playerNonEmpty, 'player'), [events, playerNonEmpty]);
-  const oppNonEmpty = useMemo(() => opponentCards ? opponentCards.filter((c): c is AcCard => c !== null) : [], [opponentCards]);
-  const oppRecords = useMemo(
-    () => computePerCardStats(events, oppNonEmpty, 'opponent'),
-    [events, oppNonEmpty],
-  );
 
   // ─── GSAP 数字滚动 ────────────
   const [displayStats, setDisplayStats] = useState({
@@ -279,8 +231,6 @@ export function AcBattleSettlement({
       ctx.revert();
     };
   }, [rawStats]);
-
-  const hasDetailData = playerRecords.length > 0 || oppRecords.length > 0;
 
   return (
     <div className={`ac-battle-settlement ${isWin ? 'is-win' : 'is-lose'}`}>
@@ -337,53 +287,6 @@ export function AcBattleSettlement({
           <span className="ac-battle-settlement__stat-value is-shield">{Math.round(displayStats.playerShield)}</span>
         </div>
       </div>
-
-      {/* ── 📊 逐卡统计面板（collapsible）──────── */}
-      {hasDetailData && (
-        <div className="ac-settlement__card-stats">
-          <button
-            className="ac-settlement__card-toggle"
-            onClick={() => setShowDetails(v => !v)}
-          >
-            📊 卡牌表现
-            <span className="ac-settlement__toggle-arrow">{showDetails ? '▼' : '▶'}</span>
-          </button>
-
-          {showDetails && (
-            <div className="ac-settlement__card-body">
-              {/* 表头 */}
-              <div className="ac-settlement__card-header">
-                <span className="ac-settlement__card-name">卡牌</span>
-                <span className="ac-settlement__card-stat ac-settlement__card-stat--header" title="⚔️ 伤害">⚔️</span>
-                <span className="ac-settlement__card-stat ac-settlement__card-stat--header" title="❤️ 治疗">❤️</span>
-                <span className="ac-settlement__card-stat ac-settlement__card-stat--header" title="🛡️ 护盾">🛡️</span>
-                <span className="ac-settlement__card-stat ac-settlement__card-stat--header" title="🔥 DoT">🔥</span>
-                <span className="ac-settlement__card-total">合计</span>
-              </div>
-
-              {/* 玩家方 */}
-              {playerRecords.length > 0 && (
-                <>
-                  <div className="ac-settlement__card-side-label">🟢 我方</div>
-                  {playerRecords.map((r, i) => (
-                    <CardStatRow key={r.cardId} record={r} delay={i} />
-                  ))}
-                </>
-              )}
-
-              {/* 对手方 */}
-              {oppRecords.length > 0 && (
-                <>
-                  <div className="ac-settlement__card-side-label">🔴 敌方</div>
-                  {oppRecords.map((r, i) => (
-                    <CardStatRow key={r.cardId} record={r} delay={i} />
-                  ))}
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      )}
 
       {/* ── 通关 / 下一天 ────────────────────────── */}
       {isVictory && isWin ? (

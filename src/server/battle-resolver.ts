@@ -12,6 +12,7 @@ import { AcSuit, getEffectType, AcEffectType } from '../types/card.js';
 import type { BattleResult, BattleEvent, HeroBattleState, StateSnapshot, DotStack, HotStack } from '../types/golem.js';
 import type { SynergyState } from '../types/synergy.js';
 import { findResonanceChains } from './synergy-engine.js';
+import { SeededRandom, type Rng } from './rng.js';
 
 // ─── 常量 ────────────────────────────────────────────
 
@@ -88,7 +89,10 @@ export function resolveBattle(
   playerSynergies?: SynergyState[],
   heroContext?: BattleHeroContext,
   opponentSynergies?: SynergyState[],
+  rng?: Rng,
 ): BattleResult {
+  // 如果调用方未提供种子 RNG，则创建 fallback
+  const _rng: Rng = rng ?? new SeededRandom(Date.now());
   // 1. 初始化玩家卡牌状态（基础效果值 = 牌面数值 × 星级）
   const playerCardsState: CardState[] = [];
   for (let i = 0; i < playerCards.length; i++) {
@@ -432,8 +436,8 @@ export function resolveBattle(
     const currentSecond = Math.floor(time);
     if (currentSecond > prevSecond) {
       // DoT 跳伤（敌方英雄承受）
-      applyDotTick(opponent, 'player', time, events, playerSynergies, opponentSynergies);
-      applyDotTick(player, 'opponent', time, events, playerSynergies, opponentSynergies);
+      applyDotTick(opponent, 'player', time, events, playerSynergies, opponentSynergies, _rng);
+      applyDotTick(player, 'opponent', time, events, playerSynergies, opponentSynergies, _rng);
       // HoT 跳治疗（己方英雄受益）
       {
         const pShieldBefore = player.shield;
@@ -514,7 +518,7 @@ export function resolveBattle(
         const prevOpponentHp = opponent.hp;
         const wasFirstTrigger = !cs.hasTriggered; // 记录是否首轮（用于重击判定）
         const playerShieldBefore = player.shield;
-        triggerCard(cs, player, opponent, 'player', time, events, playerSynergies, opponentSynergies, centerCardId);
+        triggerCard(cs, player, opponent, 'player', time, events, playerSynergies, opponentSynergies, centerCardId, _rng);
         const playerGained = Math.max(0, player.shield - playerShieldBefore);
         if (playerGained > 0) {
           playerShieldAccum += playerGained;
@@ -532,7 +536,7 @@ export function resolveBattle(
             if (hasHandRankBonus(playerSynergies, 'spade-assassin', 'refresh+10%')) {
               refreshChance += 0.10;
             }
-            if (Math.random() < refreshChance) {
+            if (_rng.random() < refreshChance) {
               cs.nextTriggerTime = time;
             }
           }
@@ -555,7 +559,7 @@ export function resolveBattle(
             if (currentChain) {
               const crossChains = chains.filter(ch => ch !== currentChain);
               for (const crossChain of crossChains) {
-                if (Math.random() < 0.50) {
+                if (_rng.random() < 0.50) {
                   for (const idx of crossChain.indices) {
                     const crossCard = playerCards[idx];
                     if (!crossCard) continue;
@@ -598,7 +602,7 @@ export function resolveBattle(
       if (opponent.stunUntil && time < opponent.stunUntil) break;
       if (time >= cs.nextTriggerTime) {
         const opponentShieldBefore = opponent.shield;
-        triggerCard(cs, opponent, player, 'opponent', time, events, playerSynergies, opponentSynergies);
+        triggerCard(cs, opponent, player, 'opponent', time, events, playerSynergies, opponentSynergies, undefined, _rng);
         const opponentGained = Math.max(0, opponent.shield - opponentShieldBefore);
         if (opponentGained > 0) {
           opponentShieldAccum += opponentGained;
@@ -671,6 +675,7 @@ function triggerCard(
   playerSynergies?: SynergyState[],
   opponentSynergies?: SynergyState[],
   centerCardId?: string,
+  battleRng?: Rng,
 ): void {
   let ev = cs.baseEffectValue;
   // 当前方的流派状态（攻击方用己方加成）
@@ -721,7 +726,7 @@ function triggerCard(
       // ♥ AceBreak: 治疗可暴击(1.5-3倍) — Ace治疗时30%概率1.5倍，10%概率3倍
       let healCritMultiplier = 1;
       if (cs.card.number === 14 && hasAceBreak(syn, 'heart-eternal')) {
-        const roll = Math.random();
+        const roll = (battleRng ?? new SeededRandom(Date.now())).random();
         if (roll < 0.10) {
           healCritMultiplier = 3;
         } else if (roll < 0.40) { // 30% in [0.10, 0.40)
@@ -810,7 +815,7 @@ function triggerCard(
         if (hasHandRankBonus(syn, 'spade-assassin', 'double+15%')) {
           critChance += 0.15;
         }
-        if (Math.random() < critChance) {
+        if ((battleRng ?? new SeededRandom(Date.now())).random() < critChance) {
           dmgMultiplier = 2;
           // 牌型挂钩: 有同花顺→三倍
           if (hasHandRankBonus(syn, 'spade-assassin', 'triple_damage')) {
@@ -875,7 +880,7 @@ function triggerCard(
       // ♠ AceBreak: 暗影刺杀 — 20%概率斩杀HP<15%目标 (双流派支持)
       if (hasAceBreak(syn, 'spade-assassin')) {
         const executeThreshold = Math.floor(INITIAL_HP * 0.15); // 45 HP
-        if (enemy.hp > 0 && enemy.hp < executeThreshold && Math.random() < 0.20) {
+        if (enemy.hp > 0 && enemy.hp < executeThreshold && (battleRng ?? new SeededRandom(Date.now())).random() < 0.20) {
           enemy.hp = 0;
           events.push({ time, cardId: 'ace-execute', effectType: AcEffectType.ATTACK, effectValue: enemy.hp, source });
         }
@@ -1074,6 +1079,7 @@ function applyDotTick(
   events: BattleEvent[],
   playerSynergies?: SynergyState[],
   opponentSynergies?: SynergyState[],
+  battleRng?: Rng,
 ): void {
   let totalDmg = 0;
   const dmgByCard = new Map<string, number>();
@@ -1108,7 +1114,7 @@ function applyDotTick(
     if (hasAceBreak(dotSyn, 'plague-source')) {
       spreadChance *= 2;
     }
-    if (Math.random() < spreadChance) {
+    if (battleRng && battleRng.random() < spreadChance) {
       // 牌型挂钩: 四条→传染跳过有盾目标
       if (hasHandRankBonus(dotSyn, 'plague-source', 'spread_skip_shield') && target.shield > 0) {
         events.push({ time, cardId: 'synergy-plague-spread', effectType: AcEffectType.DOT, effectValue: 0, source });

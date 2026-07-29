@@ -10,6 +10,7 @@ import type { AcCard, AcNumber } from '../types/card.js';
 import { AcSuit, AcRank } from '../types/card.js';
 import type { AcSnapshot } from '../types/snapshot.js';
 import { rollRank } from './shop-generator.js';
+import { SeededRandom } from './rng.js';
 
 // ─── Bot 英雄池 ──────────────────────────────────────
 
@@ -26,29 +27,7 @@ export const BOT_NAMES = [
 
 // ─── 纯函数随机工具 ──────────────────────────────────
 
-class SeededRandom {
-  private seed: number;
-  constructor(seed: number) {
-    this.seed = seed % 2147483647;
-    if (this.seed <= 0) this.seed += 2147483646;
-  }
-  next(): number {
-    this.seed = (this.seed * 16807) % 2147483647;
-    return (this.seed - 1) / 2147483646;
-  }
-  nextInt(min: number, max: number): number {
-    return Math.floor(this.next() * (max - min + 1)) + min;
-  }
-  pick<T>(arr: readonly T[]): T { return arr[this.nextInt(0, arr.length - 1)]; }
-  shuffle<T>(arr: T[]): T[] {
-    const result = [...arr];
-    for (let i = result.length - 1; i > 0; i--) {
-      const j = this.nextInt(0, i);
-      [result[i], result[j]] = [result[j], result[i]];
-    }
-    return result;
-  }
-}
+// SeededRandom 已移至 ./rng.js
 
 // ─── 卡牌生成 ────────────────────────────────────────
 

@@ -24,7 +24,7 @@
   cursor: pointer;
 
   // Apple Spring 动画：弹性自然过渡
-  @include spring-transition((transform, box-shadow, opacity, border-color), 0.35s);
+  @include spring-transition((transform, box-shadow, opacity, border-color, outline, outline-color), 0.35s);
 
   position: relative;
   border: 2px solid transparent;
@@ -114,49 +114,97 @@
 
 /* ─── 星级边框 + 卡面光效 ──────────────────────────── */
 
-// ★ 铁：暗灰细框
+// ★ 铁：暗灰铸铁边框 + 微内影
 .ac-card--rank-iron {
-  outline: 1px solid rgba(150, 150, 150, 0.3);
-  outline-offset: -1px;
+  outline: none;
+  border-color: rgba(150, 150, 150, 0.4);
+  box-shadow: inset 0 0 12px rgba(80, 80, 80, 0.08);
+
+  &:hover {
+    border-color: rgba(150, 150, 150, 0.6);
+    box-shadow: var(--elevation-3), inset 0 0 16px rgba(80, 80, 80, 0.12);
+  }
 }
 
-// ★★ 银：银白边框 + 金属高光
+// ★★ 银：银白金属边框（图片自带银色边框，CSS 仅保留辅助微光）
+// 注意：用 border 而非 outline（border 随 border-radius 圆角，outline 不随）
 .ac-card--rank-silver {
-  outline: 2px solid rgba(200, 200, 200, 0.5);
-  outline-offset: -1px;
-  box-shadow: 0 0 8px rgba(192, 192, 192, 0.4), 0 0 16px rgba(192, 192, 192, 0.15);
+  outline: none;
+  border: 2px solid rgba(220, 225, 235, 0.4);
+  box-shadow:
+    0 0 8px rgba(210, 210, 220, 0.2),
+    0 0 14px rgba(210, 210, 220, 0.08),
+    inset 0 0 12px rgba(210, 210, 220, 0.04);
 
+  &:hover {
+    border-color: rgba(235, 240, 250, 0.6);
+    box-shadow:
+      var(--elevation-3),
+      0 0 12px rgba(210, 210, 220, 0.3),
+      0 0 20px rgba(210, 210, 220, 0.1);
+  }
+
+  // 顶部金属镜面高光（保留）
   &::before {
     content: '';
     position: absolute;
     top: 0; left: 0; right: 0;
-    height: 45%;
+    height: 50%;
     background: linear-gradient(180deg,
-      rgba(255, 255, 255, 0.18) 0%,
-      rgba(255, 255, 255, 0.06) 60%,
+      rgba(255, 255, 255, 0.15) 0%,
+      rgba(255, 255, 255, 0.05) 50%,
       transparent 100%);
     pointer-events: none;
     border-radius: inherit;
     z-index: 2;
   }
+
+  // 慢速金属呼吸光（保留但减弱）
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    background: linear-gradient(
+      115deg,
+      transparent 25%,
+      rgba(255, 255, 255, 0.06) 38%,
+      rgba(255, 255, 255, 0.12) 45%,
+      rgba(255, 255, 255, 0.06) 52%,
+      transparent 65%
+    );
+    background-size: 300% 100%;
+    animation: silver-shimmer 4s ease-in-out infinite;
+    pointer-events: none;
+    z-index: 1;
+  }
 }
 
-// ★★★ 金：金色边框 + 暖光晕
+// ★★★ 金：暖金边框（图片自带金色边框，CSS 仅保留辅助微光）
 .ac-card--rank-gold {
-  outline: 2px solid rgba(251, 191, 36, 0.6);
-  outline-offset: -1px;
+  outline: none;
+  border-color: rgba(251, 191, 36, 0.4);
   box-shadow:
-    0 0 10px rgba(251, 191, 36, 0.45),
-    0 0 20px rgba(251, 191, 36, 0.15),
-    inset 0 0 15px rgba(251, 191, 36, 0.08);
+    0 0 8px rgba(251, 191, 36, 0.35),
+    0 0 14px rgba(251, 191, 36, 0.12),
+    inset 0 0 12px rgba(251, 191, 36, 0.04);
 
+  &:hover {
+    border-color: rgba(251, 191, 36, 0.6);
+    box-shadow:
+      var(--elevation-3),
+      0 0 12px rgba(251, 191, 36, 0.45),
+      0 0 20px rgba(251, 191, 36, 0.18);
+  }
+
+  // 底部暖色鎏光（保留但减弱）
   &::after {
     content: '';
     position: absolute;
     inset: 0;
     background: radial-gradient(ellipse at 50% 85%,
-      rgba(251, 191, 36, 0.12) 0%,
-      rgba(251, 191, 36, 0.03) 50%,
+      rgba(251, 191, 36, 0.08) 0%,
+      rgba(251, 191, 36, 0.02) 50%,
       transparent 75%);
     pointer-events: none;
     z-index: 2;
@@ -164,21 +212,31 @@
   }
 }
 
-// ★★★★ 虹：彩虹辉光边框 + 呼吸光效
-// 注意：不使用 CSS mask 渐变边框方案（z-index:-1 会被卡片背景遮挡），改用 animated box-shadow
+// ★★★★ 虹：红紫色静态辉光（图片自带紫色边框，CSS 辅助不做动画避免冲突）
 .ac-card--rank-rainbow {
-  outline: 2px solid rgba(200, 180, 255, 0.4);
-  outline-offset: -1px;
-  animation: rainbow-glow 3s var(--spring) infinite;
+  outline: none;
+  border-color: rgba(219, 39, 119, 0.45);
+  box-shadow:
+    0 0 8px rgba(219, 39, 119, 0.35),
+    0 0 16px rgba(219, 39, 119, 0.12),
+    inset 0 0 12px rgba(219, 39, 119, 0.04);
 
-  // 呼吸辉光
+  &:hover {
+    border-color: rgba(219, 39, 119, 0.65);
+    box-shadow:
+      var(--elevation-3),
+      0 0 12px rgba(219, 39, 119, 0.5),
+      0 0 24px rgba(219, 39, 119, 0.2);
+  }
+
+  // 呼吸辉光（保留但减为单色红紫）
   &::after {
     content: '';
     position: absolute;
     inset: 0;
     background: radial-gradient(ellipse at 50% 50%,
-      rgba(255, 122, 138, 0.08) 0%,
-      rgba(192, 132, 252, 0.04) 40%,
+      rgba(219, 39, 119, 0.06) 0%,
+      rgba(219, 39, 119, 0.02) 40%,
       transparent 70%);
     animation: rank-pulse 2s var(--spring) infinite;
     pointer-events: none;
@@ -187,28 +245,87 @@
   }
 }
 
-@keyframes rainbow-glow {
-  0%, 100% {
-    box-shadow:
-      0 0 6px rgba(255, 122, 138, 0.5),
-      0 0 14px rgba(251, 191, 36, 0.3),
-      0 0 22px rgba(52, 211, 153, 0.3),
-      inset 0 0 10px rgba(255, 122, 138, 0.06);
+/* ─── 卡牌镜面光（Specular Shine / 高光反射）─────────── */
+
+.ac-card__shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  border-radius: inherit;
+  mix-blend-mode: overlay;
+  /* 默认黑铁级：极淡斜向高光 */
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.02) 38%,
+    rgba(255, 255, 255, 0.08) 45%,
+    rgba(255, 255, 255, 0.02) 52%,
+    transparent 62%
+  );
+  background-size: 250% 100%;
+  background-position: 100% 0;
+  transition: background-position 0.5s var(--spring);
+
+  // hover：扫光从右向左掠过卡面
+  .ac-card:hover & {
+    background-position: 0% 0;
   }
-  33% {
-    box-shadow:
-      0 0 6px rgba(251, 191, 36, 0.5),
-      0 0 14px rgba(52, 211, 153, 0.3),
-      0 0 22px rgba(129, 140, 248, 0.3),
-      inset 0 0 10px rgba(251, 191, 36, 0.06);
+
+  // ★★ 白银：强金属反射 + 慢速扫掠
+  &.shine-2 {
+    background: linear-gradient(
+      105deg,
+      transparent 20%,
+      rgba(255, 255, 255, 0.06) 30%,
+      rgba(255, 255, 255, 0.25) 42%,
+      rgba(255, 255, 255, 0.06) 52%,
+      transparent 65%
+    );
+    background-size: 300% 100%;
+    animation: silver-shimmer 4s ease-in-out infinite;
   }
-  66% {
-    box-shadow:
-      0 0 6px rgba(52, 211, 153, 0.5),
-      0 0 14px rgba(129, 140, 248, 0.3),
-      0 0 22px rgba(255, 122, 138, 0.3),
-      inset 0 0 10px rgba(52, 211, 153, 0.06);
+
+  // ★★★ 黄金：暖金色光泽
+  &.shine-4 {
+    background: linear-gradient(
+      105deg,
+      transparent 25%,
+      rgba(251, 191, 36, 0.04) 35%,
+      rgba(251, 191, 36, 0.14) 44%,
+      rgba(251, 191, 36, 0.04) 53%,
+      transparent 65%
+    );
+    background-size: 250% 100%;
+    background-position: 100% 0;
   }
+
+  // ★★★★ 彩虹：全息动态扫光
+  &.shine-8 {
+    background: linear-gradient(
+      105deg,
+      transparent 20%,
+      rgba(255, 122, 138, 0.06) 30%,
+      rgba(251, 191, 36, 0.12) 38%,
+      rgba(52, 211, 153, 0.12) 46%,
+      rgba(129, 140, 248, 0.06) 54%,
+      transparent 66%
+    );
+    background-size: 300% 100%;
+    animation: shine-holo 2.5s linear infinite;
+  }
+}
+
+@keyframes shine-holo {
+  0%   { background-position: 300% 0; }
+  100% { background-position: -100% 0; }
+}
+
+/* ★★ 白银专属 — 金属呼吸扫掠 */
+@keyframes silver-shimmer {
+  0%   { background-position: 300% 0; }
+  50%  { background-position: -100% 0; }
+  100% { background-position: 300% 0; }
 }
 
 /* ─── GSAP 粒子/光效 DOM 元素样式 ─────────────────── */
@@ -284,27 +401,60 @@
   image-rendering: crisp-edges;
 }
 
-.ac-card__rank-overlay {
-  position: absolute;
-  top: 2px;
-  left: 4px;
-  right: 4px;
-  display: flex;
-  justify-content: space-between;
-  font-size: clamp(8px, 0.5vw, 11px);
-  pointer-events: none;
-  z-index: 1;
+/* ─── 星级勋章（Prominent Badge）─────────────────── */
 
-  .ac-card__stars {
-    font-family: var(--font-pixel-mono);
-    font-size: clamp(7px, 0.45vw, 10px);
-    color: var(--color-gold-light, #fcd34d);
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-    background: rgba(0, 0, 0, 0.5);
-    padding: 0 4px;
-    border-radius: 3px;
+.ac-card__rank-badge {
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  pointer-events: none;
+  z-index: 3;
+  white-space: nowrap;
+  animation: badge-spring-in 0.35s var(--spring);
+  /* 深色半透明底托出星星 */
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+
+  // 按星级区分底色
+  &.rank-1 { background: rgba(80, 80, 80, 0.7); }       // ★ 黑铁 — 暗灰
+  &.rank-2 {
+    background: rgba(200, 205, 215, 0.85);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4);
+  }     // ★★ 白银 — 亮银底 + 白边
+  &.rank-4 { background: rgba(180, 130, 30, 0.75); }     // ★★★ 黄金 — 金褐
+  &.rank-8 { background: rgba(120, 60, 140, 0.75); }     // ★★★★ 彩虹 — 紫
+
+  &-stars {
+    font-family: var(--font-pixel-mono, 'VT323', monospace);
+    font-size: clamp(12px, 0.85vw, 20px);
+    line-height: 1;
+    color: #fcd34d;  // gold-light
+    text-shadow: 0 0 6px rgba(251, 191, 36, 0.5);
     // 星级变化时像素步进弹出
     animation: star-pop 0.3s var(--pixel-step-3);
+
+    // 彩虹星级：星星颜色流转
+    &.is-rainbow {
+      animation: star-rainbow 2s linear infinite;
+    }
+  }
+
+  &-label {
+    font-family: var(--font-pixel-mono, 'VT323', monospace);
+    font-size: clamp(9px, 0.6vw, 14px);
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.85);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+
+    &.is-rainbow {
+      animation: star-rainbow 2s linear infinite;
+    }
   }
 
   @keyframes star-pop {
@@ -312,37 +462,24 @@
     50%  { transform: scale(1.3); opacity: 1; }
     100% { transform: scale(1); opacity: 1; }
   }
-}
 
-// 彩虹星级：星星颜色流转
-.ac-card__stars--rainbow {
-  animation: star-rainbow 2s linear infinite;
-}
+  @keyframes star-rainbow {
+    0%   { color: #ff7a8a; }
+    20%  { color: #fbbf24; }
+    40%  { color: #34d399; }
+    60%  { color: #818cf8; }
+    80%  { color: #c084fc; }
+    100% { color: #ff7a8a; }
+  }
 
-@keyframes star-rainbow {
-  0%   { color: #ff7a8a; }
-  20%  { color: #fbbf24; }
-  40%  { color: #34d399; }
-  60%  { color: #818cf8; }
-  80%  { color: #c084fc; }
-  100% { color: #ff7a8a; }
+  @keyframes badge-spring-in {
+    0%   { transform: translateX(-50%) scale(0.5) translateY(-6px); opacity: 0; }
+    60%  { transform: translateX(-50%) scale(1.1) translateY(0); opacity: 1; }
+    100% { transform: translateX(-50%) scale(1) translateY(0); opacity: 1; }
+  }
 }
 
 /* ─── 文本回退模式 ──────────────────────────────── */
-
-.ac-card__top {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  font-size: clamp(9px, 0.6vw, 13px);
-  width: 100%;
-  padding: 0 clamp(4px, 0.3vw, 8px);
-}
-
-.ac-card__stars {
-  color: var(--color-gold-light, #fcd34d);
-  margin-left: auto;
-}
 
 .ac-card__center {
   display: flex;

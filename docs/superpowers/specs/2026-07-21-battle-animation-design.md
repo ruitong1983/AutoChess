@@ -340,7 +340,7 @@
 - 一行紧凑显示在 HP 条右侧（盾之后）
 - 图标闪烁动画（毒系绿色 `#34d399`）
 - 无 DoT 时不显示此区域
-- 每秒跳伤 `☠️ {伤害值}` 从 HP 条位置飘出（`.ac-hp-dot-tick`），面板同时轻闪
+- 每秒跳伤 `☠️ {伤害值}` 从头像区右侧向右飘散（`.ac-hero-float.is-negative`），面板同时轻闪
 - 卡牌槽显示持续旋转薄荷绿燃烧环（`.ac-burn-ring`）
 
 ---
@@ -648,7 +648,7 @@ Phase 3 (0.25s): elastic.out(1, 0.3)         ← 弹性归位
 | 原有功能 | 兼容性 |
 |---------|--------|
 | CD 水位进度条 (CdProgressBar) | ⛔ 已替换 CdRing |
-| 浮字 (FloatEffect) | ✅ 保留，大伤害时添加 `.is-critical` 修饰符，合并时 `.is-batched` |
+| 浮字 (FloatEffect → 🆕 HeroFloat) | ✅ 已迁移到头像区，大伤害 `.is-critical`，合并 `.is-batched` |
 | HP 条 | ✅ 保留，新增 Ghost 层（可选样式） |
 | 卡牌脉冲 | ✅ 保留，Hit-Stop 期间自然暂停 |
 | 屏幕震动 | ✅ 保留，大伤害时增强 |
@@ -711,7 +711,7 @@ Phase 3 (0.25s): elastic.out(1, 0.3)         ← 弹性归位
 | P1 | Wind-up 蓄力前摇 | CSS class `.is-winding-up` 脉冲辉光，`getWindUpThreshold()` 按星级变化 | `AcBattleAnimator.tsx` |
 | P1 | 星级视觉差异化 | `getPulseScale()`/`getProjectileScale()` 按星级缩放弹丸/粒子/风压 | `AcBattleAnimator.tsx` |
 | P2 | 花色差异化命中 | ♠扫切线/♥星尘/♦六边形碎片/♣火星升腾，形状全不同 | `AcBattleAnimator.tsx` + `.scss` |
-| P2 | 伤害数字合并 | `batchMapRef` 跟踪 0.4s 窗口，累加值输出 `.is-batched` 放大效果 | `AcBattleAnimator.tsx` |
+| P2 | 伤害数字合并 | `batchMapRef` 跟踪 0.4s 窗口，累加值输出 `.ac-hero-float.is-batched` 放大效果 | `AcBattleAnimator.tsx` |
 | P3 | 瀑布式错帧 | `slotIdx × stagger` GSAP delay，攻击/DoT 40ms，治疗/护盾 8ms，fireTrigger + fireProjectile 同步 | `AcBattleAnimator.tsx` |
 
 ### 12.2 星级缩放系数
@@ -763,7 +763,7 @@ Phase 3 (0.25s): elastic.out(1, 0.3)         ← 弹性归位
 | P | 优化 | 核心改动 | 文件 |
 |---|------|---------|------|
 | P0 | **触发冲锋动画** | GSAP timeline：`y: -12` + `scale: pulseScale` → 弹性归位，取代原地 scale 脉冲 | `AcBattleAnimator.tsx:815-830` |
-| P0 | **护盾吸收反馈** | 护盾条 `brightness(2.2)` 脉冲 50ms + 伤害浮字 `.is-shielded` 蓝色系 + `::before` 🛡️ 图标 | `AcBattleAnimator.tsx` + `.scss` |
+| P0 | **护盾吸收反馈** | 护盾条 `brightness(2.2)` 脉冲 50ms + 头像区浮字 `.ac-hero-float.is-shielded` 蓝色系 + 🛡️ 图标 | `AcBattleAnimator.tsx` + `.scss` |
 
 ### 13.3 P1 优化清单
 
@@ -771,7 +771,7 @@ Phase 3 (0.25s): elastic.out(1, 0.3)         ← 弹性归位
 |---|------|---------|------|
 | P1 | **错帧方案 B** | `getStaggerForSuit()` / `getStaggerForEffect()`: 攻击/DoT 40ms, 治疗/护盾 8ms | `AcBattleAnimator.tsx` |
 | P1 | **方向性受击形变** | `squashCard()` 新增 `fromAbove` 参数：对手攻击→卡牌向下歪，玩家攻击→卡牌向上歪 | `AcBattleAnimator.tsx` |
-| P1 | **浮字冲击波** | `.ac-animator__float::after` 径向渐变圆环 `anim-damage-shockwave` 0.3s 扩散 | `AcBattleAnimator.scss` |
+| P1 | **浮字冲击波** | 🆕 已迁移为头像区浮动 `.ac-hero-float`，冲击波圆环随旧系统移除 | `AcBattleAnimator.scss` |
 
 ### 13.4 触发冲锋规格
 
@@ -835,22 +835,28 @@ Phase 3 (0.25s): elastic.out(1, 0.3)         ← 弹性归位
 | ♥ HEAL | 8ms | 64ms (≈1帧) |
 | ♦ SHIELD | 8ms | 64ms |
 
-### 13.8 浮字冲击波规格
+### 13.8 🆕 头像区浮字飘散规格（替代旧卡牌浮字）
 
 ```scss
-// 所有浮字出现时附带径向扩散圆环
-.ac-animator__float::after {
-  // 16px 圆形，中心定位
-  background: radial-gradient(circle, var(--float-color) 0%, transparent 70%);
-  animation: anim-damage-shockwave 0.3s ease-out forwards;
-  // scale: 0.3 → 5, opacity: 0.5 → 0
+// 所有浮字从头像区向左/向右飘散，随机路径
+@keyframes hero-float-left {
+  0%   { opacity: 1; transform: translateY(-50%) translateX(0) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translateY(-50%) translateX(var(--float-x, -50px)) translateY(var(--float-y, -20px)) scale(0.5) rotate(var(--float-rot, -10deg)); }
 }
 
-// 暴击/合并数字放大
-.ac-animator__float.is-critical::after,
-.ac-animator__float.is-batched::after {
-  width: 24px;
-  height: 24px;
-  opacity: 0.5;
+@keyframes hero-float-right {
+  0%   { opacity: 1; transform: translateY(-50%) translateX(0) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translateY(-50%) translateX(var(--float-x, 50px)) translateY(var(--float-y, -20px)) scale(0.5) rotate(var(--float-rot, 10deg)); }
+}
+
+// 有益（左飘）vs 有害（右飘）
+.ac-hero-float {
+  &.is-positive { left: -4px; animation: hero-float-left ...; }
+  &.is-negative { right: -4px; animation: hero-float-right ...; }
 }
 ```
+
+- 旧 `ac-animator__float`（卡牌上方显示数值）已移除
+- 旧 `ac-hp-dot-tick` / `ac-hp-hot-tick`（HP 条位置浮动）已移除
+- 旧 `ac-animator__fatigue-float`（VS 区疲劳数字）已移除
+- 卡牌保留：CD 进度条、Wind-up 脉冲、星级辉光、DoT 燃烧环

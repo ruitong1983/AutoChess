@@ -3,16 +3,20 @@
  *
  * 对手手牌在上方，玩家手牌在下方，中间高度对称分割。
  * 适合 battle / result 阶段展示。
+ *
+ * 🆕 卡背翻转动画：每张卡牌独立 3D 翻转，入场时逐步错落从卡背→正面。
  */
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { AcSnapshot } from '../../types/snapshot.js';
 import type { HandCard } from '../../types/store.js';
 import type { HeroId } from '../../types/card.js';
+import type { AcCard } from '../../types/card.js';
 import { HERO_AVATAR_URLS } from '../../config/heroes.js';
 import { getMaxSlots } from '../../stores/useAutoChessStore.js';
 import { centerPadSlots } from '../../utils/padSlots.js';
 import { AcCardSlot } from '../ac-card/AcCardSlot.js';
-import { AcHandBoard } from '../ac-board/AcHandBoard.js';
+import type { CardCombatRecord } from '../ac-battle/AcBattleSettlement.js';
 import './AcBattleField.scss';
 
 export interface AcBattleFieldProps {
@@ -35,24 +39,121 @@ export interface AcBattleFieldProps {
   playerName?: string;
   /** 玩家所选英雄 ID（用于显示猫脸头像） */
   playerHeroId?: HeroId;
+  /** 🆕 卡背模式：显示对战数据明细 */
+  showCardBacks?: boolean;
+  /** 🆕 玩家方逐卡统计 */
+  playerCardStats?: CardCombatRecord[];
+  /** 🆕 对手方逐卡统计 */
+  opponentCardStats?: CardCombatRecord[];
+}
+
+// ─── 子组件：单卡 3D 翻转（入场错落 + toggle 切换）──────
+
+interface FlippableCardSlotProps {
+  card: AcCard | null;
+  stats: CardCombatRecord | undefined;
+  cardIndex: number;
+  showCardBacks: boolean;
+}
+
+/**
+ * 🃏 单卡 3D 翻转容器
+ *
+ * 入场时每张卡牌独立延时翻转（卡背 → 正面），
+ * 之后 `showCardBacks` 切换时平滑翻转到对应面。
+ * 错落延时由 cardIndex 控制，形成瀑布式效果。
+ */
+function FlippableCardSlot({ card, stats, cardIndex, showCardBacks }: FlippableCardSlotProps) {
+  const [hasFlipped, setHasFlipped] = useState(false);
+
+  // 入场翻转：每张卡独立延时，从卡背翻到正面
+  useEffect(() => {
+    const delay = 200 + cardIndex * 80; // 瀑布错帧：每卡 80ms 间隔
+    const timer = setTimeout(() => setHasFlipped(true), delay);
+    return () => clearTimeout(timer);
+  }, [cardIndex]);
+
+  if (!card) return <div className="ac-battlefield__empty" />;
+
+  // show back 当：还没有翻转（入场阶段）或 用户切到了卡背模式
+  const actuallyShowBack = !hasFlipped || showCardBacks;
+
+  return (
+    <div className={`ac-battlefield__flip-card ${actuallyShowBack ? 'show-back' : ''}`}>
+      <div className="ac-battlefield__flip-inner">
+        <div className="ac-battlefield__flip-front">
+          <AcCardSlot card={card} size="normal" />
+        </div>
+        <div className="ac-battlefield__flip-back">
+          <CardBackWithStats stats={stats} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── 子组件：卡背 + 对战数据明细 ────────────────
+
+function CardBackWithStats({
+  stats,
+}: {
+  stats: CardCombatRecord | undefined;
+}) {
+  const hasStats = stats && stats.total > 0;
+
+  return (
+    <div className="ac-battlefield__card-back">
+      {hasStats ? (
+        <div className="ac-battlefield__card-stats">
+          <div className="ac-battlefield__card-stars">{stats!.starStr}</div>
+          <div className="ac-battlefield__card-stats-header">
+            <span style={{ color: stats!.suitColor }}>{stats!.displayName}</span>
+          </div>
+          <div className="ac-battlefield__card-stats-grid">
+            {stats!.damageDealt > 0 && (
+              <span className="ac-battlefield__card-stat is-damage">
+                ⚔️ {stats!.damageDealt}
+              </span>
+            )}
+            {stats!.healingDone > 0 && (
+              <span className="ac-battlefield__card-stat is-heal">
+                ❤️ {stats!.healingDone}
+              </span>
+            )}
+            {stats!.shieldApplied > 0 && (
+              <span className="ac-battlefield__card-stat is-shield">
+                🛡️ {stats!.shieldApplied}
+              </span>
+            )}
+            {stats!.dotDamage > 0 && (
+              <span className="ac-battlefield__card-stat is-dot">
+                💀 {stats!.dotDamage}
+              </span>
+            )}
+          </div>
+          <div className="ac-battlefield__card-triggers">X{stats!.triggers}</div>
+        </div>
+      ) : (
+        <div className="ac-battlefield__card-stats ac-battlefield__card-stats--empty">
+          <span>—</span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function AcBattleField({
   opponent,
   playerCards,
-  selectedIdx,
-  onCardClick,
-  onCardDragStart,
-  onCardDragOver,
-  onCardDrop,
-  onShopDrop,
-  onWarehouseDrop,
   children,
   playerHp,
   opponentHp,
   maxHp: maxHpProp,
   playerName = '玩家',
   playerHeroId,
+  showCardBacks = false,
+  playerCardStats = [],
+  opponentCardStats = [],
 }: AcBattleFieldProps) {
   const oppMaxSlots = getMaxSlots(opponent.day);
   const opponentCards = centerPadSlots(opponent.handCards, oppMaxSlots);
@@ -83,13 +184,15 @@ export function AcBattleField({
         <div className="ac-battlefield__cards">
           {opponentCards.map((card, i) =>
             card !== null ? (
-              <AcCardSlot
-                key={`opponent-${i}`}
+              <FlippableCardSlot
+                key={`opp-${i}`}
                 card={card}
-                size="normal"
+                stats={opponentCardStats.find(s => s.cardId === card.id)}
+                cardIndex={i}
+                showCardBacks={showCardBacks}
               />
             ) : (
-              <div key={`opponent-empty-${i}`} className="ac-battlefield__empty" />
+              <div key={`opp-empty-${i}`} className="ac-battlefield__empty" />
             )
           )}
         </div>
@@ -102,16 +205,21 @@ export function AcBattleField({
 
       {/* ── 玩家区域（镜像对撑 — 顺序与对手颠倒）─────────── */}
       <div className="ac-battlefield__side ac-battlefield__side--player">
-        <AcHandBoard
-          cards={playerCards}
-          selectedIdx={selectedIdx}
-          onCardClick={onCardClick}
-          onCardDragStart={onCardDragStart}
-          onCardDragOver={onCardDragOver}
-          onCardDrop={onCardDrop}
-          onShopDrop={onShopDrop}
-          onWarehouseDrop={onWarehouseDrop}
-        />
+        <div className="ac-battlefield__cards">
+          {playerCards.map((card, i) =>
+            card !== null ? (
+              <FlippableCardSlot
+                key={`player-${i}`}
+                card={card}
+                stats={playerCardStats.find(s => s.cardId === card.id)}
+                cardIndex={i + oppMaxSlots} // 玩家卡牌错帧紧随对手
+                showCardBacks={showCardBacks}
+              />
+            ) : (
+              <div key={`player-empty-${i}`} className="ac-battlefield__empty" />
+            )
+          )}
+        </div>
         {playerHp != null && (
           <div className="ac-battlefield__hp-bar">
             <div

@@ -22,13 +22,13 @@ describe('AcCardSlot', () => {
     render(<AcCardSlot card={baseCard} />);
     const img = screen.getByRole('img');
     expect(img).toBeTruthy();
-    expect(img.getAttribute('src')).toBe('/assets/images/cards_extracted/A_spades.png');
+    expect(img.getAttribute('src')).toBe('/assets/images/cards_extracted_ranked/A_spades_r4.png');
     expect(img.getAttribute('alt')).toBe('A♠');
   });
 
-  it('shows rank stars overlay in image mode', () => {
+  it('shows rank stars badge in image mode', () => {
     const { container } = render(<AcCardSlot card={baseCard} />);
-    const stars = container.querySelector('.ac-card__stars');
+    const stars = container.querySelector('.ac-card__rank-badge-stars');
     expect(stars?.textContent).toBe('★★★');
   });
 
@@ -40,14 +40,14 @@ describe('AcCardSlot', () => {
   it('renders correct star count for IRON rank', () => {
     const card: AcCard = { ...baseCard, rank: AcRank.IRON };
     const { container } = render(<AcCardSlot card={card} />);
-    const stars = container.querySelector('.ac-card__stars');
+    const stars = container.querySelector('.ac-card__rank-badge-stars');
     expect(stars?.textContent).toBe('★');
   });
 
   it('renders correct star count for RAINBOW rank', () => {
     const card: AcCard = { ...baseCard, rank: AcRank.RAINBOW };
     const { container } = render(<AcCardSlot card={card} />);
-    const stars = container.querySelector('.ac-card__stars');
+    const stars = container.querySelector('.ac-card__rank-badge-stars');
     expect(stars?.textContent).toBe('★★★★');
   });
 

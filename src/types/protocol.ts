@@ -103,4 +103,7 @@ export const AC_API_PATHS = {
   SNAPSHOT: '/api/auto-chess/snapshot',
   POOL: '/api/auto-chess/pool',
   SAVE: '/api/save',
+  RANK_UPDATE_ELO: '/api/rank/update-elo',
+  RANK_LEADERBOARD: '/api/rank/leaderboard',
+  RANK_STATS: '/api/rank/stats',
 } as const;

@@ -239,119 +239,55 @@
   .ac-shop__option-card {
     @include glass-panel;
     border-radius: 20px;
-    padding: 0; // flipper fills interior
+    padding: clamp(20px, 2.5vw, 36px) clamp(24px, 3vw, 48px);
     cursor: pointer;
     flex: 1;
     min-width: 0;
     @include appear-spring;
     color: var(--color-text);
-    perspective: 1000px; // 3D perspective container
-    @include spring-transition((background, border-color, box-shadow));
-
-    &:hover {
-      box-shadow: var(--elevation-3);
-      border-color: var(--color-primary);
-      background: var(--glass-bg-hover);
-    }
-
-    // 按下时缩放整个卡牌
-    &:active .ac-shop__option-flipper {
-      transform: rotateY(180deg) scale(0.97);
-    }
-
-    // 确认选中 → 金色辉光爆发
-    &.is-confirmed {
-      pointer-events: none;
-      .ac-shop__option-flipper {
-        transform: rotateY(180deg) scale(1.05);
-      }
-      animation: confirm-glow 0.3s var(--spring) forwards;
-    }
-  }
-
-  @keyframes confirm-glow {
-    0%   { box-shadow: 0 0 0px var(--color-gold); border-color: var(--color-gold); }
-    50%  { box-shadow: 0 0 40px 10px rgba(251, 191, 36, 0.4); border-color: var(--color-gold-light); }
-    100% { box-shadow: 0 0 20px 5px rgba(251, 191, 36, 0.15); border-color: var(--color-gold); }
-  }
-
-  // ── 3D 翻转容器 ────────────────────────────────
-
-  .ac-shop__option-flipper {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    min-height: clamp(140px, 14vw, 220px);
-    transition: transform 0.5s var(--spring);
-    transform-style: preserve-3d;
-    border-radius: 20px;
-  }
-
-  // hover 时翻转 180°
-  .ac-shop__option-card:hover .ac-shop__option-flipper {
-    transform: rotateY(180deg);
-  }
-
-  // ── 通用正/背面样式 ────────────────────────────
-
-  .ac-shop__option-front,
-  .ac-shop__option-back {
-    position: absolute;
-    inset: 0;
+    @include spring-transition((background, border-color, box-shadow, transform));
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 12px;
-    padding: clamp(20px, 2.5vw, 36px) clamp(24px, 3vw, 48px);
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
-    border-radius: 20px;
-  }
+    min-height: clamp(140px, 14vw, 220px);
 
-  // ── 背面（牌背 · 默认可见）────────────────────
+    // hover 高亮：上浮 + 暖粉辉光
+    &:hover {
+      transform: translateY(-4px);
+      box-shadow: var(--elevation-3), 0 0 30px rgba(255, 122, 138, 0.25);
+      border-color: var(--color-primary);
+      background: rgba(255, 245, 240, 0.85);
+    }
 
-  .ac-shop__option-front {
-    background: linear-gradient(135deg, rgba(255, 122, 138, 0.5), rgba(18, 10, 25, 0.75));
-    border: 1px solid rgba(255, 122, 138, 0.1);
+    // 按下微缩
+    &:active {
+      transform: scale(0.97);
+    }
 
-    // 暗金斜纹（casino 风格）
-    &::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: 20px;
-      background:
-        repeating-linear-gradient(
-          45deg,
-          transparent,
-          transparent 20px,
-          rgba(255, 255, 255, 0.015) 20px,
-          rgba(255, 255, 255, 0.015) 21px
-        );
+    // 确认选中 → 金色辉光爆发
+    &.is-confirmed {
       pointer-events: none;
+      transform: scale(1.05);
+      animation: option-confirm-glow 0.3s var(--spring) forwards;
     }
   }
 
-  .ac-shop__option-back-icon {
-    font-size: clamp(36px, 3.5vw, 64px);
-    opacity: 0.7;
-    filter: saturate(0.5);
+  @keyframes option-confirm-glow {
+    0%   { box-shadow: 0 0 0px var(--color-gold); border-color: var(--color-gold); }
+    50%  { box-shadow: 0 0 40px 10px rgba(251, 191, 36, 0.4); border-color: var(--color-gold-light); }
+    100% { box-shadow: 0 0 20px 5px rgba(251, 191, 36, 0.15); border-color: var(--color-gold); }
   }
 
-  .ac-shop__option-back-text {
-    font-size: clamp(13px, 0.9vw, 17px);
-    color: rgba(255, 255, 255, 0.4);
-    letter-spacing: 0.06em;
-    font-weight: 500;
-  }
+  // ── 店内信息内容（始终可见）────────────────────
 
-  // ── 正面（内容 · 翻转后可见）───────────────────
-
-  .ac-shop__option-back {
-    transform: rotateY(180deg);
-    background: linear-gradient(135deg, rgba(30, 16, 40, 0.85), rgba(18, 10, 25, 0.95));
-    border: 1px solid rgba(255, 122, 138, 0.15);
+  .ac-shop__option-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
   }
 
   .ac-shop__option-icon {

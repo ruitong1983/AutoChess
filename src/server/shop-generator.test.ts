@@ -11,9 +11,9 @@ import type { OwnedCardInfo } from '../types/protocol.js';
 import { generateShop, calcCardPrice, calcSellPrice, SHOP_BASE_PRICE, getTodayOptions, getUnlockedShops, generateShopByType, extractCard, fuseCards } from './shop-generator.js';
 
 describe('generateShop', () => {
-  it('生成 5 件商品', () => {
+  it('生成 3 件商品', () => {
     const shop = generateShop(1, 42);
-    assert.strictEqual(shop.length, 5);
+    assert.strictEqual(shop.length, 3);
   });
 
   it('所有数值 2-14 均匀分布（无费用限制）', () => {
@@ -194,7 +194,7 @@ describe('getTodayOptions', () => {
 describe('generateShopByType', () => {
   it('红牌店仅出 ♥♦ 花色', () => {
     const shop = generateShopByType(5, 'red', [], 42);
-    assert.strictEqual(shop.length, 5);
+    assert.strictEqual(shop.length, 3);
     for (const item of shop) {
       assert.ok(item.card.suit === 'heart' || item.card.suit === 'diamond',
         `红牌店不应出现 ${item.card.suit}`);
@@ -267,7 +267,7 @@ describe('generateShopByType', () => {
     }
   });
 
-  it('同花色同点数在 5 件商品中不重复', () => {
+  it('同花色同点数在 3 件商品中不重复', () => {
     for (let seed = 1; seed <= 100; seed++) {
       const shop = generateShopByType(5, 'red', [], seed);
       const keys = new Set<string>();

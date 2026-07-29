@@ -38,7 +38,8 @@
 | 对战 | 离线快照 PvP（真人/Bot），战斗独立 100 血量 |
 | 胜负 | 胜→下一天，败→扣天数 HP，归零 Game Over |
 | 通关 | 存活 10 天 🏆 |
-| 每日事件 | 每天 2 次事件（上午🌅/下午🌇），选店型购物；事件完进入备战夜晚🌙 |
+| 每日事件 | 每天 2 次事件（上午🌅/下午🌇），选店型购物（每次 3 张商品）；事件完进入备战夜晚🌙 |
+| 复现机制 | 所有随机操作使用 `SeededRandom` + `deriveSeed(gameSeed, ...)`，传同一种子可复现整局 |
 
 ## 🚀 开发命令
 
@@ -46,7 +47,7 @@
 npm run dev              # 前端 Vite (端口 3000)
 npm run dev:server       # 后端 Express (端口 3001)
 npm run dev:all          # 前后端同时启动
-npm test                 # 服务端测试（tsx --test，20 个引擎测试）
+npm test                 # 服务端测试（tsx --test，122 个引擎测试）
 npm run test:components  # 前端组件测试（vitest + jsdom，10 个基础测试）
 npm run test:components:watch  # 组件测试监听模式
 npm run test:e2e         # Playwright E2E 测试（13 个，自动启前后端）
@@ -66,10 +67,11 @@ src/
     auth.ts           # 用户认证路由（bcryptjs + JWT）
     db/ac-db.ts       # SQLite 持久化（含 ac_users 表）
     hand-evaluator.ts # 德州牌型判定
-    battle-resolver.ts # 战斗模拟器
-    shop-generator.ts # 商店刷新
+    rng.ts            # 共享确定性随机数生成器（SeededRandom, deriveSeed）
+    battle-resolver.ts # 战斗模拟器（可传入 rng 实现复现）
+    shop-generator.ts # 商店刷新（含 getTodayOptions 多店型选店）
     bot-generator.ts  # Bot 快照生成
-    match-maker.ts    # 快照匹配
+    match-maker.ts    # 快照匹配（可传入 rng 消除随机性）
     snapshot-service.ts # 快照管理
   stores/             # Zustand 状态管理
     useAuthStore.ts   # 认证状态（token 持久化 localStorage）
@@ -87,6 +89,7 @@ src/
     ac-layout/        # 三栏布局容器
     ac-synergy/       # 流派面板（左栏常驻 + 悬停详情 Tooltip）
     ac-hero/          # 英雄选择界面（CatFaceIcon PNG 素材）
+    ac-rank/          # 排行榜弹窗（毛玻璃，ELO 天梯展示）
   hooks/              # 自定义 React Hooks
     useKeyboardShortcuts.ts
     useDragAndDrop.ts
@@ -153,12 +156,15 @@ GamePage (pages/Game.tsx)
    │                             手牌数组始终 length 9，每格独立监听拖放
    │                             battle: AcBattleLoading（英雄头像+HP VS 画面）
    │                                   → AcBattleAnimator（CatFaceIcon 头像区）
-   │                                   → AcBattleSettlement
+   │                                   → settle: AcBattleField（静态阵容）
+   │                                     ├─ 左栏: 胜负公告 + 战斗概览 + [🔍战斗明细/🔄回放] 按钮
+   │                                     └─ 中栏: 点击「战斗明细」卡牌翻转 → 卡背逐卡统计（伤害/治疗/护盾/DoT/X次数）
    │            └─ AcCardSlot ×9  ← 单张卡牌（PNG 图片/文本回退）
    │
    └─ [右栏] AcHandPreview    ← 5 窗口德州牌型判定
              AcBattleResult   ← 胜负结果 + 进入下一天（已废弃，由 Settlement 替代）
              BattleReplay     ← 旧版战斗事件回放（已废弃，由 Animator 替代）
+             AcLeaderboard    ← 天梯排行榜弹窗（Top 100，毛玻璃）
              AcSettingsPanel  ← 设置/快捷键说明
 ```
 

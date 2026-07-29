@@ -28,14 +28,15 @@ function suitToPlural(suit: string): string {
   return map[suit] ?? suit;
 }
 
-/** 先尝试像素卡 URL，失败后回退到 HD */
+/** 先尝试像素卡 URL（带星级），失败后回退到 HD */
 function useCardImageUrl(card: AcCard): [string | null, () => void] {
   const [usePixel, setUsePixel] = useState(true);
   const numStr = numToStr(card.number);
   const suitStr = suitToPlural(card.suit);
+  const rank = card.rank;
   const url = usePixel
-    ? getPixelCardUrl(numStr, suitStr)
-    : getHdCardUrl(numStr, suitStr);
+    ? getPixelCardUrl(numStr, suitStr, rank)
+    : getHdCardUrl(numStr, suitStr, rank);
   const fallback = () => setUsePixel(false);
   return [url, fallback];
 }
@@ -60,13 +61,6 @@ const RANK_CLASS: Record<AcRank, string> = {
   [AcRank.RAINBOW]: 'glow-rainbow ac-card--rank-rainbow',
 };
 
-/** 星级 → 星星颜色 */
-const STAR_COLOR: Record<AcRank, string> = {
-  [AcRank.IRON]: '#888',
-  [AcRank.SILVER]: '#e0e0e0',
-  [AcRank.GOLD]: '#fbbf24',
-  [AcRank.RAINBOW]: '#fbbf24', // 彩虹星级通过 CSS animation 变色
-};
 
 // ─── Props ────────────────────────────────────────────
 
@@ -116,7 +110,6 @@ export function AcCardSlot({
   const numStr = AC_NUMBER_NAMES[card.number] ?? String(card.number);
   const color = SUIT_COLOR[card.suit] ?? '#fff';
   const starCount = card.rank >= 8 ? 4 : card.rank >= 4 ? 3 : card.rank >= 2 ? 2 : 1;
-  const starColor = STAR_COLOR[card.rank] ?? '#fbbf24';
   const isRainbow = card.rank >= AcRank.RAINBOW;
   const showImg = imgLoaded && !imgError;
   const cardRef = useRef<HTMLDivElement>(null);
@@ -197,22 +190,25 @@ export function AcCardSlot({
             onError={handleImgError}
             draggable={false}
           />
-          <div className="ac-card__rank-overlay">
-            <span className={`ac-card__stars${isRainbow ? ' ac-card__stars--rainbow' : ''}`} style={{ color: starColor }}>{'★'.repeat(starCount)}</span>
+          <div className={`ac-card__rank-badge rank-${card.rank}`}>
+            <span className={`ac-card__rank-badge-stars${isRainbow ? ' is-rainbow' : ''}`}>{'★'.repeat(starCount)}</span>
+            <span className={`ac-card__rank-badge-label${isRainbow ? ' is-rainbow' : ''}`}>{AC_RANK_NAMES[card.rank]}</span>
           </div>
         </>
       ) : (
         <>
-          <div className="ac-card__top">
-            <span className={`ac-card__stars${isRainbow ? ' ac-card__stars--rainbow' : ''}`} style={{ color: starColor }}>{'★'.repeat(starCount)}</span>
+          <div className={`ac-card__rank-badge rank-${card.rank}`}>
+            <span className={`ac-card__rank-badge-stars${isRainbow ? ' is-rainbow' : ''}`}>{'★'.repeat(starCount)}</span>
+            <span className={`ac-card__rank-badge-label${isRainbow ? ' is-rainbow' : ''}`}>{AC_RANK_NAMES[card.rank]}</span>
           </div>
           <div className="ac-card__center">
             <div className="ac-card__number" style={{ color }}>{numStr}</div>
             <div className="ac-card__suit" style={{ color }}>{suitSymbol}</div>
           </div>
-          <div className="ac-card__bottom">{AC_RANK_NAMES[card.rank]}</div>
         </>
       )}
+      {/* 镜面光效果 — 卡牌牌面斜向高光反射 */}
+      <div className={`ac-card__shine shine-${card.rank}`} />
     </div>
   );
 }

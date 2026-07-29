@@ -4,7 +4,7 @@
  * 使用拆分的独立组件，三栏 PC 布局，图片卡牌渲染。
  * 游戏引擎层（纯函数）不动，只改表现层。
  */
-import { useEffect, useCallback, useState } from 'react';
+import { useEffect, useCallback, useState, useMemo } from 'react';
 import gsap from 'gsap';
 import type { BattleEvent, StateSnapshot } from '../types/golem.js';
 import { useAutoChessStore, getMaxSlots, findOpenSlot } from '../stores/useAutoChessStore.js';
@@ -14,7 +14,7 @@ import { AcTopBar } from '../components/ac-header/AcTopBar.js';
 import { AcHandBoard } from '../components/ac-board/AcHandBoard.js';
 import { AcShopPanel } from '../components/ac-shop/AcShopPanel.js';
 import { AcBattleLoading } from '../components/ac-battle/AcBattleLoading.js';
-import { AcBattleSettlement } from '../components/ac-battle/AcBattleSettlement.js';
+import { AcBattleSettlement, computePerCardStats } from '../components/ac-battle/AcBattleSettlement.js';
 import { AcBattleAnimator } from '../components/ac-battle/AcBattleAnimator.js';
 import { AcBattleField } from '../components/ac-battle/AcBattleField.js';
 import { AcSynergyPanel } from '../components/ac-synergy/AcSynergyPanel.js';
@@ -35,7 +35,7 @@ import { useCardFlyAnimation, cleanupAllFlyCards } from '../hooks/useCardFlyAnim
 import { spawnGoldFloat } from '../hooks/useGoldFloatAnimation.js';
 import type { OwnedCardInfo, ShopType } from '../types/protocol.js';
 import type { AcCard } from '../types/card.js';
-import { fetchShopOptions, fetchShopGenerate, fetchExtract, fetchFuse, matchOpponent, runBattle, saveSnapshot, updateElo, fetchRankStats } from '../services/api.js';
+import { fetchShopOptions, fetchShopGenerate, fetchExtract, fetchFuse, matchOpponent, runBattle, saveSnapshot, completeGame, fetchRankStats } from '../services/api.js';
 import { gameLogger, formatCard } from '../services/GameLogger.js';
 import { centerPadSlots } from '../utils/padSlots.js';
 import { calcArcY, calcArcScale } from '../utils/animation.js';
@@ -75,6 +75,12 @@ export default function GamePage() {
 
   // ─── 战斗 UI 阶段 ─────────────────────────────
   const [battlePhase, setBattlePhase] = useState<'idle' | 'loading' | 'replaying' | 'settle'>('idle');
+
+  // ─── 战斗回放重播键（force remount AcBattleAnimator）───
+  const [replayKey, setReplayKey] = useState(0);
+
+  // ─── 卡背展示模式（点击"战斗明细"后切换）───────────
+  const [showCardBacks, setShowCardBacks] = useState(false);
 
   // ─── 萃取/融合 状态 ─────────────────────────────
   const [extractResult, setExtractResult] = useState<AcCard[] | null>(null);
@@ -1023,12 +1029,28 @@ export default function GamePage() {
         // 累计 10 胜 → 通关（战斗回放照常播放，结算时展示通关画面）
         if (getState().totalWins >= 10) {
           useAutoChessStore.setState({ isVictory: true });
+          // 整局通关结算 ELO（异步，不影响战斗回放流程）
+          completeGame({
+            playerId: pid,
+            result: 'win',
+            daysSurvived: getState().currentDay,
+            totalWins: getState().totalWins,
+            finalHp: getState().playerHp,
+          }).then(r => getState().setPlayerRank(r)).catch(() => {});
         }
       } else {
         const newHp = getState().playerHp - getState().currentDay;
         if (newHp <= 0) {
           SoundManager.play('phase.gameOver');
           getState().setPhase('gameover'); setBattlePhase('idle');
+          // 整局出局结算 ELO（异步）
+          completeGame({
+            playerId: pid,
+            result: 'loss',
+            daysSurvived: getState().currentDay,
+            totalWins: getState().totalWins,
+            finalHp: 0,
+          }).then(r => getState().setPlayerRank(r)).catch(() => {});
           gameLogger.log('game:gameOver', '游戏结束，HP归零', { day: getState().currentDay, totalWins: getState().totalWins },
             battleResultAfter, gameLogger.captureState(getState));
           return;
@@ -1039,22 +1061,6 @@ export default function GamePage() {
       setBattleEvents(data.battleResult.events);
       setBattleStates(data.battleResult.states);
       setTotalBattleTime(data.battleResult.totalTime);
-
-      // 战斗结算后更新 ELO
-      const isBot = matchData.opponent.isBot ?? false;
-      try {
-        const eloResult = await updateElo({
-          playerId: pid,
-          opponentId: matchData.opponent.playerId ?? '',
-          result: data.battleResult.winner === 'player' ? 'win'
-            : data.battleResult.winner === 'draw' ? 'draw' : 'loss',
-          isBot,
-        });
-        getState().setPlayerRank(eloResult);
-      } catch {
-        // ELO 更新失败不影响游戏流程
-        console.warn('[elo] update failed');
-      }
 
       // 最少显示 1.5s 加载画面
       const elapsed = Date.now() - loadingStart;
@@ -1076,6 +1082,31 @@ export default function GamePage() {
   const handleReplayComplete = useCallback(() => {
     setBattlePhase('settle');
   }, []);
+
+  /** 🔄 重新播放战斗动画 */
+  const handleReplay = useCallback(() => {
+    setShowCardBacks(false);
+    setReplayKey(k => k + 1);
+    setBattlePhase('replaying');
+  }, []);
+
+  /** 📊 计算双方逐卡统计（用于卡背展示） */
+  const playerNonEmptyCards = useMemo(
+    () => store.handCards.filter((c): c is AcCard => c !== null),
+    [store.handCards],
+  );
+  const oppNonEmptyCards = useMemo(
+    () => store.opponent ? store.opponent.handCards.filter((c): c is AcCard => c !== null) : [],
+    [store.opponent],
+  );
+  const playerCardStats = useMemo(
+    () => battleEvents ? computePerCardStats(battleEvents, playerNonEmptyCards, 'player') : [],
+    [battleEvents, playerNonEmptyCards],
+  );
+  const oppCardStats = useMemo(
+    () => battleEvents ? computePerCardStats(battleEvents, oppNonEmptyCards, 'opponent') : [],
+    [battleEvents, oppNonEmptyCards],
+  );
 
   // ─── 游戏操作 ─────────────────────────────────────
 
@@ -1261,19 +1292,38 @@ export default function GamePage() {
       <AcGameLayout
         leftPanel={
           battlePhase === 'settle' && store.battleWinner ? (
-            <AcBattleSettlement
-              winner={(store.battleWinner ?? 'player') as 'player' | 'opponent'}
-              events={battleEvents ?? []}
-              totalTime={totalBattleTime}
-              playerCards={store.handCards}
-              opponentCards={store.opponent?.handCards}
-              day={store.currentDay}
-              totalWins={store.totalWins}
-              isVictory={store.isVictory}
-              eloChange={store.playerRank}
-              onNextDay={safeHandleNextDay}
-              onRestart={() => getState().resetGame()}
-            />
+            <div className="ac-left__settle">
+              {/* 🔍 战斗明细 / 🔄 回放 按钮 */}
+              <div className="ac-left__settle-actions">
+                <button
+                  className={`ac-btn ac-btn--primary ac-btn--md ${showCardBacks ? 'is-active' : ''}`}
+                  onClick={() => setShowCardBacks(v => !v)}
+                  title="点击翻转卡牌查看对战数据明细"
+                >
+                  {showCardBacks ? '♠️ 卡牌正面' : '🔍 战斗明细'}
+                </button>
+                <button
+                  className="ac-btn ac-btn--secondary ac-btn--md"
+                  onClick={handleReplay}
+                  title="重新播放战斗动画"
+                >
+                  🔄 回放
+                </button>
+              </div>
+              <AcBattleSettlement
+                winner={(store.battleWinner ?? 'player') as 'player' | 'opponent'}
+                events={battleEvents ?? []}
+                totalTime={totalBattleTime}
+                playerCards={store.handCards}
+                opponentCards={store.opponent?.handCards}
+                day={store.currentDay}
+                totalWins={store.totalWins}
+                isVictory={store.isVictory}
+                eloChange={store.playerRank}
+                onNextDay={safeHandleNextDay}
+                onRestart={() => getState().resetGame()}
+              />
+            </div>
           ) : (
             <div className="ac-left__inner">
               <div className="ac-left__topbar">
@@ -1337,7 +1387,7 @@ export default function GamePage() {
               </div>
             ) : battlePhase === 'replaying' && store.opponent ? (
               /* ── 战斗回放动画 ────────────────────── */
-              <div className="ac-phase-wrap" key="phase-replaying">
+              <div className="ac-phase-wrap" key={`phase-replaying-${replayKey}`}>
               <AcBattleAnimator
                 opponent={store.opponent}
                 playerCards={store.handCards}
@@ -1363,6 +1413,9 @@ export default function GamePage() {
                 maxHp={300}
                 playerName={playerName}
                 playerHeroId={store.heroId}
+                showCardBacks={showCardBacks}
+                playerCardStats={playerCardStats}
+                opponentCardStats={oppCardStats}
               />
               </div>
             ) : (

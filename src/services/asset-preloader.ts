@@ -28,6 +28,8 @@ const BACK_IMAGES = [
 
 const BASE_HD = '/assets/images/cards';
 const BASE_PIXEL = '/assets/images/cards_extracted';
+const BASE_HD_RANKED = '/assets/images/cards_ranked';
+const BASE_PIXEL_RANKED = '/assets/images/cards_extracted_ranked';
 
 // HD 卡牌路径（52 张 + 6 张牌背）
 const ALL_CARD_PATHS: string[] = [];
@@ -48,8 +50,28 @@ for (const num of NUM_KEYS) {
   }
 }
 
-/** 全部卡牌路径（HD + 像素） */
-const ALL_IMAGE_PATHS = [...ALL_CARD_PATHS, ...PIXEL_CARD_PATHS];
+// HD 星级变体路径（Silver/Gold/Rainbow 共 3 套 × 52 张，Iron 复用原图）
+const HD_RANKED_PATHS: string[] = [];
+for (const num of NUM_KEYS) {
+  for (const suit of SUIT_KEYS) {
+    for (const rank of [2, 4, 8] as const) {
+      HD_RANKED_PATHS.push(`${BASE_HD_RANKED}/${num}_${suit}_r${rank}.png`);
+    }
+  }
+}
+
+// 像素星级变体路径
+const PIXEL_RANKED_PATHS: string[] = [];
+for (const num of NUM_KEYS) {
+  for (const suit of SUIT_KEYS) {
+    for (const rank of [2, 4, 8] as const) {
+      PIXEL_RANKED_PATHS.push(`${BASE_PIXEL_RANKED}/${num}_${suit}_r${rank}.png`);
+    }
+  }
+}
+
+/** 全部卡牌路径（HD + 像素 + 星级变体） */
+const ALL_IMAGE_PATHS = [...ALL_CARD_PATHS, ...PIXEL_CARD_PATHS, ...HD_RANKED_PATHS, ...PIXEL_RANKED_PATHS];
 
 // ─── 预加载（HD + 像素两套资源）───────────────────
 
@@ -80,12 +102,16 @@ export function getCardImageCount(): number {
   return ALL_IMAGE_PATHS.length;
 }
 
-/** 获取像素卡牌 URL */
-export function getPixelCardUrl(num: string, suit: string): string {
-  return `${BASE_PIXEL}/${num}_${suit}.png`;
+/** 获取像素卡牌 URL（rank 可选，指定则返回星级变体） */
+export function getPixelCardUrl(num: string, suit: string, rank?: number): string {
+  const base = rank ? BASE_PIXEL_RANKED : BASE_PIXEL;
+  const suffix = rank ? `_r${rank}` : '';
+  return `${base}/${num}_${suit}${suffix}.png`;
 }
 
-/** 获取 HD 卡牌 URL（fallback） */
-export function getHdCardUrl(num: string, suit: string): string {
-  return `${BASE_HD}/${num}_${suit}.png`;
+/** 获取 HD 卡牌 URL（rank 可选，指定则返回星级变体） */
+export function getHdCardUrl(num: string, suit: string, rank?: number): string {
+  const base = rank ? BASE_HD_RANKED : BASE_HD;
+  const suffix = rank ? `_r${rank}` : '';
+  return `${base}/${num}_${suit}${suffix}.png`;
 }

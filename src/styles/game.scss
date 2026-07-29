@@ -345,6 +345,35 @@
   }
 }
 
+// 🆕 结算面板 — 战斗明细/回放按钮容器
+.ac-left__settle {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 0.6vw, 12px);
+  height: 100%;
+  animation: phase-enter-left 0.3s var(--spring);
+}
+
+.ac-left__settle-actions {
+  display: flex;
+  gap: clamp(6px, 0.5vw, 10px);
+  flex-shrink: 0;
+
+  .ac-btn {
+    flex: 1;
+    font-size: clamp(12px, 0.8vw, 14px);
+    padding: clamp(6px, 0.4vw, 10px) clamp(8px, 0.5vw, 14px);
+    justify-content: center;
+
+    &.is-active {
+      background: var(--color-primary, #ff7a8a);
+      color: #fff;
+      border-color: var(--color-primary, #ff7a8a);
+      box-shadow: 0 0 12px rgba(255, 122, 138, 0.3);
+    }
+  }
+}
+
 // 提示文字
 .ac-hint {
   font-size: var(--font-small);

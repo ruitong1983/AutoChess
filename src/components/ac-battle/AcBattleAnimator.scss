@@ -30,9 +30,11 @@ $cl-error:   #f87171;   // --color-error
   padding: clamp(8px, 0.6vw, 14px);
   height: 100%;
   justify-content: center;
-  overflow: hidden; /* 防止 height:100% + padding 溢出网格行 */
+  overflow-x: hidden;
+  overflow-y: visible; /* 🆕 允许头像区浮字垂直溢出 */
 
   &__hero {
+    position: relative; /* 🆕 头像区浮字定位锚点 */
     display: flex;
     align-items: center;
     gap: 8px;
@@ -61,12 +63,90 @@ $cl-error:   #f87171;   // --color-error
   @include card-row;
 }
 
-// ─── 动画关键帧 ─────────────────────────────────────
+// ─── 🆕 头像区浮动数字动画关键帧 ──────────────────
+// 有益数字从左往左飘，有害数字从右往右飘，随机路径逐步淡化
 
-@keyframes anim-float-up {
-  0%   { opacity: 1; transform: translateY(0) scale(1); }
-  60%  { opacity: 1; transform: translateY(-40px) scale(1.15); }
-  100% { opacity: 0; transform: translateY(-70px) scale(0.85); }
+@keyframes hero-float-left {
+  0%   { opacity: 1; transform: translateY(-50%) translateX(0) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translateY(-50%) translateX(var(--float-x, -50px)) translateY(var(--float-y, -20px)) scale(0.5) rotate(var(--float-rot, -10deg)); }
+}
+
+@keyframes hero-float-right {
+  0%   { opacity: 1; transform: translateY(-50%) translateX(0) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translateY(-50%) translateX(var(--float-x, 50px)) translateY(var(--float-y, -20px)) scale(0.5) rotate(var(--float-rot, 10deg)); }
+}
+
+// ─── 🆕 头像区浮动数字样式 ─────────────────────
+
+.ac-hero-float {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-family: var(--font-pixel-mono, 'VT323', monospace);
+  font-size: clamp(2rem, 3.5vw, 3.5rem);
+  font-weight: 900;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+  line-height: 1;
+  animation-fill-mode: forwards;
+
+  &.is-positive {
+    left: -10px;
+    color: var(--color-battle-heal, #34d399);
+    animation: hero-float-left var(--float-duration, 1.1s) var(--spring) forwards;
+    animation-delay: var(--float-delay, 0s);
+  }
+
+  &.is-negative {
+    right: -10px;
+    color: var(--color-battle-attack, #ff7a8a);
+    animation: hero-float-right var(--float-duration, 1.1s) var(--spring) forwards;
+    animation-delay: var(--float-delay, 0s);
+  }
+
+  /* 护盾吸收 — 数字偏蓝灰 */
+  &.is-shielded {
+    color: #60a5fa;
+    filter: saturate(0.6);
+  }
+
+  /* 合并数字（累加）— 加大加亮 */
+  &.is-batched {
+    font-size: clamp(2.6rem, 4.5vw, 4.5rem);
+    padding: 6px 24px;
+    background: rgba(0,0,0,0.75);
+    border: 2.5px solid currentColor;
+    border-radius: 14px;
+    box-shadow: 0 0 32px currentColor;
+  }
+
+  /* 大伤害/暴击 — 更大更炸 */
+  &.is-critical {
+    font-size: clamp(3.2rem, 5.5vw, 5.5rem);
+    padding: 8px 30px;
+    background: rgba(0,0,0,0.8);
+    border: 3px solid var(--color-gold, #fbbf24);
+    border-radius: 14px;
+    box-shadow:
+      0 0 36px var(--color-gold, #fbbf24),
+      0 0 80px rgba(251, 191, 36, 0.35);
+    z-index: 21;
+  }
+
+  &__icon {
+    font-size: 0.8em;
+  }
+
+  &__value {
+    line-height: 1;
+  }
 }
 
 @keyframes anim-shield-glow {
@@ -104,6 +184,23 @@ $cl-error:   #f87171;   // --color-error
   background: rgba(255, 255, 255, 0.1);
 }
 
+// 按星级区分插槽边框 + 辉光
+.ac-animator__slot[data-rank="2"] {
+  outline: 1px solid rgba(220, 225, 235, 0.5);
+  outline-offset: 1px;
+  box-shadow: 0 1px 4px rgba(120, 60, 60, 0.15), 0 0 0 1px rgba(220, 225, 235, 0.5), 0 0 12px rgba(210, 210, 220, 0.25);
+}
+
+.ac-animator__slot[data-rank="4"] {
+  outline: none;
+  box-shadow: 0 1px 4px rgba(120, 60, 60, 0.15), 0 0 0 1px rgba(251, 191, 36, 0.45), 0 0 10px rgba(251, 191, 36, 0.2);
+}
+
+.ac-animator__slot[data-rank="8"] {
+  outline: none;
+  box-shadow: 0 1px 4px rgba(120, 60, 60, 0.15), 0 0 0 1px rgba(200, 180, 255, 0.45), 0 0 14px rgba(200, 180, 255, 0.2);
+}
+
 /* 🆕 Wind-up 蓄力前摇 — CD 即将转满时卡牌脉冲发光 */
 @keyframes anim-wind-up-pulse {
   0%   { filter: brightness(1) drop-shadow(0 0 0px var(--suit-color, #fff)); }
@@ -121,11 +218,24 @@ $cl-error:   #f87171;   // --color-error
 .ac-animator__slot.is-winding-up {
   animation: anim-wind-up-pulse 0.6s var(--spring) infinite;
 
-  /* ★★★ 以上使用更强蓄力动画 */
-  &[data-rank="4"],
-  &[data-rank="8"] {
+  /* ★★★ 更强蓄力动画 */
+  &[data-rank="4"] {
     animation: anim-wind-up-pulse-strong 0.5s var(--spring) infinite;
   }
+
+  /* ★★★★ 彩虹专属全息蓄力 */
+  &[data-rank="8"] {
+    animation: anim-wind-up-rainbow 0.6s var(--spring) infinite;
+  }
+}
+
+/* ★★★★ 彩虹蓄力 — 四色全息循环脉冲 */
+@keyframes anim-wind-up-rainbow {
+  0%   { filter: brightness(1) drop-shadow(0 0 0px rgba(255, 122, 138, 0)); }
+  25%  { filter: brightness(1.2) drop-shadow(0 0 12px rgba(255, 122, 138, 0.6)); }
+  50%  { filter: brightness(1.35) drop-shadow(0 0 18px rgba(251, 191, 36, 0.6)); }
+  75%  { filter: brightness(1.2) drop-shadow(0 0 12px rgba(52, 211, 153, 0.6)); }
+  100% { filter: brightness(1) drop-shadow(0 0 0px rgba(129, 140, 248, 0)); }
 }
 
 .ac-animator__card-img {
@@ -290,102 +400,7 @@ $cl-error:   #f87171;   // --color-error
   white-space: nowrap;
 }
 
-/* ─── 浮字 ────────────────────────────────────────── */
-
-.ac-animator__float {
-  position: absolute;
-  top: -8px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.65);
-  font-size: clamp(0.7rem, 1vw, 0.95rem);
-  font-weight: 800;
-  color: var(--float-color, #fff);
-  pointer-events: none;
-  z-index: 10;
-  animation: anim-float-up 1.2s var(--spring-slow) forwards;
-  text-shadow: 0 1px 4px rgba(0,0,0,0.6);
-  white-space: nowrap;
-
-  &.type-HEAL { --float-color: var(--color-battle-heal); }
-  &.type-SHIELD { --float-color: var(--color-battle-shield); }
-  &.type-ATTACK { --float-color: var(--color-battle-attack); }
-  &.type-DOT { --float-color: var(--color-battle-dot); }
-
-  /* 🛡️ 护盾吸收 — 伤害打在有盾的目标上，数字变蓝灰色表示被格挡 */
-  &.is-shielded {
-    --float-color: var(--color-battle-shield, #60a5fa);
-    filter: saturate(0.6);
-    &::before {
-      content: '🛡️';
-      font-size: 0.65em;
-      margin-right: 2px;
-    }
-  }
-
-  /* 🎯 命中冲击波 — 浮字出现时扩散的径向圆环（StS 标志性手感） */
-  &::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 16px;
-    height: 16px;
-    margin: -8px 0 0 -8px;
-    border-radius: 50%;
-    background: radial-gradient(circle, var(--float-color, #fff) 0%, transparent 70%);
-    opacity: 0.35;
-    z-index: -1;
-    pointer-events: none;
-    animation: anim-damage-shockwave 0.3s var(--spring) forwards;
-  }
-
-  /* 暴击/合并数字的冲击波放大 */
-  &.is-critical::after,
-  &.is-batched::after {
-    width: 24px;
-    height: 24px;
-    margin: -12px 0 0 -12px;
-    opacity: 0.5;
-  }
-}
-
-.ac-animator__float-icon {
-  font-size: 0.75em;
-}
-
-.ac-animator__float-value {
-  line-height: 1;
-}
-
-/* 🆕 伤害数字合并 — 累加后更大更炸裂 */
-@keyframes anim-batched-float {
-  0%   { opacity: 1; transform: translateX(-50%) translateY(0) scale(0.7); }
-  15%  { opacity: 1; transform: translateX(-50%) translateY(-5px) scale(1.35); }
-  40%  { opacity: 1; transform: translateX(-50%) translateY(-15px) scale(1.2); }
-  70%  { opacity: 0.9; transform: translateX(-50%) translateY(-35px) scale(1.0); }
-  100% { opacity: 0; transform: translateX(-50%) translateY(-60px) scale(0.7); }
-}
-
-.ac-animator__float.is-batched {
-  font-size: clamp(1rem, 1.4vw, 1.4rem);
-  font-weight: 900;
-  padding: 3px 10px;
-  z-index: 11;
-  background: rgba(0, 0, 0, 0.8);
-  border: 1px solid var(--float-color, #fff);
-  box-shadow:
-    0 0 16px var(--float-color, #fff),
-    0 2px 8px rgba(0, 0, 0, 0.5);
-  animation: anim-batched-float 0.9s var(--spring) forwards;
-}
-
-/* ─── 疲劳模式 ────────────────────────────────────── */
+/* ─── 🆕 头像区浮动数字已替换旧 ac-animator__float ──── */
 
 @keyframes anim-fatigue-pulse {
   0%   { opacity: 0.15; }
@@ -393,12 +408,7 @@ $cl-error:   #f87171;   // --color-error
   100% { opacity: 0.15; }
 }
 
-@keyframes anim-fatigue-float {
-  0%   { opacity: 1; transform: translateY(0) scale(1.2); }
-  50%  { opacity: 1; transform: translateY(-20px) scale(1); }
-  100% { opacity: 0; transform: translateY(-50px) scale(0.8); }
-}
-
+/* 🆕 疲劳数字已迁移到双方头像区 → 移除 fatigue-float */
 .ac-animator__fatigue-overlay {
   position: fixed;
   inset: 0;
@@ -417,20 +427,7 @@ $cl-error:   #f87171;   // --color-error
   letter-spacing: 0.1em;
 }
 
-.ac-animator__fatigue-float {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  font-size: clamp(1.8rem, 3vw, 2.8rem);
-  font-weight: 900;
-  color: var(--color-battle-attack);
-  text-shadow: 0 0 16px rgba($cl-attack, 0.8), 0 2px 8px rgba(0, 0, 0, 0.6);
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 60;
-  animation: anim-fatigue-float 1s var(--spring-slow) forwards;
-}
+/* 🆕 疲劳数字已迁移到双方头像区 → 移除 fatigue-float */
 
 /* 🆕 疲劳倒计时 — 进入疲劳前的警告 */
 @keyframes anim-countdown-pulse {
@@ -1101,49 +1098,9 @@ $cl-error:   #f87171;   // --color-error
   50%      { opacity: 1; transform: scale(1.05); }
 }
 
-// 🆕 DOT_TICK 中毒跳伤浮动数字
-.ac-hp-dot-tick {
-  position: absolute;
-  left: 50%;
-  bottom: -6px;
-  transform: translateX(-50%);
-  font-size: clamp(14px, 0.9vw, 20px);
-  font-weight: 900;
-  color: var(--color-battle-dot);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
-  z-index: 15;
-  animation: dot-tick-float 0.9s var(--spring) forwards;
-}
+/* 🆕 DOT_TICK / HOT_TICK 已迁移到头像区 → 移除旧 HP 条浮动 */
+/* ─── 投射物系统 ─────────────────────────────────── */
 
-@keyframes dot-tick-float {
-  0%   { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-  70%  { opacity: 0.8; transform: translateX(-50%) translateY(-24px) scale(1.1); }
-  100% { opacity: 0; transform: translateX(-50%) translateY(-40px) scale(0.7); }
-}
-
-// 🆕 HOT_TICK 缓回跳治疗浮动数字（绿色上飘）
-.ac-hp-hot-tick {
-  position: absolute;
-  left: 30%;
-  top: -6px;
-  transform: translateX(-50%);
-  font-size: clamp(14px, 0.9vw, 20px);
-  font-weight: 900;
-  color: var(--color-battle-heal);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
-  z-index: 15;
-  animation: hot-tick-float 0.9s var(--spring) forwards;
-}
-
-@keyframes hot-tick-float {
-  0%   { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-  70%  { opacity: 0.8; transform: translateX(-50%) translateY(20px) scale(1.1); }
-  100% { opacity: 0; transform: translateX(-50%) translateY(36px) scale(0.7); }
-}
-
-// 🆕 面板中毒跳伤闪烁（轻于直接攻击闪烁）
 @keyframes anim-panel-dot-tick {
   0%   { opacity: 0.3; }
   60%  { opacity: 0.1; }
@@ -1306,21 +1263,40 @@ $cl-error:   #f87171;   // --color-error
   }
 }
 
-/* ─── 卡牌星级辉光 ───────────────────────────────────── */
+/* ─── 卡牌星级辉光（全星级可见，按强度区分）────────────── */
 
 .ac-animator__rank-glow {
   position: absolute;
   inset: -4px;
   border-radius: var(--radius-card, 6px);
   pointer-events: none;
-  z-index: 0;
-  background: linear-gradient(135deg, rgba($cl-gold, 0.15), transparent 50%, rgba($cl-gold, 0.05));
-  box-shadow:
-    0 0 8px rgba($cl-gold, 0.15),
-    inset 0 0 8px rgba($cl-gold, 0.05);
-  animation: anim-glow-pulse 2s var(--spring-slow) infinite;
+  z-index: 1;  /* 放在卡面之上，透出光晕 */
+  /* ★ 默认黑铁：极淡暗光 */
+  opacity: 0.25;
+  background: radial-gradient(ellipse at 50% 50%, rgba(80, 80, 80, 0.12), transparent 70%);
+  box-shadow: 0 0 4px rgba(80, 80, 80, 0.06);
 
+  // ★★ 白银：银白呼吸光晕
+  &--silver {
+    opacity: 0.55;
+    background: radial-gradient(ellipse at 50% 50%, rgba(210, 210, 220, 0.25), transparent 70%);
+    box-shadow: 0 0 12px rgba(210, 210, 220, 0.2);
+    animation: anim-glow-pulse 2.5s var(--spring-slow) infinite;
+  }
+
+  // ★★★ 黄金：金色辉光（原有增强）
+  &--gold {
+    opacity: 0.6;
+    background: linear-gradient(135deg, rgba($cl-gold, 0.15), transparent 50%, rgba($cl-gold, 0.05));
+    box-shadow:
+      0 0 8px rgba($cl-gold, 0.15),
+      inset 0 0 8px rgba($cl-gold, 0.05);
+    animation: anim-glow-pulse 2s var(--spring-slow) infinite;
+  }
+
+  // ★★★★ 彩虹：全息变色辉光
   &--rainbow {
+    opacity: 0.7;
     background: linear-gradient(135deg,
       rgba($cl-error, 0.1), rgba(255, 165, 0, 0.1),
       rgba(255, 255, 0, 0.1), rgba(0, 255, 0, 0.1),
@@ -1341,6 +1317,147 @@ $cl-error:   #f87171;   // --color-error
 @keyframes anim-rainbow-shift {
   0%   { filter: hue-rotate(0deg); }
   100% { filter: hue-rotate(360deg); }
+}
+
+/* ─── 卡牌星级勋章（战斗动画版）──────────────────────── */
+
+.ac-animator__rank-badge {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 12px;
+  pointer-events: none;
+  z-index: 4;
+  white-space: nowrap;
+  animation: anim-badge-in 0.3s var(--spring);
+  /* 半透明底托 */
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+
+  // 按星级区分底色
+  &.rank-1 { background: rgba(80, 80, 80, 0.75); }
+  &.rank-2 { background: rgba(200, 205, 215, 0.85); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); }
+  &.rank-4 { background: rgba(180, 130, 30, 0.8); }
+  &.rank-8 { background: rgba(120, 60, 140, 0.8); }
+
+  &-stars {
+    font-family: var(--font-pixel-mono, 'VT323', monospace);
+    font-size: clamp(10px, 0.7vw, 16px);
+    line-height: 1;
+    color: #fcd34d;
+    text-shadow: 0 0 6px rgba(251, 191, 36, 0.5);
+    animation: anim-star-pop 0.3s var(--pixel-step-3);
+
+    &.is-rainbow {
+      animation: anim-star-rainbow 2s linear infinite;
+    }
+  }
+
+  @keyframes anim-badge-in {
+    0%   { transform: translateX(-50%) scale(0.4) translateY(-4px); opacity: 0; }
+    60%  { transform: translateX(-50%) scale(1.15) translateY(0); opacity: 1; }
+    100% { transform: translateX(-50%) scale(1) translateY(0); opacity: 1; }
+  }
+
+  @keyframes anim-star-pop {
+    0%   { transform: scale(0.5); opacity: 0.3; }
+    50%  { transform: scale(1.3); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  @keyframes anim-star-rainbow {
+    0%   { color: #ff7a8a; }
+    20%  { color: #fbbf24; }
+    40%  { color: #34d399; }
+    60%  { color: #818cf8; }
+    80%  { color: #c084fc; }
+    100% { color: #ff7a8a; }
+  }
+}
+
+/* ─── 卡牌镜面光（战斗动画版）──────────────────────── */
+
+.ac-animator__shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  border-radius: var(--radius-card, 6px);
+  mix-blend-mode: overlay;
+  /* 默认黑铁级 */
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.02) 38%,
+    rgba(255, 255, 255, 0.08) 45%,
+    rgba(255, 255, 255, 0.02) 52%,
+    transparent 62%
+  );
+  background-size: 250% 100%;
+  background-position: 100% 0;
+  transition: background-position 0.5s var(--spring);
+
+  /* hover 扫光（战斗动画中不会 hover，但保留一致） */
+  .ac-animator__slot:hover & {
+    background-position: 0% 0;
+  }
+
+  &.shine-2 {
+    background: linear-gradient(
+      105deg,
+      transparent 20%,
+      rgba(255, 255, 255, 0.06) 30%,
+      rgba(255, 255, 255, 0.25) 42%,
+      rgba(255, 255, 255, 0.06) 52%,
+      transparent 65%
+    );
+    background-size: 300% 100%;
+    animation: anim-silver-shimmer 4s ease-in-out infinite;
+  }
+
+  &.shine-4 {
+    background: linear-gradient(
+      105deg,
+      transparent 25%,
+      rgba(251, 191, 36, 0.04) 35%,
+      rgba(251, 191, 36, 0.14) 44%,
+      rgba(251, 191, 36, 0.04) 53%,
+      transparent 65%
+    );
+    background-size: 250% 100%;
+    background-position: 100% 0;
+  }
+
+  &.shine-8 {
+    background: linear-gradient(
+      105deg,
+      transparent 20%,
+      rgba(255, 122, 138, 0.06) 30%,
+      rgba(251, 191, 36, 0.12) 38%,
+      rgba(52, 211, 153, 0.12) 46%,
+      rgba(129, 140, 248, 0.06) 54%,
+      transparent 66%
+    );
+    background-size: 300% 100%;
+    animation: anim-shine-holo 2.5s linear infinite;
+  }
+}
+
+@keyframes anim-shine-holo {
+  0%   { background-position: 300% 0; }
+  100% { background-position: -100% 0; }
+}
+
+/* ★★ 白银专属 — 金属呼吸扫掠（Animator） */
+@keyframes anim-silver-shimmer {
+  0%   { background-position: 300% 0; }
+  50%  { background-position: -100% 0; }
+  100% { background-position: 300% 0; }
 }
 
 /* ─── 终结技横幅 ─────────────────────────────────────── */
@@ -1391,26 +1508,7 @@ $cl-error:   #f87171;   // --color-error
   }
 }
 
-/* ─── 大伤害浮字（Critical Hit）─────────────────────────── */
-
-.ac-animator__float.is-critical {
-  font-size: clamp(1.1rem, 1.6vw, 1.5rem);
-  background: rgba(0, 0, 0, 0.8);
-  border: 1px solid var(--float-color, #fff);
-  box-shadow:
-    0 0 12px var(--float-color, #fff),
-    0 2px 8px rgba(0, 0, 0, 0.5);
-  animation: anim-critical-float 1s var(--spring) forwards;
-}
-
-@keyframes anim-critical-float {
-  0%   { opacity: 1; transform: translateX(-50%) translateY(0) scale(0.5) rotate(-5deg); }
-  20%  { opacity: 1; transform: translateX(-50%) translateY(-10px) scale(1.4) rotate(3deg); }
-  40%  { opacity: 1; transform: translateX(-50%) translateY(-20px) scale(1.2) rotate(-2deg); }
-  70%  { opacity: 0.9; transform: translateX(-50%) translateY(-40px) scale(1.1) rotate(1deg); }
-  100% { opacity: 0; transform: translateX(-50%) translateY(-70px) scale(0.9) rotate(0deg); }
-}
-
+/* ─── 🆕 大伤害样式已迁移到 .ac-hero-float.is-critical ─*/
 /* ─── 投射物致命一击增强 ─────────────────────────────── */
 
 .ac-projectile.is-kill-shot {
