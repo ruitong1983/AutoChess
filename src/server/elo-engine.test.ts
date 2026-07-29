@@ -1,0 +1,100 @@
+// src/server/elo-engine.test.ts
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  computeEloChange,
+  eloToRank,
+  expectedScore,
+} from './elo-engine.js';
+
+void describe('expectedScore', () => {
+  void it('同分时期望值 0.5', () => {
+    const e = expectedScore(1000, 1000);
+    assert.equal(e, 0.5);
+  });
+  void it('高 400 分时期望约 0.91', () => {
+    const e = expectedScore(1400, 1000);
+    assert(Math.abs(e - 0.909) < 0.01);
+  });
+});
+
+void describe('computeEloChange', () => {
+  void it('同分对战，胜者 +16', () => {
+    const result = computeEloChange(1000, 1000, 'win');
+    assert.equal(result.change, 16);
+    assert.equal(result.newElo, 1016);
+  });
+  void it('同分对战，负者 -16', () => {
+    const result = computeEloChange(1000, 1000, 'loss');
+    assert.equal(result.change, -16);
+    assert.equal(result.newElo, 984);
+  });
+  void it('同分对战，平局 ±0', () => {
+    const result = computeEloChange(1000, 1000, 'draw');
+    assert.equal(result.change, 0);
+  });
+  void it('低分胜高分得更多分', () => {
+    const lowWin = computeEloChange(500, 1000, 'win');
+    const highWin = computeEloChange(1000, 500, 'win');
+    assert(lowWin.change > highWin.change);
+  });
+  void it('Bot 对战 K=16', () => {
+    const result = computeEloChange(100, 0, 'win', true);
+    assert.equal(result.change, 6);
+    assert.equal(result.newElo, 106);
+  });
+  void it('Bot 对战负者扣分较少', () => {
+    const result = computeEloChange(100, 0, 'loss', true);
+    assert.equal(result.change, -10);
+  });
+  void it('不会低于 0', () => {
+    // 极低分 vs 极高对手时 loss change 为 0，不会变负
+    const result = computeEloChange(5, 1000, 'loss');
+    // Math.round 可能返回 -0，用 ! 统一检查
+    assert.ok(!result.change);
+    assert.equal(result.newElo, 5);
+  });
+});
+
+void describe('eloToRank', () => {
+  void it('0 → 青铜 5', () => {
+    const r = eloToRank(0);
+    assert.equal(r.tier, 'BRONZE');
+    assert.equal(r.level, 5);
+  });
+  void it('50 → 青铜 5', () => {
+    const r = eloToRank(50);
+    assert.equal(r.tier, 'BRONZE');
+    assert.equal(r.level, 5);
+  });
+  void it('100 → 青铜 4', () => {
+    const r = eloToRank(100);
+    assert.equal(r.tier, 'BRONZE');
+    assert.equal(r.level, 4);
+  });
+  void it('499 → 青铜 1', () => {
+    const r = eloToRank(499);
+    assert.equal(r.tier, 'BRONZE');
+    assert.equal(r.level, 1);
+  });
+  void it('500 → 白银 5', () => {
+    const r = eloToRank(500);
+    assert.equal(r.tier, 'SILVER');
+    assert.equal(r.level, 5);
+  });
+  void it('1250 → 黄金 3', () => {
+    const r = eloToRank(1250);
+    assert.equal(r.tier, 'GOLD');
+    assert.equal(r.level, 3);
+  });
+  void it('2000 → 传说', () => {
+    const r = eloToRank(2000);
+    assert.equal(r.tier, 'LEGEND');
+    assert.equal(r.level, 1);
+  });
+  void it('2500 → 传说', () => {
+    const r = eloToRank(2500);
+    assert.equal(r.tier, 'LEGEND');
+    assert.equal(r.level, 1);
+  });
+});

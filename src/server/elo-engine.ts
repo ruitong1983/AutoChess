@@ -1,0 +1,89 @@
+// src/server/elo-engine.ts
+
+export type RankTier = 'BRONZE' | 'SILVER' | 'GOLD' | 'DIAMOND' | 'LEGEND';
+
+export const TIER_CONFIG: Record<RankTier, { min: number; levels: number }> = {
+  BRONZE:   { min: 0,    levels: 5 },
+  SILVER:   { min: 500,  levels: 5 },
+  GOLD:     { min: 1000, levels: 5 },
+  DIAMOND:  { min: 1500, levels: 5 },
+  LEGEND:   { min: 2000, levels: 1 },
+};
+
+export const TIER_NAMES: Record<RankTier, string> = {
+  BRONZE:   '青铜',
+  SILVER:   '白银',
+  GOLD:     '黄金',
+  DIAMOND:  '钻石',
+  LEGEND:   '传说',
+};
+
+export interface RankInfo {
+  elo: number;
+  tier: RankTier;
+  level: number;
+}
+
+export interface EloChangeResult {
+  oldElo: number;
+  newElo: number;
+  change: number;
+}
+
+/**
+ * 根据 ELO 计算期望胜率
+ * E_A = 1 / (1 + 10^((R_B - R_A) / 400))
+ */
+export function expectedScore(playerElo: number, opponentElo: number): number {
+  return 1 / (1 + Math.pow(10, (opponentElo - playerElo) / 400));
+}
+
+/**
+ * 计算 ELO 变动
+ * R' = R + K × (S - E)
+ * K = 32（标准），对战 Bot 时 K = 16
+ * result: 1=胜, 0.5=平, 0=负
+ * 返回值四舍五入到最接近的整数
+ */
+export function computeEloChange(
+  playerElo: number,
+  opponentElo: number,
+  result: 'win' | 'loss' | 'draw',
+  isBot: boolean = false,
+): EloChangeResult {
+  const k = isBot ? 16 : 32;
+  const s = result === 'win' ? 1 : result === 'draw' ? 0.5 : 0;
+  const e = expectedScore(playerElo, opponentElo);
+  const change = Math.round(k * (s - e));
+  const newElo = Math.max(0, playerElo + change); // 不低于 0
+  return { oldElo: playerElo, newElo, change };
+}
+
+/**
+ * ELO → 段位 + 子段
+ * 青铜 5: 0-99, 青铜 4: 100-199, …, 传说: 2000+
+ */
+export function eloToRank(elo: number): RankInfo {
+  if (elo >= TIER_CONFIG.LEGEND.min) {
+    return { elo, tier: 'LEGEND', level: 1 };
+  }
+  for (const tier of ['DIAMOND', 'GOLD', 'SILVER', 'BRONZE'] as RankTier[]) {
+    const config = TIER_CONFIG[tier];
+    if (elo >= config.min) {
+      const offset = elo - config.min;
+      const level = Math.max(1, config.levels - Math.floor(offset / 100));
+      return { elo, tier, level: Math.min(config.levels, level) };
+    }
+  }
+  return { elo, tier: 'BRONZE', level: 5 };
+}
+
+/**
+ * 段位显示文本
+ * e.g. "黄金 3", "传说", "青铜 5"
+ */
+export function eloToDisplay(rank: RankInfo): string {
+  const name = TIER_NAMES[rank.tier];
+  if (rank.tier === 'LEGEND') return name;
+  return `${name} ${rank.level}`;
+}
