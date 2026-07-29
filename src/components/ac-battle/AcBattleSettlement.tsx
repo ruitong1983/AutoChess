@@ -27,7 +27,16 @@ export interface AcBattleSettlementProps {
   day: number;
   totalWins: number;
   isVictory: boolean;
+  /** ELO 变动（选填，用于结算面板展示） */
+  eloChange?: {
+    oldElo: number;
+    newElo: number;
+    change: number;
+    tier: string;
+    level: number;
+  } | null;
   onNextDay: () => void;
+  onRestart?: () => void;
 }
 
 // ─── 常量 ──────────────────────────────────────
@@ -213,7 +222,9 @@ export function AcBattleSettlement({
   day,
   totalWins,
   isVictory,
+  eloChange,
   onNextDay,
+  onRestart,
 }: AcBattleSettlementProps) {
   const isWin = winner === 'player';
   const rawStats = useMemo(() => computeStats(events), [events]);
@@ -224,9 +235,10 @@ export function AcBattleSettlement({
   // ─── 逐卡统计 ─────────────────
   const playerNonEmpty = useMemo(() => playerCards.filter((c): c is AcCard => c !== null), [playerCards]);
   const playerRecords = useMemo(() => computePerCardStats(events, playerNonEmpty, 'player'), [events, playerNonEmpty]);
+  const oppNonEmpty = useMemo(() => opponentCards ? opponentCards.filter((c): c is AcCard => c !== null) : [], [opponentCards]);
   const oppRecords = useMemo(
-    () => opponentCards ? computePerCardStats(events, opponentCards, 'opponent') : [],
-    [events, opponentCards],
+    () => computePerCardStats(events, oppNonEmpty, 'opponent'),
+    [events, oppNonEmpty],
   );
 
   // ─── GSAP 数字滚动 ────────────
@@ -280,6 +292,21 @@ export function AcBattleSettlement({
         <div className="ac-battle-settlement__time">
           战斗时长: {totalTime.toFixed(1)}s
         </div>
+
+        {/* ── ELO 变动 ────────────────────────────── */}
+        {eloChange && (
+          <div className={`ac-settlement__elo ${eloChange.change >= 0 ? 'is-up' : 'is-down'}`}>
+            <span className="ac-settlement__elo-label">
+              {eloChange.change >= 0 ? '▲' : '▼'}
+            </span>
+            <span className="ac-settlement__elo-value">
+              {eloChange.change >= 0 ? '+' : ''}{eloChange.change}
+            </span>
+            <span className="ac-settlement__elo-detail">
+              {eloChange.oldElo} → {eloChange.newElo}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* ── 战斗统计概览 ────────────────────────── */}
@@ -363,6 +390,14 @@ export function AcBattleSettlement({
         <div className="ac-battle-settlement__final">
           <h2>🏆 通关！</h2>
           <p>累计 {totalWins} 胜！你在第 {day} 天完成了挑战</p>
+          {onRestart && (
+            <button
+              className="ac-btn ac-btn--primary ac-btn--lg ac-battle-settlement__btn"
+              onClick={onRestart}
+            >
+              继续 →
+            </button>
+          )}
         </div>
       ) : (
         <button

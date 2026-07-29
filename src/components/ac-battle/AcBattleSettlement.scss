@@ -295,4 +295,42 @@
   &__btn {
     animation: settlement-enter 0.4s var(--spring) 160ms both;
   }
+
+  // ─── ELO 变动 ──────────────────────────────────
+  &__elo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border-radius: 10px;
+    font-family: var(--font-pixel-mono);
+    font-size: 16px;
+    animation: settlement-enter 0.35s var(--spring) 40ms both;
+
+    &.is-up {
+      color: var(--color-success);
+      background: rgba(52, 211, 153, 0.1);
+    }
+
+    &.is-down {
+      color: var(--color-error);
+      background: rgba(232, 104, 104, 0.1);
+    }
+  }
+
+  &__elo-label {
+    font-size: 18px;
+    line-height: 1;
+  }
+
+  &__elo-value {
+    font-weight: 700;
+    font-size: 18px;
+  }
+
+  &__elo-detail {
+    font-size: 13px;
+    opacity: 0.6;
+    margin-left: 4px;
+  }
 }

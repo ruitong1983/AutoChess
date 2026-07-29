@@ -35,11 +35,12 @@ import { useCardFlyAnimation, cleanupAllFlyCards } from '../hooks/useCardFlyAnim
 import { spawnGoldFloat } from '../hooks/useGoldFloatAnimation.js';
 import type { OwnedCardInfo, ShopType } from '../types/protocol.js';
 import type { AcCard } from '../types/card.js';
-import { fetchShopOptions, fetchShopGenerate, fetchExtract, fetchFuse, matchOpponent, runBattle } from '../services/api.js';
+import { fetchShopOptions, fetchShopGenerate, fetchExtract, fetchFuse, matchOpponent, runBattle, saveSnapshot, updateElo, fetchRankStats } from '../services/api.js';
 import { gameLogger, formatCard } from '../services/GameLogger.js';
 import { centerPadSlots } from '../utils/padSlots.js';
 import { calcArcY, calcArcScale } from '../utils/animation.js';
 import { AcHeroSelect } from '../components/ac-hero/AcHeroSelect.js';
+import { AcLeaderboard } from '../components/ac-rank/AcLeaderboard.js';
 import { HEROES } from '../config/heroes.js';
 import '../styles/game.scss';
 
@@ -48,6 +49,24 @@ export default function GamePage() {
   const getState = useAutoChessStore.getState;
   const authUser = useAuthStore(s => s.user);
   const playerName = authUser?.username ?? '玩家';
+  const pid = authUser?.id ?? authUser?.username ?? 'anonymous';
+
+  // 加载玩家天梯信息
+  useEffect(() => {
+    fetchRankStats(pid)
+      .then(stats => {
+        getState().setPlayerRank({
+          oldElo: stats.elo,
+          newElo: stats.elo,
+          change: 0,
+          tier: stats.tier,
+          level: stats.level,
+        });
+      })
+      .catch(() => {
+        // 首次游玩，还没有 ELO 记录，忽略
+      });
+  }, []);
 
   // ─── 战斗回放状态 ──────────────────────────────
   const [battleEvents, setBattleEvents] = useState<BattleEvent[] | null>(null);
@@ -64,6 +83,9 @@ export default function GamePage() {
 
   // ─── 商店/仓库视图切换 ────────────────────────────
   const [showWarehouse, setShowWarehouse] = useState(false);
+
+  // ─── 排行榜弹窗状态 ────────────────────────────
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
 
   // ─── 仓库拖拽状态（手牌→仓库）────────────────────
   const [warehouseDragOver, setWarehouseDragOver] = useState(false);
@@ -661,7 +683,7 @@ export default function GamePage() {
   const handleFetchShopOptions = useCallback(async (day: number, eventIndex: number = 0) => {
     const fetchBefore = gameLogger.captureState(getState);
     try {
-      const data = await fetchShopOptions(day, eventIndex);
+      const data = await fetchShopOptions(day, eventIndex, getState().gameSeed);
       getState().setShopOptions(data.options);
       gameLogger.log('game:fetchOptions', `获取第${day}天商店选项`, { day, eventIndex, options: data.options },
         fetchBefore, gameLogger.captureState(getState));
@@ -694,7 +716,9 @@ export default function GamePage() {
       return;
     }
     try {
-      const data = await fetchShopGenerate(s.currentDay, type, getOwnedCards());
+      // eventsRemaining=2 → eventIndex=0(上午), eventsRemaining=1 → eventIndex=1(下午)
+      const eventIndex = 2 - s.eventsRemaining;
+      const data = await fetchShopGenerate(s.currentDay, type, getOwnedCards(), undefined, getState().gameSeed, eventIndex);
       getState().setShopItems(data.items);
       getState().setPhase('shop');
       gameLogger.log('shop:selectType', `选择 ${type} 店，生成商品`, { shopType: type, items: data.items.map(i => formatCard(i.card)) },
@@ -716,7 +740,8 @@ export default function GamePage() {
     getState().setGold(s.gold - 2);
     getState().setHasRefreshedToday(true);
     try {
-      const data = await fetchShopGenerate(s.currentDay, s.shopType, getOwnedCards(), true);
+      const eventIndex = 2 - s.eventsRemaining;
+      const data = await fetchShopGenerate(s.currentDay, s.shopType, getOwnedCards(), true, s.gameSeed, eventIndex);
       getState().setShopItems(data.items);
       gameLogger.log('shop:refresh', '刷新商店', { goldCost: 2, newItems: data.items.map(i => formatCard(i.card)) },
         refreshBefore, gameLogger.captureState(getState));
@@ -737,9 +762,11 @@ export default function GamePage() {
     const nextPhase = s.eventsRemaining - 1 <= 0 ? 'preparation' : 'shop-choice';
     const nextEventsRemaining = s.eventsRemaining - 1;
     s.leaveShop();
-    // 进入备战 → 不播 BGM（prepare 用 SFX 就行）
+    // 进入备战 → 自动存档 + 不播 BGM（prepare 用 SFX 就行）
     if (nextPhase === 'preparation') {
       SoundManager.stopBGM();
+      // 异步存档，不阻塞 UI
+      s.saveToServer().catch(() => {});
     } else {
       // 还有剩余事件 → 为下一事件（下午）获取新选项
       const nextEventIndex = 2 - nextEventsRemaining; // 上午=0, 下午=1
@@ -935,9 +962,11 @@ export default function GamePage() {
 
     try {
       // 第一步：匹配对手
+      const gs = getState();
       const matchData = await matchOpponent({
-        playerId: 'p_' + Date.now(),
-        day: getState().currentDay,
+        playerId: pid,
+        day: gs.currentDay,
+        gameSeed: gs.gameSeed,
       });
       getState().setOpponent(matchData.opponent);
 
@@ -946,15 +975,28 @@ export default function GamePage() {
         { opponent: { heroName: matchData.opponent.heroName, day: matchData.opponent.day, isBot: matchData.opponent.isBot } },
         battleBefore, matchAfter);
 
+      // 保存快照：匹配成功后记录玩家当前阵容（不阻塞战斗）
+      saveSnapshot({
+        playerId: pid,
+        playerName: playerName,
+        day: gs.currentDay,
+        handCards: gs.handCards.filter((c): c is AcCard => c !== null),
+        warehouseCards: gs.warehouseCards,
+        heroId: gs.heroId,
+      }).catch(err => {
+        gameLogger.log('error:snapshot', `快照保存失败: ${err instanceof Error ? err.message : String(err)}`, {}, matchAfter, gameLogger.captureState(getState));
+      });
+
       // 第二步：立即开战（居中补齐对手手牌到 9 槽，与棋盘解锁布局一致）
-      const handCards = getState().handCards;
+      const handCards = gs.handCards;
       const oppMaxSlots = getMaxSlots(matchData.opponent.day);
       const opponentCards = centerPadSlots(matchData.opponent.handCards, oppMaxSlots);
       const data = await runBattle({
         playerCards: handCards,
         opponentCards,
-        playerHeroId: getState().heroId,
+        playerHeroId: gs.heroId,
         opponentHeroId: matchData.opponent.heroId,
+        gameSeed: gs.gameSeed,
       });
       getState().setBattleResult(
         data.battleResult.winner,
@@ -996,6 +1038,22 @@ export default function GamePage() {
       setBattleEvents(data.battleResult.events);
       setBattleStates(data.battleResult.states);
       setTotalBattleTime(data.battleResult.totalTime);
+
+      // 战斗结算后更新 ELO
+      const isBot = matchData.opponent.isBot ?? false;
+      try {
+        const eloResult = await updateElo({
+          playerId: pid,
+          opponentId: matchData.opponent.playerId ?? '',
+          result: data.battleResult.winner === 'player' ? 'win'
+            : data.battleResult.winner === 'draw' ? 'draw' : 'loss',
+          isBot,
+        });
+        getState().setPlayerRank(eloResult);
+      } catch {
+        // ELO 更新失败不影响游戏流程
+        console.warn('[elo] update failed');
+      }
 
       // 最少显示 1.5s 加载画面
       const elapsed = Date.now() - loadingStart;
@@ -1100,6 +1158,8 @@ export default function GamePage() {
     gameLogger.log('game:advanceDay', `进入第 ${getState().currentDay} 天`,
       { fromDay, toDay: getState().currentDay, newGold: getState().gold },
       nextDayBefore, afterAdvance);
+    // 新一天自动存档
+    getState().saveToServer().catch(() => {});
     try {
       await handleFetchShopOptions(getState().currentDay);
     } catch (err) {
@@ -1209,7 +1269,9 @@ export default function GamePage() {
               day={store.currentDay}
               totalWins={store.totalWins}
               isVictory={store.isVictory}
+              eloChange={store.playerRank}
               onNextDay={safeHandleNextDay}
+              onRestart={() => getState().resetGame()}
             />
           ) : (
             <div className="ac-left__inner">
@@ -1219,6 +1281,12 @@ export default function GamePage() {
                   hp={store.playerHp}
                   gold={store.gold}
                   totalWins={store.totalWins}
+                  playerRank={store.playerRank ? {
+                    elo: store.playerRank.newElo,
+                    tier: store.playerRank.tier,
+                    level: store.playerRank.level,
+                  } : null}
+                  onOpenLeaderboard={() => setShowLeaderboard(true)}
                 />
               </div>
 
@@ -1471,6 +1539,14 @@ export default function GamePage() {
         <div className="ac-pause-overlay">
           <span className="ac-pause-overlay__text">⏸ 已暂停</span>
         </div>
+      )}
+
+      {/* 排行榜弹窗 */}
+      {showLeaderboard && (
+        <AcLeaderboard
+          playerId={pid}
+          onClose={() => setShowLeaderboard(false)}
+        />
       )}
     </>
   );
