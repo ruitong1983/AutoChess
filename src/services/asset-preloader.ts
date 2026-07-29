@@ -97,7 +97,7 @@ export function preloadCardImages(): Promise<void> {
   return Promise.all(batches).then(() => {});
 }
 
-/** 获取预加载的图片总数（HD + 像素） */
+/** 获取预加载的图片总数（HD + 像素 + 星级变体） */
 export function getCardImageCount(): number {
   return ALL_IMAGE_PATHS.length;
 }

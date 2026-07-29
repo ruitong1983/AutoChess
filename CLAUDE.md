@@ -56,6 +56,8 @@ npm run build            # 构建前端（tsc + vite build）
 npm run verify-all       # 完整验证管道（typecheck → build → test → components）
 npm run verify-all:e2e   # 含 E2E 的全量验证（提交前推荐）
 npm run verify-all:quick # 快速模式（跳过 build）
+npm run generate:cards   # 生成 4 星级卡牌变体（Sharp + SVG 边框合成）
+npm run generate:cards:samples # 5 张样卡预览模式
 ```
 
 ## 📁 目录结构
@@ -113,7 +115,11 @@ e2e/                  # Playwright E2E 测试
   helpers.ts         # 测试工具函数
 scripts/              # 工具脚本
   verify-all.mjs     # 全局验证管道（typecheck → build → test → components → e2e）
+  generate-ranked-cards.mjs # 4 星级卡牌变体生成（Sharp + SVG 边框合成）
 public/assets/images/cards/  # 卡牌 PNG 素材（53 张）
+public/assets/images/cards_extracted/  # 像素卡牌 PNG 素材（52 张）
+public/assets/images/cards_ranked/  # 4 星级 HD 卡牌变体（208 张）
+public/assets/images/cards_extracted_ranked/  # 4 星级像素卡牌变体
 public/assets/images/CatFaceIcons/  # 英雄猫脸头像 PNG（43 张）
 docs/                 # 设计文档
 ```
