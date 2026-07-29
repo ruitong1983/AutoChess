@@ -10,6 +10,7 @@ import type { SynergyState } from '../types/synergy.js';
 import { calculateSynergies } from '../server/synergy-engine.js';
 import { AcRank, AcSuit } from '../types/card.js';
 import type { HeroId } from '../types/card.js';
+import type { UpdateEloResponse } from '../services/api.js';
 import { gameLogger, formatCard } from '../services/GameLogger.js';
 
 // ─── 状态类型 ────────────────────────────────────────
@@ -22,6 +23,9 @@ export interface AutoChessState {
   isVictory: boolean;
   totalWins: number;
   hasSave: boolean;
+
+  /** 全局游戏种子（用于确定性复现） */
+  gameSeed: number;
 
   /** 固定 9 槽，null = 空位 */
   handCards: HandCard[];
@@ -61,6 +65,9 @@ export interface AutoChessState {
   /** 当前激活的流派状态 */
   activeSynergies: SynergyState[];
 
+  /** 玩家段位信息（更新 ELO 后设置） */
+  playerRank: UpdateEloResponse | null;
+
   // Actions
   resetGame: () => void;
   setHandCards: (cards: HandCard[]) => void;
@@ -89,6 +96,9 @@ export interface AutoChessState {
   /** 剑客猫：每胜一场为所有未满星♠牌累积 +1 bonusAttack */
   applySamuraiBattleBonus: () => void;
 
+  /** 设置玩家段位信息 */
+  setPlayerRank: (rank: UpdateEloResponse | null) => void;
+
   // 合成
   setShopType: (type: ShopType | null) => void;
   setHasRefreshedToday: (val: boolean) => void;
@@ -115,6 +125,10 @@ export interface AutoChessState {
   // 存档
   saveToLocal: () => void;
   loadFromLocal: () => boolean;
+  /** 存档到服务端 */
+  saveToServer: () => Promise<void>;
+  /** 从服务端读档 */
+  loadFromServer: (playerId: string) => Promise<boolean>;
 }
 
 /** 手牌中非空卡牌数量 */
@@ -174,6 +188,7 @@ const INITIAL_STATE = {
   shopType: null as ShopType | null,
   hasRefreshedToday: false,
   shopOptions: null as [ShopType, ShopType] | null,
+  gameSeed: (Date.now() >>> 0),
   opponent: null as AcSnapshot | null,
   battleWinner: null as 'player' | 'opponent' | 'draw' | null,
   battleRounds: 0,
@@ -187,6 +202,7 @@ const INITIAL_STATE = {
   selectedHandIdx: null as number | null,
   heroId: null as HeroId,
   activeSynergies: [] as SynergyState[],
+  playerRank: null as UpdateEloResponse | null,
 };
 
 const SAVE_KEY = 'ac_save_data';
@@ -199,7 +215,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
   resetGame: () => {
     const logBefore = gameLogger.captureState(get);
     localStorage.removeItem(SAVE_KEY);
-    set({ ...INITIAL_STATE, handCards: Array(9).fill(null) as HandCard[] });
+    set({ ...INITIAL_STATE, handCards: Array(9).fill(null) as HandCard[], gameSeed: (Date.now() >>> 0) });
     gameLogger.log(
       'game:reset',
       '重置游戏',
@@ -457,6 +473,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
   setToast: (toast) => set({ toast }),
   setSelectedHandIdx: (idx) => set({ selectedHandIdx: idx }),
   setHeroId: (id) => set({ heroId: id }),
+  setPlayerRank: (rank) => set({ playerRank: rank }),
 
   applySamuraiBattleBonus: () => {
     const { handCards, warehouseCards } = get();
@@ -637,6 +654,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       battleRounds: 0,
       battlePlayerHp: 300,
       battleOpponentHp: 300,
+      // playerRank 保留不变
     });
   },
 
@@ -646,8 +664,8 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
   },
 
   saveToLocal: () => {
-    const { currentDay, playerHp, gold, isAlive, totalWins, handCards, warehouseCards, shopType, hasRefreshedToday, heroId } = get();
-    const data = { currentDay, playerHp, gold, isAlive, totalWins, handCards, warehouseCards, shopType, hasRefreshedToday, heroId };
+    const { currentDay, playerHp, gold, isAlive, totalWins, handCards, warehouseCards, shopType, hasRefreshedToday, heroId, gameSeed } = get();
+    const data = { currentDay, playerHp, gold, isAlive, totalWins, handCards, warehouseCards, shopType, hasRefreshedToday, heroId, gameSeed };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     set({ hasSave: true });
   },
@@ -687,6 +705,45 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
         shopType: data.shopType ?? null,
         hasRefreshedToday: data.hasRefreshedToday ?? false,
         heroId: data.heroId ?? null,
+        gameSeed: data.gameSeed ?? (Date.now() >>> 0),
+        hasSave: true,
+        phase: 'shop-choice' as AutoChessState['phase'],
+        selectedHandIdx: null,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  saveToServer: async () => {
+    const { currentDay, playerHp, gold, handCards, warehouseCards } = get();
+    try {
+      const { saveGame } = await import('../services/api.js');
+      // playerId 先从 localStorage 取 token
+      const token = localStorage.getItem('ac_token');
+      const playerId = token ? JSON.parse(atob(token.split('.')[1])).id ?? 'anonymous' : 'anonymous';
+      await saveGame({ playerId, currentDay, playerHp, gold, handCards, warehouseCards });
+      set({ hasSave: true });
+    } catch (err) {
+      console.warn('[save] 服务端存档失败，降级到 localStorage', err);
+      get().saveToLocal();
+    }
+  },
+
+  loadFromServer: async (playerId: string) => {
+    try {
+      const { loadGame } = await import('../services/api.js');
+      const data = await loadGame(playerId);
+      // 保证 9 槽
+      const loadedHand: HandCard[] = data.handCards ?? [];
+      const handCards: HandCard[] = Array.from({ length: 9 }, (_, i) => loadedHand[i] ?? null);
+      set({
+        currentDay: data.currentDay,
+        playerHp: data.playerHp,
+        gold: data.gold,
+        handCards,
+        warehouseCards: data.warehouseCards ?? [],
         hasSave: true,
         phase: 'shop-choice' as AutoChessState['phase'],
         selectedHandIdx: null,
