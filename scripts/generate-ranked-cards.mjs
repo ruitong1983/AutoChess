@@ -121,6 +121,11 @@ async function generateRankVariant(srcPath, outPath, rank, cfg) {
     rainbowBorderWidth: rbw, rainbowBorderOpacity: rOpacity,
   } = cfg;
 
+  // 增量生成：已存在的文件跳过（仅输出目录无变化时）
+  if (existsSync(outPath)) {
+    return;
+  }
+
   if (rank === 1) {
     // ★ Iron: 直接复制原图
     copyFileSync(srcPath, outPath);

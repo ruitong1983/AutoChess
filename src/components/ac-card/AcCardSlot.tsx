@@ -28,17 +28,43 @@ function suitToPlural(suit: string): string {
   return map[suit] ?? suit;
 }
 
-/** 先尝试像素卡 URL（带星级），失败后回退到 HD */
-function useCardImageUrl(card: AcCard): [string | null, () => void] {
-  const [usePixel, setUsePixel] = useState(true);
+/**
+ * 卡牌图片 URL 状态机：pixel_ranked → pixel → hd → 文本
+ *
+ * 回退链：
+ *   1. 像素卡 + 星级边框（首选）
+ *   2. 像素卡 + 无边框（星级边框加载失败时降级）
+ *   3. HD 卡 + 无边框（像素卡不可用时降级）
+ *   4. 文本渲染（全部失败）
+ */
+function useCardImageUrl(card: AcCard): {
+  cardImageUrl: string | null;
+  onImageError: () => void;
+  exhausted: boolean;
+} {
+  const [fallbackLevel, setFallbackLevel] = useState(0);
+  // 0 = pixel_ranked, 1 = pixel, 2 = hd
   const numStr = numToStr(card.number);
   const suitStr = suitToPlural(card.suit);
-  const rank = card.rank;
-  const url = usePixel
-    ? getPixelCardUrl(numStr, suitStr, rank)
-    : getHdCardUrl(numStr, suitStr, rank);
-  const fallback = () => setUsePixel(false);
-  return [url, fallback];
+
+  let cardImageUrl: string | null = null;
+  switch (fallbackLevel) {
+    case 0:
+      cardImageUrl = getPixelCardUrl(numStr, suitStr, card.rank);
+      break;
+    case 1:
+      cardImageUrl = getPixelCardUrl(numStr, suitStr);
+      break;
+    case 2:
+      cardImageUrl = getHdCardUrl(numStr, suitStr);
+      break;
+  }
+
+  const onImageError = useCallback(() => {
+    setFallbackLevel(prev => (prev < 2 ? prev + 1 : prev));
+  }, []);
+
+  return { cardImageUrl, onImageError, exhausted: fallbackLevel >= 2 };
 }
 
 // ─── 常量 ────────────────────────────────────────────
@@ -103,15 +129,14 @@ export function AcCardSlot({
   selling, landing, fusionMaterial, fusionResult,
 }: AcCardSlotProps) {
   const [imgLoaded, setImgLoaded] = useState(true);
-  const [imgError, setImgError] = useState(false);
-  const [cardImageUrl, fallbackToHd] = useCardImageUrl(card);
+  const { cardImageUrl, onImageError, exhausted } = useCardImageUrl(card);
 
   const suitSymbol = SUIT_SYMBOL[card.suit] ?? '?';
   const numStr = AC_NUMBER_NAMES[card.number] ?? String(card.number);
   const color = SUIT_COLOR[card.suit] ?? '#fff';
   const starCount = card.rank >= 8 ? 4 : card.rank >= 4 ? 3 : card.rank >= 2 ? 2 : 1;
   const isRainbow = card.rank >= AcRank.RAINBOW;
-  const showImg = imgLoaded && !imgError;
+  const showImg = imgLoaded && !exhausted;
   const cardRef = useRef<HTMLDivElement>(null);
 
   // ── 星级粒子效果 ─────────────────────────────────────
@@ -123,15 +148,11 @@ export function AcCardSlot({
     return () => { rankParticleSystem.destroyParticles(el); };
   }, [card.rank]);
 
-  // ── 右键处理 ─────────────────────────────────────────
-  // ── 图片加载失败 → 回退到 HD，再失败则走文本模式 ──
+  // ── 图片加载失败 → 按状态机降级（ranked→unranked→HD→文本）──
+  const handleImgLoad = useCallback(() => setImgLoaded(true), []);
   const handleImgError = useCallback(() => {
-    if (cardImageUrl?.includes('cards_extracted')) {
-      fallbackToHd();
-    } else {
-      setImgError(true);
-    }
-  }, [cardImageUrl, fallbackToHd]);
+    onImageError();
+  }, [onImageError]);
 
   // ── 右键处理 ─────────────────────────────────────────
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
@@ -186,7 +207,7 @@ export function AcCardSlot({
             src={cardImageUrl}
             alt={`${numStr}${suitSymbol}`}
             className="ac-card__image"
-            onLoad={() => setImgLoaded(true)}
+            onLoad={handleImgLoad}
             onError={handleImgError}
             draggable={false}
           />

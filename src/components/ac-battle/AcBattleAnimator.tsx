@@ -333,11 +333,6 @@ function suitToPlural(suit: string): string {
   return map[suit] ?? suit;
 }
 
-/** 通过 asset-preloader 获取 HD 卡牌 URL（与 AcCardSlot 共享同一套映射，带上星级） */
-function getCardImageUrl(card: AcCard): string {
-  return getHdCardUrl(numToStr(card.number), suitToPlural(card.suit), card.rank);
-}
-
 function AnimatedCardSlot({
   card,
   currentTime,
@@ -349,8 +344,12 @@ function AnimatedCardSlot({
   hasBurnRing: boolean;
   side: 'player' | 'opponent';
 }) {
-  // 🖼️ 三态图片加载：loading → loaded → error（防止 60fps 重渲染下假阳性 onError）
-  const [imgStatus, setImgStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
+  // 🖼️ 图片加载状态机: 0=HD_ranked → 1=HD_unranked → 2=fallback_text
+  const [imgFallback, setImgFallback] = useState(0);
+  const cardImgSrc = card
+    ? getHdCardUrl(numToStr(card.number), suitToPlural(card.suit), imgFallback === 0 ? card.rank : undefined)
+    : '';
+  const showCardImg = imgFallback < 2;
 
   const cdProgress = card ? (currentTime % card.number) / card.number : 0;
 
@@ -373,7 +372,7 @@ function AnimatedCardSlot({
       {card ? (
         <>
           {hasBurnRing && <div className="ac-burn-ring" />}
-          {imgStatus === 'error' ? (
+          {!showCardImg ? (
             <div className="ac-animator__card-fallback" style={{ '--suit-color': SUIT_COLOR[card.suit] ?? '#888' } as React.CSSProperties}>
               <span className="ac-animator__card-fallback-suit">{SUIT_SYMBOL[card.suit] ?? '?'}</span>
               <span className="ac-animator__card-fallback-num">{String(card.number)}</span>
@@ -381,11 +380,11 @@ function AnimatedCardSlot({
           ) : (
           <img
             className="ac-animator__card-img"
-            src={getCardImageUrl(card)}
+            src={cardImgSrc}
             alt={`${card.suit} ${card.number}`}
             draggable={false}
-            onLoad={() => { if (imgStatus !== 'loaded') setImgStatus('loaded'); }}
-            onError={() => setImgStatus('error')}
+            onLoad={() => { if (imgFallback < 2) setImgFallback(1); }}
+            onError={() => setImgFallback(prev => prev < 2 ? prev + 1 : prev)}
           />
           )}
           {/* 星级勋章 */}
