@@ -84,9 +84,7 @@ function addRecentMatch(playerId: string, snapshotId: string): void {
 export function findMatch(
   playerId: string,
   day: number,
-  rng?: Rng,
 ): MatchResult {
-  const _rng: Rng = rng ?? new SeededRandom(Date.now());
   // 1. 获取该天所有真人快照（排除自己）
   const realSnapshots = AcSnapshotDB.getRealByDay(day, playerId);
 
@@ -98,7 +96,7 @@ export function findMatch(
 
   // 3. 如果有真人可用，随机选一个（跳过数据损坏的行）
   // 打乱数组顺序以实现随机性，然后依次尝试解析
-  const shuffled = _rng.shuffle(availableReal);
+  const shuffled = [...availableReal].sort(() => Math.random() - 0.5);
   for (const pick of shuffled) {
     const opponent = rowToOpponent(pick);
     if (opponent) {
@@ -114,7 +112,7 @@ export function findMatch(
   );
 
   if (availableBots.length > 0) {
-    const shuffled = _rng.shuffle(availableBots);
+    const shuffled = [...availableBots].sort(() => Math.random() - 0.5);
     for (const pick of shuffled) {
       const opponent = rowToOpponent(pick);
       if (opponent) {

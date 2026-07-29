@@ -14,6 +14,7 @@ import { resolveBattle } from './battle-resolver.js';
 import { evaluateWindows } from './hand-evaluator.js';
 import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCards } from './shop-generator.js';
 import { appendLog, logRouter } from './log-service.js';
+import { SeededRandom, deriveSeed, CONTEXT_CODES } from './rng.js';
 import type { AcCard, HeroId } from '../types/card.js';
 import type { ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ExtractRequest, FuseRequest } from '../types/protocol.js';
 
@@ -46,20 +47,24 @@ app.get('/api/health', (_req, res) => {
 /** 战斗结算 */
 app.post('/api/auto-chess/battle', (req, res) => {
   try {
-    const { playerCards, opponentCards, playerHeroId, opponentHeroId } = req.body as {
+    const { playerCards, opponentCards, playerHeroId, opponentHeroId, gameSeed } = req.body as {
       playerCards: (AcCard | null)[];
       opponentCards: (AcCard | null)[];
       playerHeroId?: string;
       opponentHeroId?: string;
+      gameSeed?: number;
     };
     if (!Array.isArray(playerCards) || !Array.isArray(opponentCards) || playerCards.length !== 9 || opponentCards.length !== 9) {
       res.status(400).json({ error: '需要双方各 9 张牌' });
       return;
     }
+    const battleRng = gameSeed !== undefined
+      ? new SeededRandom(deriveSeed(gameSeed, CONTEXT_CODES.BATTLE, 0))
+      : undefined;
     const battleResult = resolveBattle(playerCards, opponentCards, undefined, {
       playerHeroId: playerHeroId as HeroId,
       opponentHeroId: opponentHeroId as HeroId,
-    });
+    }, undefined, battleRng);
     const playerWindows = evaluateWindows(playerCards);
     const opponentWindows = evaluateWindows(opponentCards);
     res.json({
@@ -103,12 +108,12 @@ app.post('/api/auto-chess/match', (req, res) => {
 /** 商店（POST：接受玩家卡牌信息用于星级对齐） */
 app.post('/api/auto-chess/shop', (req, res) => {
   try {
-    const { day, ownedCards } = req.body as ShopRequestBody;
+    const { day, ownedCards, rngSeed } = req.body as ShopRequestBody;
     if (typeof day !== 'number' || day < 1 || day > 15) {
       res.status(400).json({ error: '天数必须在 1-15 范围内' });
       return;
     }
-    const shop = generateShop(day, Date.now(), ownedCards ?? []);
+    const shop = generateShop(day, rngSeed ?? Date.now(), ownedCards ?? []);
     res.json({ day, items: shop });
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
@@ -120,22 +125,28 @@ app.post('/api/auto-chess/shop', (req, res) => {
 /** 获取今日可选商店选项 */
 app.post('/api/shop/options', (req, res) => {
   try {
-    const { day, eventIndex } = req.body as ShopOptionsRequest;
+    const { day, eventIndex, gameSeed } = req.body as ShopOptionsRequest;
     if (typeof day !== 'number' || day < 1) {
       res.status(400).json({ error: '天数必须 >= 1' });
       return;
     }
-    const options = getTodayOptions(day, eventIndex ?? 0);
+    const options = getTodayOptions(day, eventIndex ?? 0, gameSeed);
     res.json({ options, day } satisfies ShopOptionsResponse);
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
   }
 });
 
+/** 店类型 → 数值（用于种子派生） */
+const SHOP_TYPE_SEED: Record<string, number> = {
+  red: 11, black: 13, small: 17, medium: 19, large: 23,
+  silver: 29, gold: 31, rainbow: 37, extract: 41, fuse: 43,
+};
+
 /** 选定店类型后生成商店商品 */
 app.post('/api/shop/generate', (req, res) => {
   try {
-    const { day, shopType, ownedCards, isRefresh: _isRefresh } = req.body as ShopGenerateRequest;
+    const { day, shopType, ownedCards, gameSeed, eventIndex, isRefresh } = req.body as ShopGenerateRequest;
     if (typeof day !== 'number' || day < 1) {
       res.status(400).json({ error: '天数必须 >= 1' });
       return;
@@ -144,7 +155,10 @@ app.post('/api/shop/generate', (req, res) => {
       res.status(400).json({ error: '缺少 shopType' });
       return;
     }
-    const items = generateShopByType(day, shopType, ownedCards ?? [], Date.now());
+    const seed = gameSeed !== undefined
+      ? deriveSeed(gameSeed, CONTEXT_CODES.SHOP_GENERATE, day, eventIndex ?? 0, (SHOP_TYPE_SEED[shopType] ?? 0) + (isRefresh ? 97 : 0))
+      : Date.now();
+    const items = generateShopByType(day, shopType, ownedCards ?? [], seed);
     res.json({ day, items });
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
@@ -212,6 +226,45 @@ app.post('/api/auto-chess/snapshot', (req, res) => {
     }
     SnapshotService.savePlayerSnapshot(playerId, playerName ?? '玩家', day, handCards, warehouseCards ?? [], heroId);
     res.json({ success: true });
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+/** 保存游戏进度 */
+app.post('/api/save', (req, res) => {
+  try {
+    const { playerId, currentDay, playerHp, gold, handCards, warehouseCards } = req.body as {
+      playerId: string; currentDay: number; playerHp: number; gold: number;
+      handCards: AcCard[]; warehouseCards: AcCard[];
+    };
+    if (!playerId || !currentDay) {
+      res.status(400).json({ error: '需要 playerId, currentDay' });
+      return;
+    }
+    SnapshotService.saveGame(playerId, { currentDay, playerHp, gold, handCards, warehouseCards });
+    res.json({ success: true });
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+/** 读取游戏进度 */
+app.get('/api/load/:playerId', (req, res) => {
+  try {
+    const { playerId } = req.params;
+    const save = SnapshotService.loadGame(playerId);
+    if (!save) {
+      res.status(404).json({ error: '没有存档' });
+      return;
+    }
+    res.json({
+      currentDay: save.current_day,
+      playerHp: save.player_hp,
+      gold: save.gold,
+      handCards: JSON.parse(save.hand_cards),
+      warehouseCards: JSON.parse(save.warehouse),
+    });
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
   }
