@@ -13,6 +13,8 @@
 import { AcSnapshotDB } from './db/ac-db.js';
 import type { AcSnapshotRow } from './db/ac-db.js';
 import type { AcCard, HeroId } from '../types/card.js';
+import { SeededRandom, type Rng } from './rng.js';
+import { AcPlayerEloDB } from './db/ac-db.js';
 
 // ─── 类型 ────────────────────────────────────────────
 
@@ -79,7 +81,12 @@ function addRecentMatch(playerId: string, snapshotId: string): void {
  * 为玩家匹配第 N 天的对手
  * 同步函数，整个匹配过程在一个事件循环 tick 内完成
  */
-export function findMatch(playerId: string, day: number): MatchResult {
+export function findMatch(
+  playerId: string,
+  day: number,
+  rng?: Rng,
+): MatchResult {
+  const _rng: Rng = rng ?? new SeededRandom(Date.now());
   // 1. 获取该天所有真人快照（排除自己）
   const realSnapshots = AcSnapshotDB.getRealByDay(day, playerId);
 
@@ -91,7 +98,7 @@ export function findMatch(playerId: string, day: number): MatchResult {
 
   // 3. 如果有真人可用，随机选一个（跳过数据损坏的行）
   // 打乱数组顺序以实现随机性，然后依次尝试解析
-  const shuffled = [...availableReal].sort(() => Math.random() - 0.5);
+  const shuffled = _rng.shuffle(availableReal);
   for (const pick of shuffled) {
     const opponent = rowToOpponent(pick);
     if (opponent) {
@@ -107,7 +114,79 @@ export function findMatch(playerId: string, day: number): MatchResult {
   );
 
   if (availableBots.length > 0) {
-    const shuffled = [...availableBots].sort(() => Math.random() - 0.5);
+    const shuffled = _rng.shuffle(availableBots);
+    for (const pick of shuffled) {
+      const opponent = rowToOpponent(pick);
+      if (opponent) {
+        addRecentMatch(playerId, pick.id);
+        return { opponent, matched: true };
+      }
+    }
+  }
+
+  return {
+    matched: false,
+    opponent: { id: '', playerId: '', heroName: '', day: 0, handCards: [], isBot: true, heroId: null },
+  };
+}
+
+// ─── ELO 匹配 ────────────────────────────────────────
+
+/**
+ * ELO 范围递进配置
+ */
+const ELO_RANGES = [200, 400, 800];
+
+/**
+ * 基于 ELO 的匹配算法：
+ * 1. 在 ELO 范围内查找真人玩家（排除自己）
+ * 2. 检查候选玩家是否有当前天数的快照
+ * 3. 有快照的玩家中选 ELO 最接近的
+ * 4. 没有 → 扩大范围重试
+ * 5. 全部失败 → Bot 兜底
+ */
+export function findEloMatch(
+  playerId: string,
+  day: number,
+  playerElo: number,
+  rng?: Rng,
+): MatchResult {
+  const _rng: Rng = rng ?? new SeededRandom(Date.now());
+
+  for (const range of ELO_RANGES) {
+    const candidates = AcPlayerEloDB.getByEloRange(
+      Math.max(0, playerElo - range),
+      playerElo + range,
+      playerId,
+    );
+
+    if (candidates.length === 0) continue;
+
+    // 按 ELO 差距排序（绝对值）
+    const sorted = candidates
+      .map(c => ({ row: c, diff: Math.abs(c.elo - playerElo) }))
+      .sort((a, b) => a.diff - b.diff);
+
+    // 检查是否有当天的快照
+    const recent = recentMatches.get(playerId);
+    for (const { row } of sorted) {
+      const snapshot = AcSnapshotDB.getPlayerDay(row.player_id, day);
+      if (!snapshot) continue;
+      if (recent?.has(snapshot.id)) continue;
+      const opponent = rowToOpponent(snapshot);
+      if (!opponent) continue;
+      addRecentMatch(playerId, snapshot.id);
+      return { opponent, matched: true };
+    }
+  }
+
+  // 全部失败 → Bot 兜底
+  const botSnapshots = AcSnapshotDB.getBotByDay(day);
+  const availableBots = botSnapshots.filter((s: AcSnapshotRow) =>
+    !recentMatches.get(playerId)?.has(s.id)
+  );
+  if (availableBots.length > 0) {
+    const shuffled = _rng.shuffle(availableBots);
     for (const pick of shuffled) {
       const opponent = rowToOpponent(pick);
       if (opponent) {
