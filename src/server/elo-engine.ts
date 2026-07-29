@@ -59,6 +59,24 @@ export function computeEloChange(
   return { oldElo: playerElo, newElo, change };
 }
 
+/** 每个段位的最低 ELO 保护值 */
+export const TIER_MINS: Record<RankTier, number> = {
+  BRONZE: 0,
+  SILVER: 500,
+  GOLD: 1000,
+  DIAMOND: 1500,
+  LEGEND: 2000,
+};
+
+/**
+ * 应用段位保护 — 不掉到段位最低分以下
+ * 例如：白银 5（505 ELO）输后不会跌到 500 以下（青铜区）
+ * 但段位内的正常掉分不受影响
+ */
+export function applyTierFloor(elo: number, currentTier: RankTier): number {
+  return Math.max(TIER_MINS[currentTier], elo);
+}
+
 /**
  * ELO → 段位 + 子段
  * 青铜 5: 0-99, 青铜 4: 100-199, …, 传说: 2000+

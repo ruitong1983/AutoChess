@@ -16,7 +16,7 @@ import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCar
 import { appendLog, logRouter } from './log-service.js';
 import { SeededRandom, deriveSeed, CONTEXT_CODES } from './rng.js';
 import { AcPlayerEloDB } from './db/ac-db.js';
-import { computeEloChange, eloToRank } from './elo-engine.js';
+import { computeEloChange, eloToRank, applyTierFloor } from './elo-engine.js';
 import type { AcCard, HeroId } from '../types/card.js';
 import type { ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ExtractRequest, FuseRequest } from '../types/protocol.js';
 
@@ -320,7 +320,11 @@ app.post('/api/rank/update-elo', (req, res) => {
     // 计算 ELO 变动
     const eloResult = computeEloChange(playerElo, opponentElo, result, isBot);
 
-    // 更新统计
+    // 段位保护：防止掉段（仅保护不掉到段位最低分以下）
+    const currentTier = eloToRank(playerElo).tier; // 变动前的段位
+    const protectedElo = applyTierFloor(eloResult.newElo, currentTier);
+
+    // 更新统计（使用保护后的 ELO）
     const wins = (playerRow?.wins ?? 0) + (result === 'win' ? 1 : 0);
     const losses = (playerRow?.losses ?? 0) + (result === 'loss' ? 1 : 0);
     const draws = (playerRow?.draws ?? 0) + (result === 'draw' ? 1 : 0);
@@ -330,18 +334,18 @@ app.post('/api/rank/update-elo', (req, res) => {
       : result === 'loss'
         ? (oldStreak <= 0 ? oldStreak - 1 : -1)
         : 0;
-    const peakElo = Math.max(playerRow?.peak_elo ?? 0, eloResult.newElo);
+    const peakElo = Math.max(playerRow?.peak_elo ?? 0, protectedElo);
 
     AcPlayerEloDB.upsert({
-      playerId, elo: eloResult.newElo,
+      playerId, elo: protectedElo,
       wins, losses, draws, streak, peakElo,
     });
 
     // 返回变动信息
-    const newRank = eloToRank(eloResult.newElo);
+    const newRank = eloToRank(protectedElo);
     res.json({
       oldElo: eloResult.oldElo,
-      newElo: eloResult.newElo,
+      newElo: protectedElo,
       change: eloResult.change,
       tier: newRank.tier,
       level: newRank.level,
@@ -373,6 +377,7 @@ app.get('/api/rank/leaderboard', (req, res) => {
       return {
         rank: i + 1,
         playerId: row.player_id,
+        playerName: row.username ?? row.player_id,
         elo: row.elo,
         tier: r.tier,
         level: r.level,

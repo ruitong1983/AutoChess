@@ -408,11 +408,17 @@ export const AcPlayerEloDB = {
     }
   },
 
-  /** 排行榜 Top N */
-  getTopPlayers(limit: number = 100): AcPlayerEloRow[] {
+  /** 排行榜 Top N（含用户名） */
+  getTopPlayers(limit: number = 100): (AcPlayerEloRow & { username: string | null })[] {
     const db = getDb();
     try {
-      return db.prepare('SELECT * FROM ac_player_elo ORDER BY elo DESC LIMIT ?').all(limit) as AcPlayerEloRow[];
+      return db.prepare(`
+        SELECT e.*, u.username
+        FROM ac_player_elo e
+        LEFT JOIN ac_users u ON e.player_id = u.id
+        ORDER BY e.elo DESC
+        LIMIT ?
+      `).all(limit) as (AcPlayerEloRow & { username: string | null })[];
     } finally {
       db.close();
     }

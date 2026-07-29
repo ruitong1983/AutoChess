@@ -258,6 +258,7 @@ export function updateElo(data: UpdateEloRequest): Promise<UpdateEloResponse> {
 export interface LeaderboardEntry {
   rank: number;
   playerId: string;
+  playerName: string;
   elo: number;
   tier: string;
   level: number;

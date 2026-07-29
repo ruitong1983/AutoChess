@@ -1,7 +1,7 @@
 /**
  * 自走棋扑克模式 — API 协议类型
  */
-import type { AcCard, AcSuit, AcNumber, AcRank } from './card.js';
+import type { AcCard, AcSuit, AcNumber, AcRank, HeroId } from './card.js';
 
 /** 玩家已有卡牌摘要（发送到服务端用于星级对齐） */
 export interface OwnedCardInfo {
@@ -25,6 +25,7 @@ export type ShopType = 'red' | 'black' | 'small' | 'medium' | 'large' | 'silver'
 export interface ShopOptionsRequest {
   day: number;
   eventIndex?: number;
+  gameSeed?: number;
 }
 
 /** 商店选项响应 */
@@ -39,6 +40,8 @@ export interface ShopGenerateRequest {
   shopType: ShopType;
   ownedCards: OwnedCardInfo[];
   isRefresh?: boolean;
+  gameSeed?: number;
+  eventIndex?: number;
 }
 
 /** 商店生成响应 */
@@ -73,10 +76,21 @@ export interface FuseResponse {
   card: AcCard;
 }
 
+/** 快照保存请求 */
+export interface SnapshotRequest {
+  playerId: string;
+  playerName?: string;
+  day: number;
+  handCards: AcCard[];
+  warehouseCards?: AcCard[];
+  heroId?: HeroId;
+}
+
 /** 商店请求体（旧，保留向后兼容） */
 export interface ShopRequestBody {
   day: number;
   ownedCards: OwnedCardInfo[];
+  rngSeed?: number;
 }
 
 /** 自走棋消息类型 */
@@ -88,5 +102,5 @@ export const AC_API_PATHS = {
   BATTLE: '/api/auto-chess/battle',
   SNAPSHOT: '/api/auto-chess/snapshot',
   POOL: '/api/auto-chess/pool',
-  SAVE: '/api/auto-chess/save',
+  SAVE: '/api/save',
 } as const;

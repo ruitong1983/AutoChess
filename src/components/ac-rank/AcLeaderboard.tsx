@@ -113,7 +113,7 @@ export function AcLeaderboard({ playerId, onClose }: AcLeaderboardProps) {
                   className={`ac-leaderboard__row ${entry.playerId === playerId ? 'is-me' : ''} ${entry.rank <= 3 ? 'is-top' : ''}`}
                 >
                   <span className="ac-leaderboard__col-rank">{entry.rank <= 3 ? ['🥇', '🥈', '🥉'][entry.rank - 1] : `#${entry.rank}`}</span>
-                  <span className="ac-leaderboard__col-player">{entry.playerId.replace(/^bot_/, '🤖 ').replace(/_/, ' ')}</span>
+                  <span className="ac-leaderboard__col-player">{entry.playerName}</span>
                   <span className="ac-leaderboard__col-tier">{getTierIcon(entry.tier)} {getTierDisplay(entry.tier, entry.level)}</span>
                   <span className="ac-leaderboard__col-elo">{entry.elo}</span>
                   <span className="ac-leaderboard__col-stats">{entry.wins}/{entry.losses}</span>
