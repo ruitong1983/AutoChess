@@ -9,7 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { initSnapshotService, SnapshotService } from './snapshot-service.js';
 import authRouter from './auth.js';
-import { findMatch } from './match-maker.js';
+import { findMatch, findEloMatch } from './match-maker.js';
 import { resolveBattle } from './battle-resolver.js';
 import { evaluateWindows } from './hand-evaluator.js';
 import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCards } from './shop-generator.js';
@@ -79,15 +79,23 @@ app.post('/api/auto-chess/battle', (req, res) => {
   }
 });
 
-/** 匹配对手 */
+/** 匹配对手（支持 ELO 匹配） */
 app.post('/api/auto-chess/match', (req, res) => {
   try {
-    const { playerId, day } = req.body as { playerId: string; day: number };
+    const { playerId, day, gameSeed, elo } = req.body as { playerId: string; day: number; gameSeed?: number; elo?: number };
     if (!playerId || !day) {
       res.status(400).json({ error: '需要 playerId 和 day' });
       return;
     }
-    const result = findMatch(playerId, day);
+    const matchRng = gameSeed !== undefined
+      ? new SeededRandom(deriveSeed(gameSeed, CONTEXT_CODES.MATCH, day))
+      : undefined;
+
+    // 有 ELO 用 ELO 匹配，否则用旧匹配（向后兼容）
+    const result = typeof elo === 'number'
+      ? findEloMatch(playerId, day, elo, matchRng)
+      : findMatch(playerId, day);
+
     if (!result.matched) {
       res.status(404).json({ error: '暂无可用对手' });
       return;
@@ -100,6 +108,7 @@ app.post('/api/auto-chess/match', (req, res) => {
         handCards: result.opponent.handCards,
         isBot: result.opponent.isBot,
         heroId: result.opponent.heroId,
+        playerId: result.opponent.playerId,
       },
     });
   } catch (e: unknown) {

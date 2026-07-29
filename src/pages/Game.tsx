@@ -967,6 +967,7 @@ export default function GamePage() {
         playerId: pid,
         day: gs.currentDay,
         gameSeed: gs.gameSeed,
+        elo: gs.playerRank?.newElo ?? undefined,
       });
       getState().setOpponent(matchData.opponent);
 
