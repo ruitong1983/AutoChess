@@ -15,6 +15,8 @@ import { evaluateWindows } from './hand-evaluator.js';
 import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCards } from './shop-generator.js';
 import { appendLog, logRouter } from './log-service.js';
 import { SeededRandom, deriveSeed, CONTEXT_CODES } from './rng.js';
+import { AcPlayerEloDB } from './db/ac-db.js';
+import { computeEloChange, eloToRank } from './elo-engine.js';
 import type { AcCard, HeroId } from '../types/card.js';
 import type { ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ExtractRequest, FuseRequest } from '../types/protocol.js';
 
@@ -280,6 +282,124 @@ app.get('/api/auto-chess/pool/:day', (req, res) => {
     res.json({
       day, total: pool.length, real: realCount, bot: botCount,
       opponents: pool.map(p => ({ id: p.id, heroName: p.heroName, isBot: p.isBot })),
+    });
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+// ─── 天梯排行榜 API ──────────────────────────────────
+
+/** 更新 ELO（战斗结算后调用） */
+app.post('/api/rank/update-elo', (req, res) => {
+  try {
+    const { playerId, opponentId, result, isBot } = req.body as {
+      playerId: string; opponentId: string;
+      result: 'win' | 'loss' | 'draw'; isBot: boolean;
+    };
+    if (!playerId || !result) {
+      res.status(400).json({ error: '需要 playerId 和 result' });
+      return;
+    }
+
+    // 获取双方 ELO
+    const playerRow = AcPlayerEloDB.get(playerId);
+    const opponentRow = opponentId ? AcPlayerEloDB.get(opponentId) : null;
+    const playerElo = playerRow?.elo ?? 0;
+    const opponentElo = isBot ? 0 : (opponentRow?.elo ?? 0);
+
+    // 计算 ELO 变动
+    const eloResult = computeEloChange(playerElo, opponentElo, result, isBot);
+
+    // 更新统计
+    const wins = (playerRow?.wins ?? 0) + (result === 'win' ? 1 : 0);
+    const losses = (playerRow?.losses ?? 0) + (result === 'loss' ? 1 : 0);
+    const draws = (playerRow?.draws ?? 0) + (result === 'draw' ? 1 : 0);
+    const oldStreak = playerRow?.streak ?? 0;
+    const streak = result === 'win'
+      ? (oldStreak >= 0 ? oldStreak + 1 : 1)
+      : result === 'loss'
+        ? (oldStreak <= 0 ? oldStreak - 1 : -1)
+        : 0;
+    const peakElo = Math.max(playerRow?.peak_elo ?? 0, eloResult.newElo);
+
+    AcPlayerEloDB.upsert({
+      playerId, elo: eloResult.newElo,
+      wins, losses, draws, streak, peakElo,
+    });
+
+    // 返回变动信息
+    const newRank = eloToRank(eloResult.newElo);
+    res.json({
+      oldElo: eloResult.oldElo,
+      newElo: eloResult.newElo,
+      change: eloResult.change,
+      tier: newRank.tier,
+      level: newRank.level,
+    });
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+/** 获取排行榜（前 100 名 + 当前玩家排名） */
+app.get('/api/rank/leaderboard', (req, res) => {
+  try {
+    const playerId = req.query.playerId as string | undefined;
+    const topPlayers = AcPlayerEloDB.getTopPlayers(100);
+    const totalPlayers = AcPlayerEloDB.getPlayerCount();
+    let playerRank: { rank: number; elo: number; tier: string; level: number } | null = null;
+
+    if (playerId) {
+      const rank = AcPlayerEloDB.getPlayerRank(playerId);
+      const row = AcPlayerEloDB.get(playerId);
+      if (row && rank !== null) {
+        const r = eloToRank(row.elo);
+        playerRank = { rank, elo: row.elo, tier: r.tier, level: r.level };
+      }
+    }
+
+    const rankings = topPlayers.map((row, i) => {
+      const r = eloToRank(row.elo);
+      return {
+        rank: i + 1,
+        playerId: row.player_id,
+        elo: row.elo,
+        tier: r.tier,
+        level: r.level,
+        wins: row.wins,
+        losses: row.losses,
+        streak: row.streak,
+      };
+    });
+
+    res.json({ rankings, playerRank, totalPlayers });
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+/** 获取单个玩家天梯统计 */
+app.get('/api/rank/stats/:playerId', (req, res) => {
+  try {
+    const { playerId } = req.params;
+    const row = AcPlayerEloDB.get(playerId);
+    if (!row) {
+      res.status(404).json({ error: '未找到该玩家的天梯数据' });
+      return;
+    }
+    const rank = AcPlayerEloDB.getPlayerRank(playerId);
+    const r = eloToRank(row.elo);
+    res.json({
+      elo: row.elo,
+      tier: r.tier,
+      level: r.level,
+      wins: row.wins,
+      losses: row.losses,
+      draws: row.draws,
+      streak: row.streak,
+      peakElo: row.peak_elo,
+      rank,
     });
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
