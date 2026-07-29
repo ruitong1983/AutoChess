@@ -47,12 +47,13 @@ void describe('computeEloChange', () => {
     const result = computeEloChange(100, 0, 'loss', true);
     assert.equal(result.change, -10);
   });
-  void it('不会低于 0', () => {
-    // 极低分 vs 极高对手时 loss change 为 0，不会变负
-    const result = computeEloChange(5, 1000, 'loss');
-    // Math.round 可能返回 -0，用 ! 统一检查
-    assert.ok(!result.change);
-    assert.equal(result.newElo, 5);
+  void it('不会低于 0（触发下限保护）', () => {
+    const result = computeEloChange(1, 500, 'loss');
+    // E_A = 1/(1+10^((500-1)/400)) ≈ 1/(1+10^1.2475) ≈ 1/18.68 ≈ 0.0535
+    // change = round(32 * (0 - 0.0535)) = round(-1.71) = -2
+    // newElo = max(0, 1 - 2) = 0
+    assert.equal(result.newElo, 0);
+    assert(result.change < 0);
   });
 });
 
