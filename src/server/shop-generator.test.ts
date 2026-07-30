@@ -3,12 +3,12 @@
  *
  * 已取消 1-5 费系统：所有数值 2-14 均匀分布，售价仅按星级计算。
  */
-import { describe, it, test } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { AcRank, AcSuit } from '../types/card.js';
 import type { AcNumber } from '../types/card.js';
-import type { OwnedCardInfo, EventType, ChoiceSlot } from '../types/protocol.js';
-import { generateShop, calcCardPrice, calcSellPrice, SHOP_BASE_PRICE, getTodayOptions, getUnlockedShops, generateShopByType, extractCard, fuseCards, recolorCard, repointCard, rollEvent, getUnlockedEvents, EVENT_UNLOCK, EVENT_WEIGHTS, generateChoiceSlots, executeEvent } from './shop-generator.js';
+import type { OwnedCardInfo, EventType } from '../types/protocol.js';
+import { generateShop, calcCardPrice, calcSellPrice, SHOP_BASE_PRICE, getTodayOptions, getUnlockedShops, generateShopByType, extractCard, fuseCards, recolorCard, repointCard, rollEvent, getUnlockedEvents, generateChoiceSlots, executeEvent } from './shop-generator.js';
 import { SeededRandom } from './rng.js';
 
 describe('generateShop', () => {
