@@ -101,6 +101,10 @@ export interface AcShopPanelProps {
   onExtract?: (card: AcCard) => void;
   /** 执行融合 */
   onFuse?: (cardA: AcCard, cardB: AcCard) => void;
+  /** 执行换色 */
+  onRecolor?: (card: AcCard) => void;
+  /** 执行换点 */
+  onRepoint?: (card: AcCard) => void;
   /** 操作进行中（API 调用 + 动画） */
   isTransforming?: boolean;
   /** 萃取/融合结果卡（操作完成后填充，用于展示） */
@@ -116,7 +120,7 @@ export function AcShopPanel({
   shopError, onRetryOptions,
   onSelectShop, onBuy, onRefresh, onLeaveShop, onMatch,
   onSellFromHand, onSellFromWarehouse,
-  handCards, warehouseCards, onExtract, onFuse,
+  handCards, warehouseCards, onExtract, onFuse, onRecolor, onRepoint,
   isTransforming, resultCards, onTakeResult,
 }: AcShopPanelProps) {
   const [dragOver, setDragOver] = useState(false);
@@ -128,6 +132,10 @@ export function AcShopPanel({
   const [extractSlot, setExtractSlot] = useState<SlotEntry | null>(null);
   /** 融合双槽位 */
   const [fuseSlots, setFuseSlots] = useState<[SlotEntry | null, SlotEntry | null]>([null, null]);
+  /** 换色槽位 */
+  const [recolorSlot, setRecolorSlot] = useState<SlotEntry | null>(null);
+  /** 换点槽位 */
+  const [repointSlot, setRepointSlot] = useState<SlotEntry | null>(null);
 
   // 在组件卸载或结果出现时重置槽位
   const prevShopType = useRef(shopType);
@@ -135,6 +143,8 @@ export function AcShopPanel({
     prevShopType.current = shopType;
     setExtractSlot(null);
     setFuseSlots([null, null]);
+    setRecolorSlot(null);
+    setRepointSlot(null);
   }
 
   // ── 验证萃取条件 ───────────────────────────────
@@ -174,6 +184,28 @@ export function AcShopPanel({
     && gold >= fuseFee
     && freeSlots >= 1
     && !isTransforming;
+
+  // ── 验证换色条件 ───────────────────────────────
+  const canRecolor = recolorSlot !== null
+    && gold >= 2
+    && !isTransforming;
+
+  const recolorDisabledReason = recolorSlot
+    ? gold < 2
+      ? '金币不足（需 2 金）'
+      : ''
+    : '请拖入卡牌';
+
+  // ── 验证换点条件 ───────────────────────────────
+  const canRepoint = repointSlot !== null
+    && gold >= 2
+    && !isTransforming;
+
+  const repointDisabledReason = repointSlot
+    ? gold < 2
+      ? '金币不足（需 2 金）'
+      : ''
+    : '请拖入卡牌';
 
   // ── 商店刷新翻牌动画相位 ──────────────────────
   const [refreshPhase, setRefreshPhase] = useState<'idle' | 'exiting' | 'entering'>('idle');
@@ -301,6 +333,23 @@ export function AcShopPanel({
 
   const handleClearExtractSlot = () => setExtractSlot(null);
 
+  const handleRecolorSlotDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const entry = lookupCard(e.dataTransfer.types, e.dataTransfer);
+    if (!entry) return;
+    setRecolorSlot(prev => prev?.card.id === entry.card.id ? prev : entry);
+  };
+
+  const handleRepointSlotDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const entry = lookupCard(e.dataTransfer.types, e.dataTransfer);
+    if (!entry) return;
+    setRepointSlot(prev => prev?.card.id === entry.card.id ? prev : entry);
+  };
+
+  const handleClearRecolorSlot = () => setRecolorSlot(null);
+  const handleClearRepointSlot = () => setRepointSlot(null);
+
   // ── 执行操作 ──────────────────────────────────
   const handleDoExtract = () => {
     if (!canExtract || !extractSlot || !onExtract) return;
@@ -310,6 +359,16 @@ export function AcShopPanel({
   const handleDoFuse = () => {
     if (!canFuse || !slotA || !slotB || !onFuse) return;
     onFuse(slotA.card, slotB.card);
+  };
+
+  const handleDoRecolor = () => {
+    if (!canRecolor || !recolorSlot || !onRecolor) return;
+    onRecolor(recolorSlot.card);
+  };
+
+  const handleDoRepoint = () => {
+    if (!canRepoint || !repointSlot || !onRepoint) return;
+    onRepoint(repointSlot.card);
   };
 
   // ── 选店模式 · 加载中 ──────────────────────────
@@ -457,6 +516,156 @@ export function AcShopPanel({
     );
   }
 
+  // ── 换色 操作界面（结果展示之前） ──────────────
+  if (shopType === 'recolor' && !resultCards) {
+    return (
+      <div className={`ac-section ac-shop ac-shop--operation ${isTransforming ? 'is-transforming' : ''}`}>
+        {/* 标题栏 */}
+        <div className="ac-shop__title-row">
+          <strong className="ac-shop__title-text">
+            🎨 换色店
+          </strong>
+          {onLeaveShop && (
+            <button className="ac-btn ac-btn--secondary" onClick={onLeaveShop} style={{ marginLeft: 'auto' }}>
+              🚪 离开
+            </button>
+          )}
+        </div>
+
+        {/* 操作说明 */}
+        <div className="ac-shop__op-hint">
+          从手牌或仓库拖入一张卡牌（保持数值，随机转换花色）
+        </div>
+
+        {/* 换色槽位 */}
+        <div className="ac-shop__op-slots">
+          <div
+            className={`ac-shop__op-slot ${recolorSlot ? 'is-filled' : ''}`}
+            onDragOver={handleSlotDragOver}
+            onDrop={handleRecolorSlotDrop}
+            onClick={recolorSlot ? handleClearRecolorSlot : undefined}
+            title={recolorSlot ? '点击取消' : '拖入卡牌'}
+          >
+            {recolorSlot ? (
+              <div className="ac-shop__op-slot-card">
+                <AcCardSlot card={recolorSlot.card} />
+                <span className="ac-shop__op-slot-remove" onClick={handleClearRecolorSlot}>✕</span>
+              </div>
+            ) : (
+              <span className="ac-shop__op-slot-empty">📥 拖入</span>
+            )}
+          </div>
+        </div>
+
+        {/* 操作按钮 */}
+        <div className="ac-shop__op-actions">
+          {recolorSlot && (
+            <div className="ac-shop__op-fee">
+              费用：🪙2
+            </div>
+          )}
+          <button
+            className="ac-btn ac-btn--primary"
+            disabled={!canRecolor}
+            onClick={handleDoRecolor}
+          >
+            {isTransforming ? '✨ 换色中...' : '🎨 换色'}
+          </button>
+          {!canRecolor && recolorSlot && recolorDisabledReason && (
+            <div className="ac-shop__op-reason">{recolorDisabledReason}</div>
+          )}
+        </div>
+
+        {/* 拖拽出售提示 */}
+        {onSellFromHand && (
+          <div
+            className={`ac-shop__sell-zone ${dragOver ? 'is-drag-over' : ''}`}
+            onDragOver={handleSellDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            {dragOver ? '📥 松开出售' : '📤 拖牌到此处出售'}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── 换点 操作界面（结果展示之前） ──────────────
+  if (shopType === 'repoint' && !resultCards) {
+    return (
+      <div className={`ac-section ac-shop ac-shop--operation ${isTransforming ? 'is-transforming' : ''}`}>
+        {/* 标题栏 */}
+        <div className="ac-shop__title-row">
+          <strong className="ac-shop__title-text">
+            🔢 换点店
+          </strong>
+          {onLeaveShop && (
+            <button className="ac-btn ac-btn--secondary" onClick={onLeaveShop} style={{ marginLeft: 'auto' }}>
+              🚪 离开
+            </button>
+          )}
+        </div>
+
+        {/* 操作说明 */}
+        <div className="ac-shop__op-hint">
+          从手牌或仓库拖入一张卡牌（保持花色，随机转换数值）
+        </div>
+
+        {/* 换点槽位 */}
+        <div className="ac-shop__op-slots">
+          <div
+            className={`ac-shop__op-slot ${repointSlot ? 'is-filled' : ''}`}
+            onDragOver={handleSlotDragOver}
+            onDrop={handleRepointSlotDrop}
+            onClick={repointSlot ? handleClearRepointSlot : undefined}
+            title={repointSlot ? '点击取消' : '拖入卡牌'}
+          >
+            {repointSlot ? (
+              <div className="ac-shop__op-slot-card">
+                <AcCardSlot card={repointSlot.card} />
+                <span className="ac-shop__op-slot-remove" onClick={handleClearRepointSlot}>✕</span>
+              </div>
+            ) : (
+              <span className="ac-shop__op-slot-empty">📥 拖入</span>
+            )}
+          </div>
+        </div>
+
+        {/* 操作按钮 */}
+        <div className="ac-shop__op-actions">
+          {repointSlot && (
+            <div className="ac-shop__op-fee">
+              费用：🪙2
+            </div>
+          )}
+          <button
+            className="ac-btn ac-btn--primary"
+            disabled={!canRepoint}
+            onClick={handleDoRepoint}
+          >
+            {isTransforming ? '✨ 换点中...' : '🔄 换点'}
+          </button>
+          {!canRepoint && repointSlot && repointDisabledReason && (
+            <div className="ac-shop__op-reason">{repointDisabledReason}</div>
+          )}
+        </div>
+
+        {/* 拖拽出售提示 */}
+        {onSellFromHand && (
+          <div
+            className={`ac-shop__sell-zone ${dragOver ? 'is-drag-over' : ''}`}
+            onDragOver={handleSellDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            {dragOver ? '📥 松开出售' : '📤 拖牌到此处出售'}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   // ── 融合 操作界面（结果展示之前） ──────────────
   if (shopType === 'fuse' && !resultCards) {
     return (
@@ -554,12 +763,15 @@ export function AcShopPanel({
 
   // ── 结果展示模式（萃取/融合完成后展示结果卡） ──
   if (resultCards && resultCards.length > 0 && onTakeResult) {
-    const isExtract = resultCards.length === 2;
+    const resultTitle = shopType === 'extract' ? '✂️ 萃取结果'
+      : shopType === 'recolor' ? '🎨 换色结果'
+      : shopType === 'repoint' ? '🔄 换点结果'
+      : '🔗 融合结果';
     return (
       <div className={`ac-section ac-shop ${dragOver ? 'is-drag-over' : ''}`}>
         <div className="ac-shop__title-row">
           <strong className="ac-shop__title-text">
-            {isExtract ? '✂️ 萃取结果' : '🔗 融合结果'}
+            {resultTitle}
           </strong>
           <span className="ac-shop__hint">点击卡牌领取（免费）</span>
           <div className="ac-shop__spacer" />
