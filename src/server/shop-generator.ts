@@ -12,7 +12,7 @@
 import type { AcCard } from '../types/card.js';
 import { AcSuit, AcRank } from '../types/card.js';
 import type { AcNumber } from '../types/card.js';
-import type { OwnedCardInfo, ShopItem, ShopType } from '../types/protocol.js';
+import type { OwnedCardInfo, ShopItem, ShopType, EventType, EventExecuteResponse, ChoiceSlot } from '../types/protocol.js';
 import { SeededRandom, deriveSeed, CONTEXT_CODES, type Rng } from './rng.js';
 
 // ─── 商品类型 ────────────────────────────────────────
@@ -366,6 +366,238 @@ const SHOP_TYPE_HASH: Record<ShopType, number> = {
   silver: 29, gold: 31, rainbow: 37, extract: 41, fuse: 43,
   even: 47, odd: 53, sale: 59, recolor: 61, repoint: 67,
 };
+
+// ─── 事件池系统 ────────────────────────────────────
+
+/** 事件类型解锁天数 */
+export const EVENT_UNLOCK: Record<EventType, number> = {
+  'suit-heart': 1, 'suit-diamond': 1, 'suit-spade': 1, 'suit-club': 1,
+  'number-small': 1, 'number-medium': 1, 'number-large': 1,
+  'gold-gift': 1, 'silver-gift': 2, 'star-infusion': 2,
+  'hp-gift': 4, 'gold-gift-rank': 5, 'rainbow-gift': 8,
+};
+
+/** 事件类型权重（常见→极稀） */
+export const EVENT_WEIGHTS: Record<EventType, number> = {
+  'suit-heart': 20, 'suit-diamond': 20, 'suit-spade': 20, 'suit-club': 20,
+  'number-small': 20, 'number-medium': 20, 'number-large': 15,
+  'gold-gift': 15, 'silver-gift': 15, 'star-infusion': 8,
+  'hp-gift': 8, 'gold-gift-rank': 8, 'rainbow-gift': 4,
+};
+
+export const EVENT_DISPLAY: Record<EventType, { icon: string; name: string; desc: string }> = {
+  'suit-heart':    { icon: '♥️', name: '红桃赠礼', desc: '随机获得一张 ♥ 牌' },
+  'suit-diamond':  { icon: '♦️', name: '方块赠礼', desc: '随机获得一张 ♦ 牌' },
+  'suit-spade':    { icon: '♠️', name: '黑桃赠礼', desc: '随机获得一张 ♠ 牌' },
+  'suit-club':     { icon: '♣️', name: '梅花赠礼', desc: '随机获得一张 ♣ 牌' },
+  'number-small':  { icon: '2️⃣', name: '小牌赠礼', desc: '随机获得一张 2-6 牌' },
+  'number-medium': { icon: '6️⃣', name: '中牌赠礼', desc: '随机获得一张 6-10 牌' },
+  'number-large':  { icon: '🔟', name: '大牌赠礼', desc: '随机获得一张 10-A 牌' },
+  'gold-gift':     { icon: '🪙', name: '金币馈赠', desc: '获得额外金币' },
+  'silver-gift':   { icon: '⚪', name: '白银赠礼', desc: '随机获得一张 ★★ 牌' },
+  'star-infusion': { icon: '⭐', name: '星级灌注', desc: '手牌随机升 1 星' },
+  'hp-gift':       { icon: '💎', name: '筹码馈赠', desc: '恢复 5 HP' },
+  'gold-gift-rank': { icon: '🟡', name: '黄金赠礼', desc: '随机获得一张 ★★★ 牌' },
+  'rainbow-gift':  { icon: '🌈', name: '彩虹赠礼', desc: '随机获得一张 ★★★★ 牌' },
+};
+
+/** 获取当前天数已解锁的事件类型列表 */
+export function getUnlockedEvents(day: number): EventType[] {
+  return (Object.entries(EVENT_UNLOCK) as [EventType, number][])
+    .filter(([, unlockDay]) => day >= unlockDay)
+    .map(([type]) => type);
+}
+
+/** 从事件池中按权重 roll 一个事件 */
+export function rollEvent(day: number, rng: SeededRandom): EventType {
+  const unlocked = getUnlockedEvents(day);
+  const totalWeight = unlocked.reduce((sum, t) => sum + EVENT_WEIGHTS[t], 0);
+  let roll = rng.next() * totalWeight;
+  for (const eventType of unlocked) {
+    roll -= EVENT_WEIGHTS[eventType];
+    if (roll <= 0) return eventType;
+  }
+  return unlocked[unlocked.length - 1];
+}
+
+/** 从已解锁店型中选一个（排除指定店型） */
+function pickOneShop(unlocked: ShopType[], exclude: ShopType | null, rng: SeededRandom): ShopType {
+  const pool = exclude ? unlocked.filter(s => s !== exclude) : unlocked;
+  return pool[rng.nextInt(0, pool.length - 1)];
+}
+
+/** 从已解锁事件中选一个（排除指定事件类型） */
+function pickOneEvent(day: number, exclude: EventType | null, rng: SeededRandom): EventType {
+  const unlocked = getUnlockedEvents(day);
+  const pool = exclude ? unlocked.filter(e => e !== exclude) : unlocked;
+  const totalWeight = pool.reduce((sum, t) => sum + EVENT_WEIGHTS[t], 0);
+  let roll = rng.next() * totalWeight;
+  for (const eventType of pool) {
+    roll -= EVENT_WEIGHTS[eventType];
+    if (roll <= 0) return eventType;
+  }
+  return pool[pool.length - 1];
+}
+
+/**
+ * 生成今日事件选择的 3 个槽位
+ * 第 1 位：必定商店
+ * 第 3 位：必定事件
+ * 第 2 位：50% 商店 / 50% 事件
+ */
+export function generateChoiceSlots(
+  day: number,
+  eventIndex: number,
+  gameSeed?: number,
+): [ChoiceSlot, ChoiceSlot, ChoiceSlot] {
+  const seed = gameSeed !== undefined
+    ? deriveSeed(gameSeed, CONTEXT_CODES.SHOP_OPTIONS, day, eventIndex)
+    : day * 7919 + eventIndex * 13 + 200000; // +200k 避免与 shop-options 种子冲突
+  const rng = new SeededRandom(seed);
+
+  const unlockedShops = getUnlockedShops(day);
+
+  // 第 1 位：商店
+  const shop1 = pickOneShop(unlockedShops, null, rng);
+  const slot1: ChoiceSlot = { kind: 'shop', shopType: shop1 };
+
+  // 第 3 位：事件
+  const event3 = rollEvent(day, rng);
+  const slot3: ChoiceSlot = { kind: 'event', eventType: event3 };
+
+  // 第 2 位：50% 商店 / 50% 事件
+  const isShop = rng.next() < 0.5;
+  const slot2: ChoiceSlot = isShop
+    ? { kind: 'shop', shopType: pickOneShop(unlockedShops, shop1, rng) }
+    : { kind: 'event', eventType: pickOneEvent(day, event3, rng) };
+
+  return [slot1, slot2, slot3];
+}
+
+/**
+ * 执行事件并返回结果
+ *
+ * 花色/数值/星级赠礼 → 生成卡牌
+ * 金币馈赠 → 获得金币
+ * 筹码馈赠 → 恢复 HP
+ * 星级灌注 → 手牌随机升星
+ */
+export function executeEvent(
+  eventType: EventType,
+  day: number,
+  ownedCards: OwnedCardInfo[],
+  rng: SeededRandom,
+): EventExecuteResponse {
+  switch (eventType) {
+    case 'suit-heart':
+    case 'suit-diamond':
+    case 'suit-spade':
+    case 'suit-club': {
+      const suitMap: Record<string, AcSuit> = {
+        'suit-heart': AcSuit.HEART, 'suit-diamond': AcSuit.DIAMOND,
+        'suit-spade': AcSuit.SPADE, 'suit-club': AcSuit.CLUB,
+      };
+      const suit = suitMap[eventType];
+      const rule: ShopTypeRule = { suitFilter: s => s === suit, enableAlignment: true };
+      const card = generateEventCard(rule, day, ownedCards, rng);
+      return { card, message: `获得 ${suitToIcon(suit)} ${card.number}` };
+    }
+
+    case 'number-small': {
+      const rule: ShopTypeRule = { numberRange: { min: 2 as AcNumber, max: 6 as AcNumber }, enableAlignment: true };
+      const card = generateEventCard(rule, day, ownedCards, rng);
+      return { card, message: `获得 ${card.number} 点牌` };
+    }
+    case 'number-medium': {
+      const rule: ShopTypeRule = { numberRange: { min: 6 as AcNumber, max: 10 as AcNumber }, enableAlignment: true };
+      const card = generateEventCard(rule, day, ownedCards, rng);
+      return { card, message: `获得 ${card.number} 点牌` };
+    }
+    case 'number-large': {
+      const rule: ShopTypeRule = { numberRange: { min: 10 as AcNumber, max: 14 as AcNumber }, enableAlignment: true };
+      const card = generateEventCard(rule, day, ownedCards, rng);
+      return { card, message: `获得 ${card.number} 点牌` };
+    }
+
+    case 'silver-gift': {
+      const rule: ShopTypeRule = { fixedRank: AcRank.SILVER, enableAlignment: false };
+      const card = generateEventCard(rule, day, ownedCards, rng);
+      return { card, message: `获得 ★★ 牌` };
+    }
+    case 'gold-gift-rank': {
+      const rule: ShopTypeRule = { fixedRank: AcRank.GOLD, enableAlignment: false };
+      const card = generateEventCard(rule, day, ownedCards, rng);
+      return { card, message: `获得 ★★★ 牌` };
+    }
+    case 'rainbow-gift': {
+      const rule: ShopTypeRule = { fixedRank: AcRank.RAINBOW, enableAlignment: false };
+      const card = generateEventCard(rule, day, ownedCards, rng);
+      return { card, message: `获得 ★★★★ 牌` };
+    }
+
+    case 'gold-gift': {
+      const amount = day <= 3 ? 3 : day <= 7 ? 6 : 9;
+      return { goldAmount: amount, message: `获得 ${amount} 金币` };
+    }
+
+    case 'hp-gift':
+      return { hpAmount: 5, message: '恢复 5 HP' };
+
+    case 'star-infusion': {
+      // 由调用方执行升星（服务端无法访问手牌）
+      return { message: '手牌随机升 1 星' };
+    }
+  }
+}
+
+/** 花色转图标 */
+function suitToIcon(suit: AcSuit): string {
+  switch (suit) {
+    case AcSuit.HEART: return '♥';
+    case AcSuit.DIAMOND: return '♦';
+    case AcSuit.SPADE: return '♠';
+    case AcSuit.CLUB: return '♣';
+  }
+}
+
+/**
+ * 为事件生成一张随机牌
+ * 使用 generateCardForType 的底层逻辑，传入选定的 ShopTypeRule 和 ownedCards
+ */
+function generateEventCard(
+  rule: ShopTypeRule,
+  day: number,
+  ownedCards: OwnedCardInfo[],
+  rng: SeededRandom,
+): AcCard {
+  const usedKeys = new Set<string>();
+  const excludedTypes = new Set<string>();
+  const rankAlignMap = new Map<string, AcRank>();
+
+  // 满星排除 + 星级对齐同 generateShopByType 逻辑
+  for (const c of ownedCards) {
+    const key = `${c.suit}-${c.number}`;
+    if (c.rank >= AcRank.RAINBOW) {
+      excludedTypes.add(key);
+    } else if (rule.enableAlignment !== false) {
+      const current = rankAlignMap.get(key) ?? AcRank.IRON;
+      if (c.rank > current) rankAlignMap.set(key, c.rank);
+    }
+  }
+
+  let card = generateCardForType(rng, day, usedKeys, rule, excludedTypes);
+
+  // 星级对齐
+  if (rule.enableAlignment !== false) {
+    const alignKey = `${card.suit}-${card.number}`;
+    const playerRank = rankAlignMap.get(alignKey);
+    if (playerRank && playerRank > card.rank) {
+      card = { ...card, rank: playerRank, id: card.id.replace(/-[^-]+$/, '-aligned') };
+    }
+  }
+
+  return card;
+}
 
 /**
  * 按店类型生成商店商品列表
