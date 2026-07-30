@@ -236,6 +236,44 @@
     padding: 4px 0 8px;
   }
 
+  /* 三选项布局 */
+  .ac-shop__options--triple {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--gap-medium);
+  }
+
+  /* 事件卡样式 */
+  .ac-shop__option-card--event {
+    border-color: rgba(100, 200, 255, 0.3);
+    background: linear-gradient(135deg, rgba(100, 200, 255, 0.08), rgba(150, 100, 255, 0.08));
+
+    &:hover {
+      border-color: rgba(100, 200, 255, 0.6);
+      box-shadow: 0 0 20px rgba(100, 200, 255, 0.2);
+    }
+  }
+
+  /* 商店卡样式（微调以区别于事件） */
+  .ac-shop__option-card--shop {
+    border-color: rgba(255, 200, 100, 0.3);
+    background: linear-gradient(135deg, rgba(255, 200, 100, 0.08), rgba(255, 150, 100, 0.08));
+
+    &:hover {
+      border-color: rgba(255, 200, 100, 0.6);
+      box-shadow: 0 0 20px rgba(255, 200, 100, 0.2);
+    }
+  }
+
+  /* 槽位标签 */
+  .ac-shop__option-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    font-size: 12px;
+    opacity: 0.6;
+  }
+
   .ac-shop__option-card {
     @include glass-panel;
     border-radius: 20px;

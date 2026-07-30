@@ -12,7 +12,7 @@
  * - 商品的 staggered 入场动画
  */
 import { useRef, useState, useCallback, useEffect } from 'react';
-import type { ShopItem, ShopType } from '../../types/protocol.js';
+import type { ShopItem, ShopType, EventChoiceResponse, ChoiceSlot, EventType } from '../../types/protocol.js';
 import type { HandCard } from '../../types/store.js';
 import type { AcCard, AcRank } from '../../types/card.js';
 import { AcCardSlot } from '../ac-card/AcCardSlot.js';
@@ -50,6 +50,24 @@ const SHOP_DISPLAY: Record<ShopType, { icon: string; name: string; desc: string 
   repoint: { icon: '🔄', name: '换点店', desc: '保持花色 → 随机数值' },
 };
 
+// ─── 事件类型展示信息 ────────────────────────────────
+
+const EVENT_DISPLAY: Record<EventType, { icon: string; name: string; desc: string }> = {
+  'suit-heart':    { icon: '♥️', name: '红桃赠礼', desc: '随机获得一张 ♥ 牌' },
+  'suit-diamond':  { icon: '♦️', name: '方块赠礼', desc: '随机获得一张 ♦ 牌' },
+  'suit-spade':    { icon: '♠️', name: '黑桃赠礼', desc: '随机获得一张 ♠ 牌' },
+  'suit-club':     { icon: '♣️', name: '梅花赠礼', desc: '随机获得一张 ♣ 牌' },
+  'number-small':  { icon: '2️⃣', name: '小牌赠礼', desc: '随机获得一张 2-6 牌' },
+  'number-medium': { icon: '6️⃣', name: '中牌赠礼', desc: '随机获得一张 6-10 牌' },
+  'number-large':  { icon: '🔟', name: '大牌赠礼', desc: '随机获得一张 10-A 牌' },
+  'gold-gift':     { icon: '🪙', name: '金币馈赠', desc: '获得额外金币' },
+  'silver-gift':   { icon: '⚪', name: '白银赠礼', desc: '随机获得一张 ★★ 牌' },
+  'star-infusion': { icon: '⭐', name: '星级灌注', desc: '手牌随机升 1 星' },
+  'hp-gift':       { icon: '💎', name: '筹码馈赠', desc: '恢复 5 HP' },
+  'gold-gift-rank': { icon: '🟡', name: '黄金赠礼', desc: '随机获得一张 ★★★ 牌' },
+  'rainbow-gift':  { icon: '🌈', name: '彩虹赠礼', desc: '随机获得一张 ★★★★ 牌' },
+};
+
 // ─── 槽位条目 ──────────────────────────────────────
 
 interface SlotEntry {
@@ -68,6 +86,8 @@ export interface AcShopPanelProps {
   shopType: ShopType | null;
   /** 今日商店选项（选店模式展示用） */
   shopOptions: [ShopType, ShopType] | null;
+  /** 事件选择数据（3 混排选项模式） */
+  eventChoice?: EventChoiceResponse | null;
   /** 选店模式加载出错时的错误信息 */
   shopError?: string | null;
   /** 重试加载商店选项 */
@@ -77,8 +97,10 @@ export interface AcShopPanelProps {
   /** 今日剩余事件次数 */
   eventsRemaining?: number;
 
-  // ── 选店 ──
+  // ── 选店/选事件 ──
   onSelectShop?: (type: ShopType) => void;
+  /** 选择事件 */
+  onSelectEvent?: (eventType: EventType) => void;
 
   // ── 购买/刷新/离开 ──
   onBuy: (idx: number) => void;
@@ -116,16 +138,16 @@ export interface AcShopPanelProps {
 // ─── 组件 ────────────────────────────────────────────
 
 export function AcShopPanel({
-  items, gold, shopType, shopOptions, hasRefreshedToday, eventsRemaining,
+  items, gold, shopType, shopOptions, eventChoice, hasRefreshedToday, eventsRemaining,
   shopError, onRetryOptions,
-  onSelectShop, onBuy, onRefresh, onLeaveShop, onMatch,
+  onSelectShop, onSelectEvent, onBuy, onRefresh, onLeaveShop, onMatch,
   onSellFromHand, onSellFromWarehouse,
   handCards, warehouseCards, onExtract, onFuse, onRecolor, onRepoint,
   isTransforming, resultCards, onTakeResult,
 }: AcShopPanelProps) {
   const [dragOver, setDragOver] = useState(false);
   // 选店模式：点击确认动画
-  const [selectedShop, setSelectedShop] = useState<ShopType | null>(null);
+  const [selectedShop, setSelectedShop] = useState<string | null>(null);
 
   // ── 萃取/融合内部状态 ─────────────────────────
   /** 萃取槽位 */
@@ -372,7 +394,7 @@ export function AcShopPanel({
   };
 
   // ── 选店模式 · 加载中 ──────────────────────────
-  if (!shopType && !shopOptions) {
+  if (!shopType && !shopOptions && !eventChoice) {
     return (
       <div className="ac-section ac-shop ac-shop--choose">
         <div className="ac-shop__title-row">
@@ -401,8 +423,13 @@ export function AcShopPanel({
     );
   }
 
-  // ── 选店模式（翻牌动画）─────────────────────────
-  if (!shopType && shopOptions) {
+  // ── 选店/选事件模式（翻牌动画）─────────────────────
+  if (!shopType && (shopOptions || eventChoice)) {
+    // 如果 eventChoice 存在 → 展示 3 混排；否则回退展示 2 商店（向后兼容）
+    const slots: (ChoiceSlot | ShopType)[] = eventChoice
+      ? eventChoice.slots
+      : shopOptions!;
+
     return (
       <div className="ac-section ac-shop ac-shop--choose">
         <div className="ac-shop__title-row">
@@ -413,8 +440,50 @@ export function AcShopPanel({
             )}
           </strong>
         </div>
-        <div className="ac-shop__options">
-          {shopOptions.map((type) => {
+        <div className={`ac-shop__options ${eventChoice ? 'ac-shop__options--triple' : ''}`}>
+          {slots.map((slot, i) => {
+            // 3 混排模式
+            if (eventChoice && (slot as ChoiceSlot).kind) {
+              const cs = slot as ChoiceSlot;
+              const isShop = cs.kind === 'shop';
+              const isSelected = selectedShop === `slot-${i}`;
+              const shopInfo = isShop
+                ? SHOP_DISPLAY[cs.shopType] || { icon: '🃏', name: cs.shopType, desc: '' }
+                : null;
+              const eventInfo = !isShop
+                ? EVENT_DISPLAY[cs.eventType] || { icon: '🎲', name: cs.eventType, desc: '' }
+                : null;
+
+              return (
+                <button
+                  key={`slot-${i}`}
+                  className={`ac-shop__option-card${isSelected ? ' is-confirmed' : ''} ${isShop ? 'ac-shop__option-card--shop' : 'ac-shop__option-card--event'}`}
+                  onClick={() => {
+                    if (selectedShop) return;
+                    setSelectedShop(`slot-${i}`);
+                    setTimeout(() => {
+                      if (isShop) {
+                        onSelectShop?.(cs.shopType);
+                      } else {
+                        onSelectEvent?.(cs.eventType);
+                      }
+                    }, 300);
+                  }}
+                >
+                  <div className="ac-shop__option-content">
+                    <span className="ac-shop__option-icon">{isShop ? shopInfo!.icon : eventInfo!.icon}</span>
+                    <span className="ac-shop__option-name">{isShop ? shopInfo!.name : eventInfo!.name}</span>
+                    <span className="ac-shop__option-desc">{isShop ? shopInfo!.desc : eventInfo!.desc}</span>
+                    <span className="ac-shop__option-badge">
+                      {i === 0 ? '🛒' : i === 2 ? '🎲' : cs.kind === 'shop' ? '🛒' : '🎲'}
+                    </span>
+                  </div>
+                </button>
+              );
+            }
+
+            // 回退：2 商店模式（旧版）
+            const type = slot as ShopType;
             const info = SHOP_DISPLAY[type] || { icon: '🃏', name: type, desc: '' };
             const isSelected = selectedShop === type;
             return (
@@ -422,9 +491,8 @@ export function AcShopPanel({
                 key={type}
                 className={`ac-shop__option-card${isSelected ? ' is-confirmed' : ''}`}
                 onClick={() => {
-                  if (selectedShop) return; // 防双击
+                  if (selectedShop) return;
                   setSelectedShop(type);
-                  // 短暂动画后执行选择
                   setTimeout(() => onSelectShop?.(type), 300);
                 }}
               >
