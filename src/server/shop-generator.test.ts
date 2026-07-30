@@ -3,12 +3,12 @@
  *
  * 已取消 1-5 费系统：所有数值 2-14 均匀分布，售价仅按星级计算。
  */
-import { describe, it } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert';
 import { AcRank, AcSuit } from '../types/card.js';
 import type { AcNumber } from '../types/card.js';
-import type { OwnedCardInfo } from '../types/protocol.js';
-import { generateShop, calcCardPrice, calcSellPrice, SHOP_BASE_PRICE, getTodayOptions, getUnlockedShops, generateShopByType, extractCard, fuseCards, recolorCard, repointCard } from './shop-generator.js';
+import type { OwnedCardInfo, EventType, ChoiceSlot } from '../types/protocol.js';
+import { generateShop, calcCardPrice, calcSellPrice, SHOP_BASE_PRICE, getTodayOptions, getUnlockedShops, generateShopByType, extractCard, fuseCards, recolorCard, repointCard, rollEvent, getUnlockedEvents, EVENT_UNLOCK, EVENT_WEIGHTS, generateChoiceSlots, executeEvent } from './shop-generator.js';
 import { SeededRandom } from './rng.js';
 
 describe('generateShop', () => {
@@ -613,3 +613,190 @@ function mockCard(suit: AcSuit, number: number, rank: AcRank): import('../types/
     rank,
   };
 }
+
+// ─── 事件池系统测试 ──────────────────────────────────
+
+// ── 解锁天数测试 ──
+
+describe('Event Pool - Unlock', () => {
+  it('Day 1 has 8 event types unlocked', () => {
+    const events = getUnlockedEvents(1);
+    // suit-heart, suit-diamond, suit-spade, suit-club,
+    // number-small, number-medium, number-large, gold-gift = 8
+    assert.strictEqual(events.length, 8);
+    assert.ok(events.includes('suit-heart'));
+    assert.ok(events.includes('gold-gift'));
+    assert.ok(!events.includes('silver-gift'));
+    assert.ok(!events.includes('hp-gift'));
+  });
+
+  it('Day 2 unlocks silver-gift and star-infusion (10 total)', () => {
+    const events = getUnlockedEvents(2);
+    assert.strictEqual(events.length, 10);
+    assert.ok(events.includes('silver-gift'));
+    assert.ok(events.includes('star-infusion'));
+  });
+
+  it('Day 4 unlocks hp-gift (11 total)', () => {
+    const events = getUnlockedEvents(4);
+    assert.ok(events.includes('hp-gift'));
+    assert.strictEqual(events.length, 11);
+  });
+
+  it('Day 5 unlocks gold-gift-rank (12 total)', () => {
+    const events = getUnlockedEvents(5);
+    assert.ok(events.includes('gold-gift-rank'));
+    assert.strictEqual(events.length, 12);
+  });
+
+  it('Day 8 unlocks rainbow-gift (13 total)', () => {
+    const events = getUnlockedEvents(8);
+    assert.ok(events.includes('rainbow-gift'));
+    assert.strictEqual(events.length, 13);
+  });
+});
+
+// ── 权重测试 ──
+
+describe('Event Pool - Weights', () => {
+  it('rollEvent returns only unlocked event types', () => {
+    const rng = new SeededRandom(42);
+    for (let i = 0; i < 50; i++) {
+      const event = rollEvent(1, rng);
+      assert.ok(getUnlockedEvents(1).includes(event));
+    }
+  });
+
+  it('rollEvent on Day 8 can return rainbow-gift', () => {
+    const rng = new SeededRandom(42);
+    const results = new Set<EventType>();
+    for (let i = 0; i < 100; i++) {
+      results.add(rollEvent(8, rng));
+    }
+    assert.ok(results.has('rainbow-gift'));
+  });
+});
+
+// ── 3 选项生成测试 ──
+
+describe('Event Pool - Choice Slots', () => {
+  it('generateChoiceSlots returns 3 slots', () => {
+    const slots = generateChoiceSlots(1, 0, 12345);
+    assert.strictEqual(slots.length, 3);
+  });
+
+  it('Slot 1 is always a shop', () => {
+    const slots = generateChoiceSlots(1, 0, 12345);
+    assert.strictEqual(slots[0].kind, 'shop');
+  });
+
+  it('Slot 3 is always an event', () => {
+    const slots = generateChoiceSlots(1, 0, 12345);
+    assert.strictEqual(slots[2].kind, 'event');
+  });
+
+  it('Slot 2 can be either shop or event', () => {
+    // Run multiple times to verify both possibilities
+    const kinds = new Set<string>();
+    for (let seed = 0; seed < 50; seed++) {
+      const slots = generateChoiceSlots(1, 0, seed);
+      kinds.add(slots[1].kind);
+    }
+    assert.ok(kinds.has('shop'));
+    assert.ok(kinds.has('event'));
+  });
+
+  it('Same seed produces same result (deterministic)', () => {
+    const slots1 = generateChoiceSlots(1, 0, 12345);
+    const slots2 = generateChoiceSlots(1, 0, 12345);
+    assert.deepStrictEqual(slots1[0], slots2[0]);
+    assert.deepStrictEqual(slots1[1], slots2[1]);
+    assert.deepStrictEqual(slots1[2], slots2[2]);
+  });
+
+  it('Different eventIndex produces different slots', () => {
+    const slots1 = generateChoiceSlots(1, 0, 12345);
+    const slots2 = generateChoiceSlots(1, 1, 12345);
+    // At least one slot should differ
+    const same = JSON.stringify(slots1) === JSON.stringify(slots2);
+    // Very unlikely to be identical with different seeds
+    assert.strictEqual(same, false);
+  });
+});
+
+// ── 事件执行测试 ──
+
+describe('Event Pool - Execute', () => {
+  it('gold-gift returns correct amount for Day 1-3', () => {
+    const rng = new SeededRandom(42);
+    const result = executeEvent('gold-gift', 1, [], rng);
+    assert.strictEqual(result.goldAmount, 3);
+  });
+
+  it('gold-gift returns 6 for Day 4-7', () => {
+    const rng = new SeededRandom(42);
+    const result = executeEvent('gold-gift', 5, [], rng);
+    assert.strictEqual(result.goldAmount, 6);
+  });
+
+  it('gold-gift returns 9 for Day 8+', () => {
+    const rng = new SeededRandom(42);
+    const result = executeEvent('gold-gift', 8, [], rng);
+    assert.strictEqual(result.goldAmount, 9);
+  });
+
+  it('hp-gift returns 5 HP', () => {
+    const rng = new SeededRandom(42);
+    const result = executeEvent('hp-gift', 5, [], rng);
+    assert.strictEqual(result.hpAmount, 5);
+  });
+
+  it('suit-heart generates a heart card', () => {
+    const rng = new SeededRandom(42);
+    const result = executeEvent('suit-heart', 3, [], rng);
+    assert.ok(result.card !== undefined);
+    assert.strictEqual(result.card!.suit, AcSuit.HEART);
+  });
+
+  it('number-small generates a 2-6 card', () => {
+    const rng = new SeededRandom(42);
+    const result = executeEvent('number-small', 3, [], rng);
+    assert.ok(result.card !== undefined);
+    assert.ok(result.card!.number >= 2);
+    assert.ok(result.card!.number <= 6);
+  });
+
+  it('silver-gift generates a ★★ card', () => {
+    const rng = new SeededRandom(42);
+    const result = executeEvent('silver-gift', 3, [], rng);
+    assert.ok(result.card !== undefined);
+    assert.strictEqual(result.card!.rank, AcRank.SILVER);
+  });
+
+  it('rainbow-gift generates a ★★★★ card', () => {
+    const rng = new SeededRandom(42);
+    const result = executeEvent('rainbow-gift', 8, [], rng);
+    assert.ok(result.card !== undefined);
+    assert.strictEqual(result.card!.rank, AcRank.RAINBOW);
+  });
+
+  it('card event excludes max-rank owned cards', () => {
+    const rng = new SeededRandom(42);
+    const owned: OwnedCardInfo[] = [
+      { suit: AcSuit.HEART, number: 7 as AcNumber, rank: AcRank.RAINBOW },
+    ];
+    const result = executeEvent('suit-heart', 5, owned, rng);
+    assert.ok(result.card !== undefined);
+    // Should not generate ♥7 since it's max rank
+    assert.ok(result.card!.suit !== AcSuit.HEART || result.card!.number !== 7);
+  });
+
+  it('star-infusion returns message only (no card/gold/hp)', () => {
+    const rng = new SeededRandom(42);
+    const result = executeEvent('star-infusion', 5, [], rng);
+    assert.ok(result.message !== undefined);
+    assert.strictEqual(result.card, undefined);
+    assert.strictEqual(result.goldAmount, undefined);
+    assert.strictEqual(result.hpAmount, undefined);
+  });
+});
