@@ -19,7 +19,9 @@ export interface ShopItem {
 // ─── 商店多店型系统 ──────────────────────────────────
 
 /** 店类型 ID */
-export type ShopType = 'red' | 'black' | 'small' | 'medium' | 'large' | 'silver' | 'gold' | 'rainbow' | 'extract' | 'fuse';
+export type ShopType = 'red' | 'black' | 'small' | 'medium' | 'large'
+  | 'silver' | 'gold' | 'rainbow' | 'extract' | 'fuse'
+  | 'even' | 'odd' | 'sale' | 'recolor' | 'repoint';
 
 /** 商店选项请求 */
 export interface ShopOptionsRequest {
@@ -73,6 +75,28 @@ export interface FuseRequest {
 
 /** 融合响应 */
 export interface FuseResponse {
+  card: AcCard;
+}
+
+/** 换色请求 */
+export interface RecolorRequest {
+  card: AcCard;
+  ownedCards: OwnedCardInfo[];
+}
+
+/** 换色响应 */
+export interface RecolorResponse {
+  card: AcCard;
+}
+
+/** 换点请求 */
+export interface RepointRequest {
+  card: AcCard;
+  ownedCards: OwnedCardInfo[];
+}
+
+/** 换点响应 */
+export interface RepointResponse {
   card: AcCard;
 }
 
