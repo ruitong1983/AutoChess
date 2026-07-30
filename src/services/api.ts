@@ -10,7 +10,7 @@ import type { AcSnapshot } from '../types/snapshot.js';
 import type { BattleResult } from '../types/golem.js';
 import type { AcCard, HeroId } from '../types/card.js';
 import type { AuthResponse } from '../types/auth.js';
-import type { OwnedCardInfo, ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ShopGenerateResponse, ShopType, ExtractRequest, ExtractResponse, FuseRequest, FuseResponse, RecolorRequest, RecolorResponse, RepointRequest, RepointResponse, SnapshotRequest } from '../types/protocol.js';
+import type { OwnedCardInfo, ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ShopGenerateResponse, ShopType, ExtractRequest, ExtractResponse, FuseRequest, FuseResponse, RecolorRequest, RecolorResponse, RepointRequest, RepointResponse, SnapshotRequest, EventChoiceResponse, EventExecuteRequest, EventExecuteResponse } from '../types/protocol.js';
 
 // ─── 自定义错误类型 ────────────────────────────────
 
@@ -120,6 +120,24 @@ export function recolorCard(data: RecolorRequest): Promise<RecolorResponse> {
 /** 换点 API */
 export function repointCard(data: RepointRequest): Promise<RepointResponse> {
   return request<RepointResponse>('/api/shop/repoint', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+// ─── 事件池系统 API ──────────────────────────────────
+
+/** 获取事件选择（3 个混合槽位） */
+export function fetchEventChoice(day: number, eventIndex: number, gameSeed?: number): Promise<EventChoiceResponse> {
+  return request<EventChoiceResponse>('/api/event/choice', {
+    method: 'POST',
+    body: JSON.stringify({ day, eventIndex, ...(gameSeed !== undefined && { gameSeed }) }),
+  });
+}
+
+/** 执行事件 */
+export function fetchExecuteEvent(data: EventExecuteRequest): Promise<EventExecuteResponse> {
+  return request<EventExecuteResponse>('/api/event/execute', {
     method: 'POST',
     body: JSON.stringify(data),
   });
