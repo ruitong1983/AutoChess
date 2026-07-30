@@ -13,7 +13,7 @@ export interface AcPhaseOverlayProps {
   onComplete: () => void;
 }
 
-const PHASE_DURATION: Record<string, number> = {
+const PHASE_DURATION: Record<'morning' | 'afternoon' | 'night', number> = {
   morning: 3800,   // 3.5s 动画 + 0.3s fade-out
   afternoon: 1800, // 1.5s 动画 + 0.3s fade-out
   night: 2100,     // 1.8s 动画 + 0.3s fade-out
