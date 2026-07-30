@@ -141,6 +141,12 @@ function pixelIronSvg(w, h) {
   s += pixelRect(0, 1, 1, h - 2, outer) + pixelRect(w - 1, 1, 1, h - 2, outer);
   s += pixelRect(1, 1, w - 2, 1, inner) + pixelRect(1, h - 2, w - 2, 1, inner);
   s += pixelRect(1, 2, 1, h - 4, inner) + pixelRect(w - 2, 2, 1, h - 4, inner);
+  // corners - softened
+  const l = lighten(outer, 0.4);
+  for (let x = 0; x < 2; x++) for (let y = 0; y < 2; y++) s += pixelRect(x, y, 1, 1, l);
+  for (let x = w-2; x < w; x++) for (let y = 0; y < 2; y++) s += pixelRect(x, y, 1, 1, l);
+  for (let x = 0; x < 2; x++) for (let y = h-2; y < h; y++) s += pixelRect(x, y, 1, 1, l);
+  for (let x = w-2; x < w; x++) for (let y = h-2; y < h; y++) s += pixelRect(x, y, 1, 1, l);
   return `<svg width="${w}" height="${h}" shape-rendering="crispEdges">${s}</svg>`;
 }
 
@@ -152,6 +158,12 @@ function pixelSilverSvg(w, h) {
   s += pixelRect(0, 1, 1, h - 2, outer) + pixelRect(w - 1, 1, 1, h - 2, outer);
   s += pixelRect(1, 1, w - 2, 1, inner) + pixelRect(1, h - 2, w - 2, 1, inner);
   s += pixelRect(1, 2, 1, h - 4, inner) + pixelRect(w - 2, 2, 1, h - 4, inner);
+  // corners - softened
+  const l = lighten(outer, 0.4);
+  for (let x = 0; x < 2; x++) for (let y = 0; y < 2; y++) s += pixelRect(x, y, 1, 1, l);
+  for (let x = w-2; x < w; x++) for (let y = 0; y < 2; y++) s += pixelRect(x, y, 1, 1, l);
+  for (let x = 0; x < 2; x++) for (let y = h-2; y < h; y++) s += pixelRect(x, y, 1, 1, l);
+  for (let x = w-2; x < w; x++) for (let y = h-2; y < h; y++) s += pixelRect(x, y, 1, 1, l);
   return `<svg width="${w}" height="${h}" shape-rendering="crispEdges">${s}</svg>`;
 }
 
@@ -163,6 +175,12 @@ function pixelGoldSvg(w, h) {
   s += pixelRect(0, 1, 1, h - 2, outer) + pixelRect(w - 1, 1, 1, h - 2, outer);
   s += pixelRect(1, 1, w - 2, 1, inner) + pixelRect(1, h - 2, w - 2, 1, inner);
   s += pixelRect(1, 2, 1, h - 4, inner) + pixelRect(w - 2, 2, 1, h - 4, inner);
+  // corners - softened
+  const l = lighten(outer, 0.4);
+  for (let x = 0; x < 2; x++) for (let y = 0; y < 2; y++) s += pixelRect(x, y, 1, 1, l);
+  for (let x = w-2; x < w; x++) for (let y = 0; y < 2; y++) s += pixelRect(x, y, 1, 1, l);
+  for (let x = 0; x < 2; x++) for (let y = h-2; y < h; y++) s += pixelRect(x, y, 1, 1, l);
+  for (let x = w-2; x < w; x++) for (let y = h-2; y < h; y++) s += pixelRect(x, y, 1, 1, l);
   return `<svg width="${w}" height="${h}" shape-rendering="crispEdges">${s}</svg>`;
 }
 
@@ -187,6 +205,12 @@ function pixelRainbowSvg(w, h) {
     const c = C[Math.floor(y / SEG) % C.length];
     s += pixelRect(1, y, 1, 1, lighten(c, 0.5)) + pixelRect(w - 2, y, 1, 1, lighten(c, 0.5));
   }
+  // corners - softened with adjacent segment color
+  const t = c => lighten(c, 0.6);
+  for (let x = 0; x < 2; x++) for (let y = 0; y < 2; y++) s += pixelRect(x, y, 1, 1, t(C[0]));
+  for (let x = w-2; x < w; x++) for (let y = 0; y < 2; y++) s += pixelRect(x, y, 1, 1, t(C[Math.floor((w-1)/SEG) % C.length]));
+  for (let x = 0; x < 2; x++) for (let y = h-2; y < h; y++) s += pixelRect(x, y, 1, 1, t(C[Math.floor((h-2)/SEG) % C.length]));
+  for (let x = w-2; x < w; x++) for (let y = h-2; y < h; y++) s += pixelRect(x, y, 1, 1, t(C[Math.floor((h-2)/SEG) % C.length]));
   return `<svg width="${w}" height="${h}" shape-rendering="crispEdges">${s}</svg>`;
 }
 
