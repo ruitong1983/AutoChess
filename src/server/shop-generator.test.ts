@@ -8,7 +8,8 @@ import assert from 'node:assert';
 import { AcRank, AcSuit } from '../types/card.js';
 import type { AcNumber } from '../types/card.js';
 import type { OwnedCardInfo } from '../types/protocol.js';
-import { generateShop, calcCardPrice, calcSellPrice, SHOP_BASE_PRICE, getTodayOptions, getUnlockedShops, generateShopByType, extractCard, fuseCards } from './shop-generator.js';
+import { generateShop, calcCardPrice, calcSellPrice, SHOP_BASE_PRICE, getTodayOptions, getUnlockedShops, generateShopByType, extractCard, fuseCards, recolorCard, repointCard } from './shop-generator.js';
+import { SeededRandom } from './rng.js';
 
 describe('generateShop', () => {
   it('生成 3 件商品', () => {
@@ -278,6 +279,49 @@ describe('generateShopByType', () => {
       }
     }
   });
+
+  it('偶数店仅出偶数数值 2,4,6,8,10,12,14', () => {
+    const shop = generateShopByType(5, 'even', [], 42);
+    assert.strictEqual(shop.length, 3);
+    for (const item of shop) {
+      assert.strictEqual(item.card.number % 2, 0,
+        `偶数店不应出现奇数 ${item.card.number}`);
+    }
+  });
+
+  it('奇数店仅出奇数数值 3,5,7,9,11,13', () => {
+    const shop = generateShopByType(5, 'odd', [], 42);
+    assert.strictEqual(shop.length, 3);
+    for (const item of shop) {
+      assert.strictEqual(item.card.number % 2, 1,
+        `奇数店不应出现偶数 ${item.card.number}`);
+    }
+  });
+
+  it('折扣店每张便宜 1 金', () => {
+    const shop = generateShopByType(5, 'sale', [], 42);
+    assert.strictEqual(shop.length, 3);
+    for (const item of shop) {
+      const normalPrice = calcCardPrice(item.card);
+      assert.strictEqual(item.price, Math.max(1, normalPrice - 1),
+        `折扣店价格应为 ${normalPrice - 1}，实际 ${item.price}`);
+    }
+  });
+
+  it('折扣店 ★ 黑铁牌售价 2 金（3-1=2）', () => {
+    // 用固定种子确保有 IRON 牌
+    for (let seed = 1; seed <= 50; seed++) {
+      const shop = generateShopByType(1, 'sale', [], seed);
+      const ironCards = shop.filter(i => i.card.rank === AcRank.IRON);
+      if (ironCards.length > 0) {
+        for (const item of ironCards) {
+          assert.strictEqual(item.price, 2,
+            `折扣 IRON 应为 2g，实际 ${item.price}`);
+        }
+        break;
+      }
+    }
+  });
 });
 
 describe('generateShopByType alignment', () => {
@@ -457,6 +501,69 @@ describe('fuseCards', () => {
   });
 });
 
+describe('recolorCard', () => {
+  it('保持数值不变', () => {
+    const card = mockCard(AcSuit.HEART, 7, AcRank.SILVER);
+    const rng = new SeededRandom(42);
+    const result = recolorCard(card, rng);
+    assert.strictEqual(result.number, 7);
+    assert.strictEqual(result.rank, AcRank.SILVER);
+  });
+
+  it('花色变为不同于原花色的另一种', () => {
+    // 用 100 个种子验证转出的花色永远不会等于原花色
+    for (let seed = 1; seed <= 100; seed++) {
+      const card = mockCard(AcSuit.SPADE, 10, AcRank.IRON);
+      const rng = new SeededRandom(seed);
+      const result = recolorCard(card, rng);
+      assert.notStrictEqual(result.suit, AcSuit.SPADE,
+        `种子 ${seed}: 花色不应保持 ♠ 不变`);
+      assert.ok([AcSuit.HEART, AcSuit.DIAMOND, AcSuit.CLUB].includes(result.suit),
+        `种子 ${seed}: 无效花色 ${result.suit}`);
+    }
+  });
+
+  it('确定种子产生确定结果', () => {
+    const card = mockCard(AcSuit.CLUB, 5, AcRank.GOLD);
+    const r1 = recolorCard(card, new SeededRandom(12345));
+    const r2 = recolorCard(card, new SeededRandom(12345));
+    assert.strictEqual(r1.suit, r2.suit);
+    assert.strictEqual(r1.number, r2.number);
+    assert.strictEqual(r1.rank, r2.rank);
+  });
+});
+
+describe('repointCard', () => {
+  it('保持花色不变', () => {
+    const card = mockCard(AcSuit.HEART, 7, AcRank.SILVER);
+    const rng = new SeededRandom(42);
+    const result = repointCard(card, rng);
+    assert.strictEqual(result.suit, AcSuit.HEART);
+    assert.strictEqual(result.rank, AcRank.SILVER);
+  });
+
+  it('数值变为不同于原数值的另一个', () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const card = mockCard(AcSuit.DIAMOND, 8, AcRank.IRON);
+      const rng = new SeededRandom(seed);
+      const result = repointCard(card, rng);
+      assert.notStrictEqual(result.number, 8,
+        `种子 ${seed}: 数值不应保持 8 不变`);
+      assert.ok(result.number >= 2 && result.number <= 14,
+        `种子 ${seed}: 无效数值 ${result.number}`);
+    }
+  });
+
+  it('确定种子产生确定结果', () => {
+    const card = mockCard(AcSuit.SPADE, 14, AcRank.RAINBOW);
+    const r1 = repointCard(card, new SeededRandom(9999));
+    const r2 = repointCard(card, new SeededRandom(9999));
+    assert.strictEqual(r1.suit, r2.suit);
+    assert.strictEqual(r1.number, r2.number);
+    assert.strictEqual(r1.rank, r2.rank);
+  });
+});
+
 // ─── 店类型解锁测试 ─────────────────────────────────
 
 describe('ShopType unlock for extract/fuse', () => {
@@ -478,6 +585,22 @@ describe('ShopType unlock for extract/fuse', () => {
     const unlocked = getUnlockedShops(3);
     assert.ok(unlocked.includes('extract'));
     assert.ok(unlocked.includes('fuse'));
+  });
+
+  it('even/odd/sale 第 1 天解锁', () => {
+    const day1 = getUnlockedShops(1);
+    assert.ok(day1.includes('even'), 'Day1 应解锁 even');
+    assert.ok(day1.includes('odd'), 'Day1 应解锁 odd');
+    assert.ok(day1.includes('sale'), 'Day1 应解锁 sale');
+  });
+
+  it('recolor/repoint 第 2 天解锁', () => {
+    const day1 = getUnlockedShops(1);
+    assert.ok(!day1.includes('recolor'), 'Day1 不应解锁 recolor');
+    assert.ok(!day1.includes('repoint'), 'Day1 不应解锁 repoint');
+    const day2 = getUnlockedShops(2);
+    assert.ok(day2.includes('recolor'), 'Day2 应解锁 recolor');
+    assert.ok(day2.includes('repoint'), 'Day2 应解锁 repoint');
   });
 });
 
