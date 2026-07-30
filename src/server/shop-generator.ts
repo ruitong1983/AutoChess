@@ -36,6 +36,11 @@ export const SHOP_TYPE_UNLOCK: Record<ShopType, number> = {
   rainbow: 8,
   extract: 3,
   fuse: 2,
+  even: 1,
+  odd: 1,
+  sale: 1,
+  recolor: 2,
+  repoint: 2,
 };
 
 /** 获取当前天数已解锁的店类型列表 */
@@ -92,10 +97,14 @@ export interface ShopTypeRule {
   suitFilter?: (suit: AcSuit) => boolean;
   /** 数值范围过滤器 */
   numberRange?: { min: AcNumber; max: AcNumber };
+  /** 奇偶过滤器 */
+  parity?: 'even' | 'odd';
   /** 是否固定星级（不按天数 roll，指定该星级） */
   fixedRank?: AcRank;
   /** 是否执行星级对齐（仅对非固定星级店类型有效） */
   enableAlignment?: boolean;
+  /** 售价减免（折扣店专用） */
+  priceDiscount?: number;
 }
 
 /** 各店类型的过滤规则配置 */
@@ -110,6 +119,12 @@ export const SHOP_TYPE_RULES: Record<ShopType, ShopTypeRule> = {
   rainbow: { fixedRank: AcRank.RAINBOW, enableAlignment: false },
   extract: { enableAlignment: false },
   fuse:    { enableAlignment: false },
+  // ── 新增 ──
+  even:    { parity: 'even', enableAlignment: true },
+  odd:     { parity: 'odd', enableAlignment: true },
+  sale:    { enableAlignment: true, priceDiscount: 1 },
+  recolor: { enableAlignment: false },
+  repoint: { enableAlignment: false },
 };
 
 // ─── 星级出现概率（商店直接刷出）─────────────────
@@ -304,6 +319,13 @@ function generateCardForType(
     if (rule.numberRange) {
       const range = rule.numberRange.max - rule.numberRange.min + 1;
       number = (rule.numberRange.min + Math.floor(rng.next() * range)) as AcNumber;
+    } else if (rule.parity) {
+      // 奇偶过滤：从符合条件的数值中随机选
+      const eligible = ALL_NUMBERS.filter(n => {
+        if (rule.parity === 'even') return n % 2 === 0;
+        return n % 2 === 1;
+      });
+      number = eligible[rng.nextInt(0, eligible.length - 1)];
     } else {
       number = ALL_NUMBERS[rng.nextInt(0, ALL_NUMBERS.length - 1)];
     }
@@ -342,6 +364,7 @@ function generateCardForType(
 const SHOP_TYPE_HASH: Record<ShopType, number> = {
   red: 11, black: 13, small: 17, medium: 19, large: 23,
   silver: 29, gold: 31, rainbow: 37, extract: 41, fuse: 43,
+  even: 47, odd: 53, sale: 59, recolor: 61, repoint: 67,
 };
 
 /**
@@ -394,7 +417,7 @@ export function generateShopByType(
       }
     }
 
-    const price = calcCardPrice(card);
+    const price = Math.max(1, calcCardPrice(card) - (rule.priceDiscount ?? 0));
     items.push({ card, price });
   }
 
@@ -484,4 +507,34 @@ export function fuseCards(
   }
 
   return { card: result };
+}
+
+/** 换色：保持数值不变，随机转换花色 */
+export function recolorCard(
+  card: AcCard,
+  rng: SeededRandom,
+): AcCard {
+  const otherSuits = ALL_SUITS.filter(s => s !== card.suit);
+  const newSuit = otherSuits[rng.nextInt(0, otherSuits.length - 1)];
+  return {
+    id: genId('recolor', newSuit, card.number),
+    suit: newSuit,
+    number: card.number,
+    rank: card.rank,
+  };
+}
+
+/** 换点：保持花色不变，随机转换数值 */
+export function repointCard(
+  card: AcCard,
+  rng: SeededRandom,
+): AcCard {
+  const otherNumbers = ALL_NUMBERS.filter(n => n !== card.number);
+  const newNumber = otherNumbers[rng.nextInt(0, otherNumbers.length - 1)];
+  return {
+    id: genId('repoint', card.suit, newNumber),
+    suit: card.suit,
+    number: newNumber,
+    rank: card.rank,
+  };
 }
