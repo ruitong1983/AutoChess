@@ -33,9 +33,10 @@ import { resolvePhaseBGM } from '../services/sound/SoundConfig.js';
 import { subscribeToStoreSounds } from '../services/sound/subscribeSound.js';
 import { useCardFlyAnimation, cleanupAllFlyCards } from '../hooks/useCardFlyAnimation.js';
 import { spawnGoldFloat } from '../hooks/useGoldFloatAnimation.js';
-import type { OwnedCardInfo, ShopType } from '../types/protocol.js';
+import type { EventType, OwnedCardInfo, ShopType } from '../types/protocol.js';
 import type { AcCard } from '../types/card.js';
-import { fetchShopOptions, fetchShopGenerate, fetchExtract, fetchFuse, recolorCard, repointCard, matchOpponent, runBattle, saveSnapshot, completeGame, fetchRankStats } from '../services/api.js';
+import { AcRank } from '../types/card.js';
+import { fetchShopOptions, fetchShopGenerate, fetchExtract, fetchFuse, recolorCard, repointCard, matchOpponent, runBattle, saveSnapshot, completeGame, fetchRankStats, fetchEventChoice, fetchExecuteEvent } from '../services/api.js';
 import { gameLogger, formatCard } from '../services/GameLogger.js';
 import { centerPadSlots } from '../utils/padSlots.js';
 import { calcArcY, calcArcScale } from '../utils/animation.js';
@@ -693,6 +694,22 @@ export default function GamePage() {
     }
   }, []);
 
+  /** 获取事件选择（3 个混合槽位） */
+  const handleFetchEventChoice = useCallback(async (day: number, eventIndex: number) => {
+    const fetchBefore = gameLogger.captureState(getState);
+    const { gameSeed, setError } = getState();
+    setError(null);
+    try {
+      const data = await fetchEventChoice(day, eventIndex, gameSeed);
+      getState().setEventChoice(data);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '获取事件选择失败';
+      setError(msg);
+      gameLogger.log('event:choice-error', msg, { day, eventIndex },
+        fetchBefore, gameLogger.captureState(getState));
+    }
+  }, []);
+
   /** 重试获取商店选项（从 loading 卡死中恢复） */
   const handleRetryShopOptions = useCallback(() => {
     getState().setError(null);
@@ -728,6 +745,87 @@ export default function GamePage() {
         selectBefore, gameLogger.captureState(getState));
     }
   }, []);
+
+  /** 选择一个事件 */
+  const handleSelectEvent = useCallback(async (eventType: EventType) => {
+    const eventBefore = gameLogger.captureState(getState);
+    const s = getState();
+    const ownedCards = getOwnedCards();
+
+    try {
+      const result = await fetchExecuteEvent({
+        eventType,
+        day: s.currentDay,
+        ownedCards,
+        gameSeed: s.gameSeed,
+      });
+
+      // 应用事件结果
+      if (result.card) {
+        // 给牌类事件：将牌加入手牌/仓库
+        const { handCards, warehouseCards } = s;
+        const emptyHandIdx = handCards.findIndex(c => c === null);
+        if (emptyHandIdx !== -1) {
+          const newHand = [...handCards];
+          newHand[emptyHandIdx] = result.card;
+          s.setHandCards(newHand);
+        } else if (warehouseCards.length < 5) {
+          // 使用内部状态更新仓库
+          useAutoChessStore.setState({ warehouseCards: [...warehouseCards, result.card] });
+        } else {
+          s.setError('没有空位放置卡牌');
+          return;
+        }
+      }
+
+      if (result.goldAmount) {
+        s.setGold(s.gold + result.goldAmount);
+      }
+
+      if (result.hpAmount) {
+        s.setPlayerHp(Math.min(300, s.playerHp + result.hpAmount));
+      }
+
+      if (result.infusedCardId && result.infusedNewRank) {
+        // 星级灌注：在手牌中随机选一张可升级的牌
+        const { handCards } = getState();
+        const upgradable = handCards
+          .map((c, i) => ({ card: c, idx: i }))
+          .filter((e): e is { card: NonNullable<typeof e.card>; idx: number } =>
+            e.card !== null && e.card.rank < AcRank.RAINBOW
+          );
+        if (upgradable.length > 0) {
+          const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
+          const newHand = [...handCards];
+          newHand[pick.idx] = {
+            ...pick.card,
+            rank: pick.card.rank + 1 as AcRank,
+            id: `${pick.card.id}-infused`,
+          };
+          s.setHandCards(newHand);
+          result.message = `${pick.card.number} 升星！`;
+        }
+      }
+
+      // Toast 提示
+      s.setToast(`✨ ${result.message}`);
+
+      // 消耗事件次数
+      s.consumeEvent();
+
+      // 若还有剩余事件 → 自动获取下一轮选择
+      const afterState = getState();
+      if (afterState.phase === 'shop-choice') {
+        const nextEventIndex = 2 - afterState.eventsRemaining;
+        handleFetchEventChoice(afterState.currentDay, nextEventIndex);
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '执行事件失败';
+      s.setError(msg);
+      gameLogger.log('event:execute-error', msg, { eventType },
+        eventBefore, gameLogger.captureState(getState));
+    }
+  }, [handleFetchEventChoice]);
 
   const handleRefreshShop = useCallback(async () => {
     const refreshBefore = gameLogger.captureState(getState);
@@ -770,11 +868,11 @@ export default function GamePage() {
     } else {
       // 还有剩余事件 → 为下一事件（下午）获取新选项
       const nextEventIndex = 2 - nextEventsRemaining; // 上午=0, 下午=1
-      handleFetchShopOptions(s.currentDay, nextEventIndex);
+      handleFetchEventChoice(s.currentDay, nextEventIndex);
     }
     gameLogger.log('shop:leave', '离开商店', { nextPhase, eventsRemaining: nextEventsRemaining },
       leaveBefore, gameLogger.captureState(getState));
-  }, [handleFetchShopOptions]);
+  }, [handleFetchEventChoice]);
 
   // ─── 萃取/融合 操作 ─────────────────────────────
 
@@ -1004,12 +1102,12 @@ export default function GamePage() {
         cancelText: '重新开始',
         onConfirm: () => {
           setConfirmProps(null);
-          handleFetchShopOptions(day);
+          handleFetchEventChoice(day, 0);
         },
         onCancel: () => {
           setConfirmProps(null);
           getState().resetGame();
-          handleFetchShopOptions(1);
+          handleFetchEventChoice(1, 0);
         },
       });
       gameLogger.log('game:init', `发现存档，第 ${day} 天`, { hasSave: true, day },
@@ -1017,7 +1115,7 @@ export default function GamePage() {
     } else {
       gameLogger.log('game:init', '新游戏开始', { hasSave: false },
         initBefore, gameLogger.captureState(getState));
-      handleFetchShopOptions(s.currentDay);
+      handleFetchEventChoice(s.currentDay, 0);
     }
   }, []);
 
@@ -1269,9 +1367,9 @@ export default function GamePage() {
     // 新一天自动存档
     getState().saveToServer().catch(() => {});
     try {
-      await handleFetchShopOptions(getState().currentDay);
+      await handleFetchEventChoice(getState().currentDay, 0);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '获取商店选项失败';
+      const msg = err instanceof Error ? err.message : '获取事件选择失败';
       getState().setError(msg);
     }
   }, []);
@@ -1505,9 +1603,11 @@ export default function GamePage() {
                       gold={store.gold}
                       shopType={null}
                       shopOptions={store.shopOptions}
+                      eventChoice={store.eventChoice}
                       shopError={store.error}
                       eventsRemaining={store.eventsRemaining}
                       onSelectShop={handleSelectShop}
+                      onSelectEvent={handleSelectEvent}
                       onBuy={() => {}}
                       onRefresh={() => {}}
                       onLeaveShop={() => {}}
