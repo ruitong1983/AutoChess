@@ -609,9 +609,12 @@
     box-shadow: var(--elevation-3), 0 0 20px rgba(255, 255, 255, 0.08);
   }
 
-  // 窗口高亮：保留阴影效果，仅移除边框
+  // 窗口高亮：保留阴影 + 上浮效果，仅移除边框
   &.is-window-highlight {
     border: none !important;
     outline: none !important;
+    box-shadow: 0 0 20px rgba(139, 26, 26, 0.3), inset 0 0 15px rgba(139, 26, 26, 0.08);
+    transform: translateY(-3px) scale(1.03);
+    @include spring-transition((transform, box-shadow, opacity), 0.35s);
   }
 }
