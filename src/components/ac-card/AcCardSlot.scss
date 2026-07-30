@@ -574,3 +574,44 @@
     color: var(--color-gold);
   }
 }
+
+/* ─── 像素卡牌边框消除（图片内已含边框，避免叠加）─────── */
+
+// 像素卡牌自身已含 2px 边框（外 1px + 内 1px），
+// CSS 的 border/outline 必须移除，避免双层边框叠加。
+// 使用 !important 覆盖星级专属规则和 is-selected 的高优先级。
+// 仅移除视觉边框/轮廓，保留交互效果（hover 上浮、选中辉光阴影）。
+.ac-card.is-pixel {
+  // 移除所有 CSS 边框（覆盖基类 2px transparent 和星级 border-color）
+  border: none !important;
+  outline: none !important;
+
+  // 移除卡牌图片上的轮廓线
+  .ac-card__image {
+    outline: none !important;
+  }
+
+  // 选中态：保留 transform 上浮和 box-shadow 辉光，仅移除边框/轮廓
+  &.is-selected {
+    border: none !important;
+    outline: none !important;
+    transform: translateY(-14px) scale(1.04);
+    box-shadow: var(--elevation-3),
+                0 0 40px rgba(139, 26, 26, 0.2),
+                inset 0 0 20px rgba(139, 26, 26, 0.06);
+  }
+
+  // 悬停：保留上浮 + 缩放 + 阴影，移除边框依赖
+  &:hover {
+    border: none !important;
+    outline: none !important;
+    transform: translateY(-6px) scale(1.08);
+    box-shadow: var(--elevation-3), 0 0 20px rgba(255, 255, 255, 0.08);
+  }
+
+  // 窗口高亮：保留阴影效果，仅移除边框
+  &.is-window-highlight {
+    border: none !important;
+    outline: none !important;
+  }
+}
