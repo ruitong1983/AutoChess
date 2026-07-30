@@ -87,7 +87,7 @@
 }
 
 .ac-topbar__rank-text {
-  font-family: var(--font-pixel-heading);
+  font-family: var(--font-pixel-mono);   // VT323 — Press Start 2P 需 ≥18px
   font-size: 14px;
   color: var(--color-gold);
   white-space: nowrap;
@@ -96,5 +96,25 @@
 .ac-topbar__rank-elo {
   font-family: var(--font-pixel-mono);
   font-size: 12px;
-  color: var(--color-text-secondary);
+  color: var(--color-text-dim);
+}
+
+/* ─── 顶栏基础边框 ────────────────────────── */
+
+.ac-topbar {
+  border-bottom: 2px solid var(--topbar-border, var(--color-primary));
+}
+
+/* ─── 阶段主题联动 ─────────────────────────── */
+
+[data-theme="afternoon"] .ac-topbar {
+  border-bottom-color: var(--topbar-border, #f97316);
+}
+
+[data-theme="night"] .ac-topbar {
+  border-bottom-color: var(--topbar-border, #a78bfa);
+
+  .ac-topbar__day strong {
+    color: #a78bfa;
+  }
 }
