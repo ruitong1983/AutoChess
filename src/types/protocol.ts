@@ -117,6 +117,57 @@ export interface ShopRequestBody {
   rngSeed?: number;
 }
 
+// ─── 事件池系统 ────────────────────────────────────
+
+/** 事件类型 ID */
+export type EventType =
+  | 'suit-heart' | 'suit-diamond' | 'suit-spade' | 'suit-club'
+  | 'number-small' | 'number-medium' | 'number-large'
+  | 'gold-gift' | 'hp-gift' | 'star-infusion'
+  | 'silver-gift' | 'gold-gift-rank' | 'rainbow-gift';
+
+/** 选择槽位 — 可以是商店或事件 */
+export type ChoiceSlot =
+  | { kind: 'shop'; shopType: ShopType }
+  | { kind: 'event'; eventType: EventType };
+
+/** 事件选择请求 */
+export interface EventChoiceRequest {
+  day: number;
+  eventIndex: number;
+  gameSeed?: number;
+}
+
+/** 事件选择响应 — 3 槽位 */
+export interface EventChoiceResponse {
+  day: number;
+  slots: [ChoiceSlot, ChoiceSlot, ChoiceSlot];
+  eventIndex: number;
+}
+
+/** 事件执行请求 */
+export interface EventExecuteRequest {
+  eventType: EventType;
+  day: number;
+  ownedCards: OwnedCardInfo[];
+  gameSeed?: number;
+}
+
+/** 事件执行响应 */
+export interface EventExecuteResponse {
+  /** 卡牌事件 → 生成的卡牌 */
+  card?: AcCard;
+  /** 金币事件 → 获得金额 */
+  goldAmount?: number;
+  /** HP 事件 → 恢复量 */
+  hpAmount?: number;
+  /** 升星事件 → 被升星牌的 id 和新 rank */
+  infusedCardId?: string;
+  infusedNewRank?: AcRank;
+  /** 展示消息 */
+  message: string;
+}
+
 /** 自走棋消息类型 */
 export const AC_API_PATHS = {
   SHOP: '/api/auto-chess/shop',
