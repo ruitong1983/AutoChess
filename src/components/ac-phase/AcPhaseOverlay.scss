@@ -241,7 +241,7 @@
   /* 稳住阶段呼吸 */
   &.is-steady {
     .ac-phase-overlay--morning__day-num {
-      animation: morning-steady-glow 1s ease-in-out 2;
+      animation: morning-steady-glow 1s var(--spring) 2;
     }
   }
 }
@@ -252,7 +252,7 @@
 
 .ac-phase-overlay--afternoon {
   .ac-phase-overlay__bg {
-    background: linear-gradient(135deg, rgba(255, 240, 225, 1), rgba(255, 235, 215, 1));
+    background: var(--color-bg);
   }
 
   /* 暖橙斜扫光 */
@@ -323,7 +323,7 @@
 
 .ac-phase-overlay--night {
   .ac-phase-overlay__bg {
-    background: linear-gradient(180deg, rgba(240, 235, 250, 1), rgba(230, 220, 245, 1));
+    background: var(--color-bg);
   }
 
   /* 暮色覆盖层 */
@@ -348,7 +348,7 @@
     font-size: clamp(2rem, 4vw, 3.5rem);
     animation:
       night-moon-in 0.5s var(--spring) 0.3s both,
-      night-moon-glow 2s ease-in-out 0.8s infinite;
+      night-moon-glow 2s var(--spring) 0.8s infinite;
   }
 
   /* 星点容器 */
@@ -365,7 +365,7 @@
     height: 4px;
     border-radius: 50%;
     background: #a78bfa;
-    animation: night-star-twinkle 1.8s ease-in-out infinite;
+    animation: night-star-twinkle 1.8s var(--spring) infinite;
 
     // 8 个预设位置，各延迟不同
     &:nth-child(1) { top: 20%; left: 30%; animation-delay: 0.0s; }

@@ -73,7 +73,8 @@ export function AcPhaseOverlay({ phase, day, onComplete }: AcPhaseOverlayProps) 
       className={containerClass}
       onAnimationEnd={(e) => {
         // 只有 fade-out 的 animationend 才触发 onComplete
-        if (e.animationName === 'overlay-fade-out') {
+        if (e.animationName === 'overlay-fade-out' && !completedRef.current) {
+          completedRef.current = true;
           onComplete();
         }
       }}
