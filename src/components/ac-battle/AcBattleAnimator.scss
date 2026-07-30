@@ -32,6 +32,10 @@ $cl-error:   #f87171;   // --color-error
   justify-content: center;
   overflow-x: hidden;
   overflow-y: visible; /* 🆕 允许头像区浮字垂直溢出 */
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border-radius: 16px;
 
   &__hero {
     position: relative; /* 🆕 头像区浮字定位锚点 */
@@ -463,7 +467,7 @@ $cl-error:   #f87171;   // --color-error
   &__label {
     font-size: clamp(0.7rem, 1vw, 0.9rem);
     font-weight: 700;
-    color: var(--color-text-secondary);
+    color: var(--color-text-dim);
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
     text-transform: uppercase;
     letter-spacing: 0.1em;
