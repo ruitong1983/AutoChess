@@ -5,7 +5,7 @@
  * 每个索引对应棋盘上固定位置，拖到哪个 slot 卡牌就落在哪里。
  */
 import { create } from 'zustand';
-import type { AcCard, ShopItem, AcSnapshot, HandCard, ShopType } from '../types/index.js';
+import type { AcCard, ShopItem, AcSnapshot, HandCard, ShopType, EventChoiceResponse } from '../types/index.js';
 import type { SynergyState } from '../types/synergy.js';
 import { calculateSynergies } from '../server/synergy-engine.js';
 import { AcRank, AcSuit } from '../types/card.js';
@@ -40,6 +40,8 @@ export interface AutoChessState {
   hasRefreshedToday: boolean;
   /** 今日商店选项（选店模式展示用） */
   shopOptions: [ShopType, ShopType] | null;
+  /** 事件选择（3 个混合槽位） */
+  eventChoice: EventChoiceResponse | null;
 
   opponent: AcSnapshot | null;
   battleWinner: 'player' | 'opponent' | 'draw' | null;
@@ -86,6 +88,7 @@ export interface AutoChessState {
   setBattleResult: (winner: 'player' | 'opponent' | 'draw', rounds: number, playerHp: number, opponentHp: number) => void;
   setPhase: (phase: AutoChessState['phase']) => void;
   setGold: (gold: number) => void;
+  setPlayerHp: (hp: number) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
   setToast: (toast: string | null) => void;
@@ -103,8 +106,14 @@ export interface AutoChessState {
   setShopType: (type: ShopType | null) => void;
   setHasRefreshedToday: (val: boolean) => void;
   setShopOptions: (options: [ShopType, ShopType] | null) => void;
+  setEventChoice: (choice: EventChoiceResponse | null) => void;
   /** 离开商店 → 进入备战状态 */
   leaveShop: () => void;
+  /**
+   * 消费一次事件次数（选事件或离开商店后调用）
+   * 与 leaveShop 的区别：不重置 shopType/shopItems
+   */
+  consumeEvent: () => void;
 
   // 合成
   mergeCards: (idx1: number, idx2: number) => boolean;
@@ -188,6 +197,7 @@ const INITIAL_STATE = {
   shopType: null as ShopType | null,
   hasRefreshedToday: false,
   shopOptions: null as [ShopType, ShopType] | null,
+  eventChoice: null as EventChoiceResponse | null,
   gameSeed: (Date.now() >>> 0),
   opponent: null as AcSnapshot | null,
   battleWinner: null as 'player' | 'opponent' | 'draw' | null,
@@ -468,6 +478,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     set({ battleWinner: winner, battleRounds: rounds, battlePlayerHp: playerHp, battleOpponentHp: opponentHp }),
   setPhase: (phase) => set({ phase }),
   setGold: (gold) => set({ gold }),
+  setPlayerHp: (hp) => set({ playerHp: hp }),
   setLoading: (loading) => set({ loading }),
   setError: (error) => set({ error }),
   setToast: (toast) => set({ toast }),
@@ -497,6 +508,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
   setShopType: (type) => set({ shopType: type }),
   setHasRefreshedToday: (val) => set({ hasRefreshedToday: val }),
   setShopOptions: (options) => set({ shopOptions: options }),
+  setEventChoice: (choice) => set({ eventChoice: choice }),
 
   leaveShop: () => {
     const { eventsRemaining } = get();
@@ -515,6 +527,29 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       set({
         phase: 'preparation' as AutoChessState['phase'],
         eventsRemaining: 0,
+      });
+    }
+  },
+
+  /**
+   * 消费一次事件次数（选事件或离开商店后调用）
+   * 与 leaveShop 的区别：不重置 shopType/shopItems
+   */
+  consumeEvent: () => {
+    const { eventsRemaining } = get();
+    const next = eventsRemaining - 1;
+    if (next > 0) {
+      set({
+        phase: 'shop-choice' as AutoChessState['phase'],
+        eventChoice: null,
+        eventsRemaining: next,
+        hasRefreshedToday: false,
+      });
+    } else {
+      set({
+        phase: 'preparation' as AutoChessState['phase'],
+        eventsRemaining: 0,
+        eventChoice: null,
       });
     }
   },
@@ -649,6 +684,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       shopType: null,
       hasRefreshedToday: false,
       shopOptions: null,
+      eventChoice: null,
       opponent: null,
       battleWinner: null,
       battleRounds: 0,
