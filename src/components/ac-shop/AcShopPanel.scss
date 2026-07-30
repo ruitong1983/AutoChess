@@ -75,6 +75,38 @@
   100% { transform: rotateY(90deg) scale(0.8); opacity: 0; }
 }
 
+/* ─── 刷新扫光动画（商店重掷）─────────────────── */
+
+@keyframes gold-sweep {
+  0%   { transform: translateX(-100%) skewX(-18deg); opacity: 0; }
+  25%  { opacity: 0.7; }
+  75%  { opacity: 0.4; }
+  100% { transform: translateX(200%) skewX(-18deg); opacity: 0; }
+}
+
+.ac-shop__sweep {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--sweep-color, rgba(251, 191, 36, 0.18)) 30%,
+    var(--sweep-color, rgba(251, 191, 36, 0.35)) 50%,
+    var(--sweep-color, rgba(251, 191, 36, 0.18)) 70%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 5;
+  animation: gold-sweep 0.35s var(--spring) forwards;
+}
+
+// 主题联动扫光色
+[data-theme="afternoon"] .ac-shop { --sweep-color: rgba(249, 115, 22, 0.25); }
+[data-theme="night"] .ac-shop { --sweep-color: rgba(167, 139, 250, 0.25); }
+
 /* ─── 商品列表 ───────────────────────────────────── */
 
 .ac-shop__items {
@@ -83,6 +115,7 @@
   justify-content: center;
   align-items: flex-start; // top-align for price labels
   min-height: calc(var(--card-height) * 1.1);
+  position: relative;
 }
 
 .ac-shop__item {

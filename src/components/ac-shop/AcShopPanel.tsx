@@ -230,7 +230,7 @@ export function AcShopPanel({
     : '请拖入卡牌';
 
   // ── 商店刷新翻牌动画相位 ──────────────────────
-  const [refreshPhase, setRefreshPhase] = useState<'idle' | 'exiting' | 'entering'>('idle');
+  const [refreshPhase, setRefreshPhase] = useState<'idle' | 'exiting' | 'sweeping' | 'entering'>('idle');
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRefreshRef = useRef(false); // 标记本次 item 变化来自刷新按钮
 
@@ -251,8 +251,13 @@ export function AcShopPanel({
     // 仅当本次变化来自刷新按钮时才播进入动画
     if (pendingRefreshRef.current) {
       pendingRefreshRef.current = false;
-      setRefreshPhase('entering');
-      setTimeout(() => setRefreshPhase('idle'), 400);
+      setRefreshPhase('exiting');
+      // 0.15s 翻出 → 0.35s 扫光 → staggered 翻入
+      setTimeout(() => setRefreshPhase('sweeping'), 150);
+      setTimeout(() => {
+        setRefreshPhase('entering');
+        setTimeout(() => setRefreshPhase('idle'), 400);
+      }, 500); // 150 + 350
     }
   }
 
@@ -394,7 +399,9 @@ export function AcShopPanel({
   };
 
   // ── 选店模式 · 加载中 ──────────────────────────
-  if (!shopType && !shopOptions && !eventChoice) {
+  // 注意：备战阶段（onMatch 存在）时，shopType/shopOptions/eventChoice 均为空，
+  // 但不应显示加载状态，应由后续的备战 UI 处理
+  if (!shopType && !shopOptions && !eventChoice && !onMatch) {
     return (
       <div className="ac-section ac-shop ac-shop--choose">
         <div className="ac-shop__title-row">
@@ -925,10 +932,11 @@ export function AcShopPanel({
       {/* ── 商品列表（购物模式；夜晚备战时不展示）── */}
       {!onMatch && (
         <div className="ac-shop__items">
+          {refreshPhase === 'sweeping' && <div className="ac-shop__sweep" />}
           {Array.from({ length: 3 }).map((_, i) => {
             const item = items && i < items.length ? items[i] : null;
             const canAfford = item ? gold >= item.price : false;
-            const itemPhase = refreshPhase === 'exiting' ? 'is-exiting'
+            const itemPhase = refreshPhase === 'exiting' || refreshPhase === 'sweeping' ? 'is-exiting'
               : refreshPhase === 'entering' ? 'is-entering'
               : '';
 
