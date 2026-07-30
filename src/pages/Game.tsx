@@ -4,7 +4,7 @@
  * 使用拆分的独立组件，三栏 PC 布局，图片卡牌渲染。
  * 游戏引擎层（纯函数）不动，只改表现层。
  */
-import { useEffect, useCallback, useState, useMemo } from 'react';
+import { useEffect, useCallback, useState, useMemo, useRef } from 'react';
 import gsap from 'gsap';
 import type { BattleEvent, StateSnapshot } from '../types/golem.js';
 import { useAutoChessStore, getMaxSlots, findOpenSlot } from '../stores/useAutoChessStore.js';
@@ -36,6 +36,7 @@ import { spawnGoldFloat } from '../hooks/useGoldFloatAnimation.js';
 import type { EventType, OwnedCardInfo, ShopType } from '../types/protocol.js';
 import type { AcCard } from '../types/card.js';
 import { AcRank } from '../types/card.js';
+import { AcPhaseOverlay } from '../components/ac-phase/AcPhaseOverlay.js';
 import { fetchShopOptions, fetchShopGenerate, fetchExtract, fetchFuse, recolorCard, repointCard, matchOpponent, runBattle, saveSnapshot, completeGame, fetchRankStats, fetchEventChoice, fetchExecuteEvent } from '../services/api.js';
 import { gameLogger, formatCard } from '../services/GameLogger.js';
 import { centerPadSlots } from '../utils/padSlots.js';
@@ -76,6 +77,13 @@ export default function GamePage() {
 
   // ─── 战斗 UI 阶段 ─────────────────────────────
   const [battlePhase, setBattlePhase] = useState<'idle' | 'loading' | 'replaying' | 'settle'>('idle');
+
+  // ─── 阶段过渡动画状态 ─────────────────────────
+  const [phaseOverlay, setPhaseOverlay] = useState<{
+    phase: 'morning' | 'afternoon' | 'night';
+    day?: number;
+  } | null>(null);
+  const isTransitioningRef = useRef(false);
 
   // ─── 战斗回放重播键（force remount AcBattleAnimator）───
   const [replayKey, setReplayKey] = useState(0);
@@ -168,6 +176,21 @@ export default function GamePage() {
       SoundManager.destroy();
     };
   }, []);
+
+  // ─── 同步 data-theme 到 .ac-game ──────────────
+  useEffect(() => {
+    const gameEl = document.querySelector('.ac-game');
+    if (!gameEl) return;
+
+    let theme = 'morning'; // default
+    if (store.phase === 'preparation' || battlePhase !== 'idle') {
+      theme = 'night';
+    } else if (store.phase === 'shop-choice' || store.phase === 'shop') {
+      if (store.eventsRemaining === 1) theme = 'afternoon';
+      else theme = 'morning';
+    }
+    gameEl.setAttribute('data-theme', theme);
+  }, [store.phase, store.eventsRemaining, battlePhase]);
 
   // ─── 初始化 ─────────────────────────────────────
 
@@ -764,15 +787,17 @@ export default function GamePage() {
       if (result.card) {
         // 给牌类事件：将牌加入手牌/仓库
         const { handCards, warehouseCards } = s;
-        const emptyHandIdx = handCards.findIndex(c => c === null);
+        const maxSlots = getMaxSlots(s.currentDay);
+        const emptyHandIdx = findOpenSlot(handCards, maxSlots);
         if (emptyHandIdx !== -1) {
           const newHand = [...handCards];
           newHand[emptyHandIdx] = result.card;
           s.setHandCards(newHand);
         } else if (warehouseCards.length < 5) {
-          // 使用内部状态更新仓库
+          // 仓库有空间 → 放入仓库
           useAutoChessStore.setState({ warehouseCards: [...warehouseCards, result.card] });
         } else {
+          // 手牌和仓库都没有空间
           s.setError('没有空位放置卡牌');
           return;
         }
@@ -860,19 +885,21 @@ export default function GamePage() {
     const nextPhase = s.eventsRemaining - 1 <= 0 ? 'preparation' : 'shop-choice';
     const nextEventsRemaining = s.eventsRemaining - 1;
     s.leaveShop();
-    // 进入备战 → 自动存档 + 不播 BGM（prepare 用 SFX 就行）
+
     if (nextPhase === 'preparation') {
+      // 夜晚：停止 BGM，显示夜晚动画（动画结束后再无操作）
       SoundManager.stopBGM();
-      // 异步存档，不阻塞 UI
       s.saveToServer().catch(() => {});
+      setPhaseOverlay({ phase: 'night' });
     } else {
-      // 还有剩余事件 → 为下一事件（下午）获取新选项
-      const nextEventIndex = 2 - nextEventsRemaining; // 上午=0, 下午=1
-      handleFetchEventChoice(s.currentDay, nextEventIndex);
+      // 下午：开始 crossfade BGM，显示下午动画
+      // 开始时切 BGM，让 1.5s crossfade 与动画同步
+      SoundManager.playBGM('shop_pm');
+      setPhaseOverlay({ phase: 'afternoon' });
     }
     gameLogger.log('shop:leave', '离开商店', { nextPhase, eventsRemaining: nextEventsRemaining },
       leaveBefore, gameLogger.captureState(getState));
-  }, [handleFetchEventChoice]);
+  }, []);
 
   // ─── 萃取/融合 操作 ─────────────────────────────
 
@@ -1128,6 +1155,7 @@ export default function GamePage() {
   }, [store.phase, store.shopType]);
 
   const handleStartBattle = useCallback(async () => {
+    if (isTransitioningRef.current) return;
     // 清理上一次战斗的回放状态
     setBattleEvents(null);
     setBattleStates([]);
@@ -1352,6 +1380,9 @@ export default function GamePage() {
 
   const handleNextDay = useCallback(async () => {
     if (getState().isVictory) return;
+    if (isTransitioningRef.current) return;
+    isTransitioningRef.current = true;
+
     const nextDayBefore = gameLogger.captureState(getState);
     setBattlePhase('idle');
     setBattleEvents(null);
@@ -1364,14 +1395,13 @@ export default function GamePage() {
     gameLogger.log('game:advanceDay', `进入第 ${getState().currentDay} 天`,
       { fromDay, toDay: getState().currentDay, newGold: getState().gold },
       nextDayBefore, afterAdvance);
+
     // 新一天自动存档
     getState().saveToServer().catch(() => {});
-    try {
-      await handleFetchEventChoice(getState().currentDay, 0);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '获取事件选择失败';
-      getState().setError(msg);
-    }
+
+    // 显示早晨过渡动画（3.5s），结束后获取事件选择
+    setPhaseOverlay({ phase: 'morning', day: getState().currentDay });
+    // 注意：handleFetchEventChoice 在 overlay onComplete 中调用
   }, []);
 
   const moveToWarehouse = useCallback(() => {
@@ -1433,18 +1463,18 @@ export default function GamePage() {
   // ─── 键盘快捷键 ───────────────────────────────────
 
   useKeyboardShortcuts({
-    onRefresh: store.phase === 'shop' && battlePhase === 'idle' ? safeHandleRefresh : undefined,
-    onMatchOrBattle: store.phase === 'preparation' && battlePhase === 'idle' ? safeHandleStartBattle : undefined,
-    onMerge: store.selectedHandIdx !== null ? safeHandleMerge : undefined,
-    onMoveToWarehouse: store.selectedHandIdx !== null ? moveToWarehouse : undefined,
-    onNextDay: store.battleWinner && !store.isVictory && battlePhase !== 'replaying' ? safeHandleNextDay : undefined,
-    onSelectCard: (idx) => {
+    onRefresh: !phaseOverlay && store.phase === 'shop' && battlePhase === 'idle' ? safeHandleRefresh : undefined,
+    onMatchOrBattle: !phaseOverlay && store.phase === 'preparation' && battlePhase === 'idle' ? safeHandleStartBattle : undefined,
+    onMerge: !phaseOverlay && store.selectedHandIdx !== null ? safeHandleMerge : undefined,
+    onMoveToWarehouse: !phaseOverlay && store.selectedHandIdx !== null ? moveToWarehouse : undefined,
+    onNextDay: !phaseOverlay && store.battleWinner && !store.isVictory && battlePhase !== 'replaying' ? safeHandleNextDay : undefined,
+    onSelectCard: !phaseOverlay ? (idx) => {
       if (idx >= 0 && idx < getMaxSlots(store.currentDay) && store.handCards[idx] !== null) handleCardClick(idx);
-    },
-    onEscape: () => {
+    } : undefined,
+    onEscape: !phaseOverlay ? () => {
       getState().setSelectedHandIdx(null);
       setCardDetail(null);
-    },
+    } : undefined,
   });
 
   // ─── Toast 自动消失 ────────────────────────────
@@ -1727,6 +1757,32 @@ export default function GamePage() {
           </>
         }
       />
+
+      {/* ── 阶段过渡动画覆盖层 ──────────────────── */}
+      {phaseOverlay && (
+        <AcPhaseOverlay
+          phase={phaseOverlay.phase}
+          day={phaseOverlay.day}
+          onComplete={() => {
+            const phase = phaseOverlay.phase;
+            setPhaseOverlay(null);
+            isTransitioningRef.current = false;
+
+            // 根据动画类型执行后续逻辑
+            if (phase === 'morning') {
+              // 早晨：获取事件选择
+              const s = getState();
+              handleFetchEventChoice(s.currentDay, 0);
+            } else if (phase === 'afternoon') {
+              // 下午：获取下一事件选择
+              const s = getState();
+              const nextEventIndex = 2 - s.eventsRemaining;
+              handleFetchEventChoice(s.currentDay, nextEventIndex);
+            }
+            // 夜晚：无需额外操作，已在 preparation
+          }}
+        />
+      )}
 
       {/* 卡牌详情面板（右键打开） */}
       {cardDetail && (
