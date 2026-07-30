@@ -109,6 +109,87 @@ function purpleBorderSvg(w, h, bw, rx, opacity) {
   </svg>`;
 }
 
+// ─── 像素边框辅助函数 ───────────────────────────────────────
+
+/**
+ * 生成单个像素 rect 元素（fill rect 而非 SVG stroke）
+ */
+function pixelRect(x, y, w, h, color) {
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}"/>`;
+}
+
+/**
+ * 将 hex 颜色向白色方向混入 factor（0-1）
+ */
+function lighten(hex, factor) {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const lr = Math.round(r + (255 - r) * factor);
+  const lg = Math.round(g + (255 - g) * factor);
+  const lb = Math.round(b + (255 - b) * factor);
+  return `#${lr.toString(16).padStart(2, '0')}${lg.toString(16).padStart(2, '0')}${lb.toString(16).padStart(2, '0')}`;
+}
+
+// ─── 像素边框 SVG 生成器 ────────────────────────────────────
+
+/** ★ Iron 像素边框 — 灰蓝外框 + 白色内框 */
+function pixelIronSvg(w, h) {
+  const outer = '#607080', inner = '#ffffff';
+  let s = '';
+  s += pixelRect(0, 0, w, 1, outer) + pixelRect(0, h - 1, w, 1, outer);
+  s += pixelRect(0, 1, 1, h - 2, outer) + pixelRect(w - 1, 1, 1, h - 2, outer);
+  s += pixelRect(1, 1, w - 2, 1, inner) + pixelRect(1, h - 2, w - 2, 1, inner);
+  s += pixelRect(1, 2, 1, h - 4, inner) + pixelRect(w - 2, 2, 1, h - 4, inner);
+  return `<svg width="${w}" height="${h}" shape-rendering="crispEdges">${s}</svg>`;
+}
+
+/** ★★ Silver 像素边框 — 蓝外框 + 浅蓝内框 */
+function pixelSilverSvg(w, h) {
+  const outer = '#6b8fdf', inner = '#e8f0ff';
+  let s = '';
+  s += pixelRect(0, 0, w, 1, outer) + pixelRect(0, h - 1, w, 1, outer);
+  s += pixelRect(0, 1, 1, h - 2, outer) + pixelRect(w - 1, 1, 1, h - 2, outer);
+  s += pixelRect(1, 1, w - 2, 1, inner) + pixelRect(1, h - 2, w - 2, 1, inner);
+  s += pixelRect(1, 2, 1, h - 4, inner) + pixelRect(w - 2, 2, 1, h - 4, inner);
+  return `<svg width="${w}" height="${h}" shape-rendering="crispEdges">${s}</svg>`;
+}
+
+/** ★★★ Gold 像素边框 — 金外框 + 浅金内框 */
+function pixelGoldSvg(w, h) {
+  const outer = '#fbbf24', inner = '#fde68a';
+  let s = '';
+  s += pixelRect(0, 0, w, 1, outer) + pixelRect(0, h - 1, w, 1, outer);
+  s += pixelRect(0, 1, 1, h - 2, outer) + pixelRect(w - 1, 1, 1, h - 2, outer);
+  s += pixelRect(1, 1, w - 2, 1, inner) + pixelRect(1, h - 2, w - 2, 1, inner);
+  s += pixelRect(1, 2, 1, h - 4, inner) + pixelRect(w - 2, 2, 1, h - 4, inner);
+  return `<svg width="${w}" height="${h}" shape-rendering="crispEdges">${s}</svg>`;
+}
+
+/** ★★★★ Rainbow 像素边框 — 5 色分段外框 + 半亮内框 */
+function pixelRainbowSvg(w, h) {
+  const C = ['#ff7a8a', '#fbbf24', '#34d399', '#818cf8', '#c084fc'];
+  const SEG = 6;
+  let s = '';
+  for (let x = 0; x < w; x++) {
+    const c = C[Math.floor(x / SEG) % C.length];
+    s += pixelRect(x, 0, 1, 1, c) + pixelRect(x, h - 1, 1, 1, c);
+  }
+  for (let y = 1; y < h - 1; y++) {
+    const c = C[Math.floor(y / SEG) % C.length];
+    s += pixelRect(0, y, 1, 1, c) + pixelRect(w - 1, y, 1, 1, c);
+  }
+  for (let x = 1; x < w - 1; x++) {
+    const c = C[Math.floor(x / SEG) % C.length];
+    s += pixelRect(x, 1, 1, 1, lighten(c, 0.5)) + pixelRect(x, h - 2, 1, 1, lighten(c, 0.5));
+  }
+  for (let y = 2; y < h - 2; y++) {
+    const c = C[Math.floor(y / SEG) % C.length];
+    s += pixelRect(1, y, 1, 1, lighten(c, 0.5)) + pixelRect(w - 2, y, 1, 1, lighten(c, 0.5));
+  }
+  return `<svg width="${w}" height="${h}" shape-rendering="crispEdges">${s}</svg>`;
+}
+
 // ─── 生成逻辑 ──────────────────────────────────────────
 
 /**
@@ -126,8 +207,21 @@ async function generateRankVariant(srcPath, outPath, rank, cfg) {
     return;
   }
 
+  // 像素卡组：所有星级使用像素边框 SVG（含 ★ Iron）
+  if (cfg.isPixel) {
+    const SVG_FN = { 1: pixelIronSvg, 2: pixelSilverSvg, 4: pixelGoldSvg, 8: pixelRainbowSvg };
+    const svg = SVG_FN[rank](w, h);
+    await sharp(srcPath)
+      .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
+      .png()
+      .toFile(outPath);
+    const rankLabel = RANKS.find(r => r.value === rank)?.label ?? '';
+    console.log(`  ${rankLabel.padEnd(4)} → ${outPath}`);
+    return;
+  }
+
+  // ★ HD Iron: 直接复制原图（无边框）
   if (rank === 1) {
-    // ★ Iron: 直接复制原图
     copyFileSync(srcPath, outPath);
     console.log(`  ★ Iron          → ${outPath}`);
     return;
