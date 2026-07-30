@@ -12,13 +12,13 @@ import authRouter from './auth.js';
 import { findMatch, findEloMatch } from './match-maker.js';
 import { resolveBattle } from './battle-resolver.js';
 import { evaluateWindows } from './hand-evaluator.js';
-import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCards, recolorCard, repointCard } from './shop-generator.js';
+import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCards, recolorCard, repointCard, generateChoiceSlots, executeEvent } from './shop-generator.js';
 import { appendLog, logRouter } from './log-service.js';
 import { SeededRandom, deriveSeed, CONTEXT_CODES } from './rng.js';
 import { AcPlayerEloDB } from './db/ac-db.js';
 import { computeEloChange, computeGameEloChange, eloToRank, applyTierFloor } from './elo-engine.js';
 import type { AcCard, HeroId } from '../types/card.js';
-import type { ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ExtractRequest, FuseRequest, RecolorRequest, RepointRequest } from '../types/protocol.js';
+import type { ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ExtractRequest, FuseRequest, RecolorRequest, RepointRequest, EventChoiceRequest, EventChoiceResponse, EventExecuteRequest } from '../types/protocol.js';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
@@ -172,6 +172,54 @@ app.post('/api/shop/generate', (req, res) => {
       : Date.now();
     const items = generateShopByType(day, shopType, ownedCards ?? [], seed);
     res.json({ day, items });
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+// ─── 事件池系统 API ──────────────────────────────────
+
+/** 获取事件选择（3 个混合槽位） */
+app.post('/api/event/choice', (req, res) => {
+  try {
+    const { day, eventIndex, gameSeed } = req.body as EventChoiceRequest;
+    if (typeof day !== 'number' || day < 1) {
+      res.status(400).json({ error: '天数必须 >= 1' });
+      return;
+    }
+    if (typeof eventIndex !== 'number' || eventIndex < 0 || eventIndex > 1) {
+      res.status(400).json({ error: 'eventIndex 必须为 0 或 1' });
+      return;
+    }
+
+    const slots = generateChoiceSlots(day, eventIndex, gameSeed);
+    const response: EventChoiceResponse = { day, slots, eventIndex };
+    res.json(response);
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+/** 执行事件 */
+app.post('/api/event/execute', (req, res) => {
+  try {
+    const { eventType, day, ownedCards, gameSeed } = req.body as EventExecuteRequest;
+    if (!eventType) {
+      res.status(400).json({ error: '缺少 eventType' });
+      return;
+    }
+    if (typeof day !== 'number' || day < 1) {
+      res.status(400).json({ error: '天数必须 >= 1' });
+      return;
+    }
+
+    const eventHash = [...eventType].reduce((s, c) => s + c.charCodeAt(0), 0);
+    const seed = gameSeed !== undefined
+      ? deriveSeed(gameSeed, CONTEXT_CODES.SHOP_OPTIONS, day, 0, eventHash)
+      : Date.now();
+    const rng = new SeededRandom(seed);
+    const result = executeEvent(eventType, day, ownedCards ?? [], rng);
+    res.json(result);
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
   }
