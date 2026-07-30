@@ -26,10 +26,11 @@ describe('AcCardSlot', () => {
     expect(img.getAttribute('alt')).toBe('A♠');
   });
 
-  it('shows rank stars badge in image mode', () => {
+  it('applies rank CSS class for GOLD rank', () => {
     const { container } = render(<AcCardSlot card={baseCard} />);
-    const stars = container.querySelector('.ac-card__rank-badge-stars');
-    expect(stars?.textContent).toBe('★★★');
+    const el = container.firstElementChild as HTMLElement;
+    expect(el.className).toContain('ac-card--rank-gold');
+    expect(el.className).toContain('glow-gold');
   });
 
   it('applies selected class when selected', () => {
@@ -37,18 +38,20 @@ describe('AcCardSlot', () => {
     expect((container.firstElementChild as HTMLElement)?.className?.includes('is-selected')).toBe(true);
   });
 
-  it('renders correct star count for IRON rank', () => {
+  it('applies rank CSS class for IRON rank', () => {
     const card: AcCard = { ...baseCard, rank: AcRank.IRON };
     const { container } = render(<AcCardSlot card={card} />);
-    const stars = container.querySelector('.ac-card__rank-badge-stars');
-    expect(stars?.textContent).toBe('★');
+    const el = container.firstElementChild as HTMLElement;
+    expect(el.className).toContain('ac-card--rank-iron');
+    expect(el.className).toContain('glow-iron');
   });
 
-  it('renders correct star count for RAINBOW rank', () => {
+  it('applies rank CSS class for RAINBOW rank', () => {
     const card: AcCard = { ...baseCard, rank: AcRank.RAINBOW };
     const { container } = render(<AcCardSlot card={card} />);
-    const stars = container.querySelector('.ac-card__rank-badge-stars');
-    expect(stars?.textContent).toBe('★★★★');
+    const el = container.firstElementChild as HTMLElement;
+    expect(el.className).toContain('ac-card--rank-rainbow');
+    expect(el.className).toContain('glow-rainbow');
   });
 
   it('handles click event', () => {
