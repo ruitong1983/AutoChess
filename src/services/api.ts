@@ -10,7 +10,7 @@ import type { AcSnapshot } from '../types/snapshot.js';
 import type { BattleResult } from '../types/golem.js';
 import type { AcCard, HeroId } from '../types/card.js';
 import type { AuthResponse } from '../types/auth.js';
-import type { OwnedCardInfo, ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ShopGenerateResponse, ShopType, ExtractRequest, ExtractResponse, FuseRequest, FuseResponse, SnapshotRequest } from '../types/protocol.js';
+import type { OwnedCardInfo, ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ShopGenerateResponse, ShopType, ExtractRequest, ExtractResponse, FuseRequest, FuseResponse, RecolorRequest, RecolorResponse, RepointRequest, RepointResponse, SnapshotRequest } from '../types/protocol.js';
 
 // ─── 自定义错误类型 ────────────────────────────────
 
@@ -104,6 +104,22 @@ export function fetchExtract(data: ExtractRequest): Promise<ExtractResponse> {
 /** 执行融合操作 */
 export function fetchFuse(data: FuseRequest): Promise<FuseResponse> {
   return request<FuseResponse>('/api/shop/fuse', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/** 换色 API */
+export function recolorCard(data: RecolorRequest): Promise<RecolorResponse> {
+  return request<RecolorResponse>('/api/shop/recolor', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/** 换点 API */
+export function repointCard(data: RepointRequest): Promise<RepointResponse> {
+  return request<RepointResponse>('/api/shop/repoint', {
     method: 'POST',
     body: JSON.stringify(data),
   });
