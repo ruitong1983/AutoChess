@@ -12,13 +12,13 @@ import authRouter from './auth.js';
 import { findMatch, findEloMatch } from './match-maker.js';
 import { resolveBattle } from './battle-resolver.js';
 import { evaluateWindows } from './hand-evaluator.js';
-import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCards } from './shop-generator.js';
+import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCards, recolorCard, repointCard } from './shop-generator.js';
 import { appendLog, logRouter } from './log-service.js';
 import { SeededRandom, deriveSeed, CONTEXT_CODES } from './rng.js';
 import { AcPlayerEloDB } from './db/ac-db.js';
 import { computeEloChange, computeGameEloChange, eloToRank, applyTierFloor } from './elo-engine.js';
 import type { AcCard, HeroId } from '../types/card.js';
-import type { ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ExtractRequest, FuseRequest } from '../types/protocol.js';
+import type { ShopRequestBody, ShopOptionsRequest, ShopOptionsResponse, ShopGenerateRequest, ExtractRequest, FuseRequest, RecolorRequest, RepointRequest } from '../types/protocol.js';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
@@ -152,6 +152,7 @@ app.post('/api/shop/options', (req, res) => {
 const SHOP_TYPE_SEED: Record<string, number> = {
   red: 11, black: 13, small: 17, medium: 19, large: 23,
   silver: 29, gold: 31, rainbow: 37, extract: 41, fuse: 43,
+  even: 47, odd: 53, sale: 59, recolor: 61, repoint: 67,
 };
 
 /** 选定店类型后生成商店商品 */
@@ -218,6 +219,38 @@ app.post('/api/shop/fuse', (req, res) => {
     }
     const result = fuseCards(cardA, cardB, ownedCards ?? []);
     res.json(result);
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+/** 换色：保持数值，随机转花色 */
+app.post('/api/shop/recolor', (req, res) => {
+  try {
+    const { card } = req.body as RecolorRequest;
+    if (!card || !card.suit || !card.number || !card.rank) {
+      res.status(400).json({ error: '缺少卡牌信息' });
+      return;
+    }
+    const rng = new SeededRandom(Date.now());
+    const result = recolorCard(card, rng);
+    res.json({ card: result });
+  } catch (e: unknown) {
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+/** 换点：保持花色，随机转数值 */
+app.post('/api/shop/repoint', (req, res) => {
+  try {
+    const { card } = req.body as RepointRequest;
+    if (!card || !card.suit || !card.number || !card.rank) {
+      res.status(400).json({ error: '缺少卡牌信息' });
+      return;
+    }
+    const rng = new SeededRandom(Date.now());
+    const result = repointCard(card, rng);
+    res.json({ card: result });
   } catch (e: unknown) {
     res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
   }

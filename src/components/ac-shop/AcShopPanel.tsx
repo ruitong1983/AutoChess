@@ -43,6 +43,11 @@ const SHOP_DISPLAY: Record<ShopType, { icon: string; name: string; desc: string 
   rainbow: { icon: '🌈', name: '彩虹店', desc: '仅 ★★★★ 彩虹' },
   extract: { icon: '✂️', name: '萃取店', desc: '1 张牌 → 均分 2 张' },
   fuse:    { icon: '🔗', name: '融合店', desc: '2 张同花同星 → 合 1 张' },
+  even:    { icon: '2️⃣', name: '偶数店', desc: '仅偶数数值' },
+  odd:     { icon: '3️⃣', name: '奇数店', desc: '仅奇数数值' },
+  sale:    { icon: '🏷️', name: '促销店', desc: '商品 1 费特价' },
+  recolor: { icon: '🎨', name: '换色店', desc: '保持数值 → 随机花色' },
+  repoint: { icon: '🔢', name: '换点店', desc: '保持花色 → 随机数值' },
 };
 
 // ─── 槽位条目 ──────────────────────────────────────
