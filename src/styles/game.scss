@@ -159,7 +159,7 @@
   position: relative;
   width: calc(9 * var(--card-width) + 8 * clamp(6px, 0.5vw, 12px));
   max-width: 100%;
-  height: clamp(32px, 2.4vw, 44px);
+  height: clamp(28px, 2vw, 36px);   // 加载画面大 HP 条（含内置文字）
   margin: clamp(4px, 0.3vw, 8px) auto;
   background: rgba(0, 0, 0, 0.4);
   border-radius: var(--radius-pill);
@@ -184,7 +184,7 @@
   z-index: 1;
   font-size: clamp(20px, 1.6vw, 32px);
   font-weight: 700;
-  color: #fff;
+  color: var(--color-hp-text);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
   letter-spacing: 0.5px;
 }
@@ -450,4 +450,39 @@
   z-index: 150;
   font-size: 48px;
   animation: pulse 1s infinite;
+}
+
+/* ════════════════════════════════════════════
+   阶段配色主题 — data-theme 驱动
+   ════════════════════════════════════════════ */
+
+// 🌅 早晨 — 春樱粉（默认，无需覆盖）
+// [data-theme="morning"] 使用 :root 默认值
+
+// 🌇 下午 — 暖橙调
+[data-theme="afternoon"] {
+  --glass-bg: rgba(255, 240, 225, 0.78);
+  --glass-border: rgba(200, 150, 100, 0.20);
+  --glass-bg-alt: rgba(250, 235, 215, 0.72);
+  --color-surface: rgba(255, 240, 225, 0.85);
+  --color-surface-alt: rgba(250, 235, 215, 0.80);
+  --color-felt: rgba(220, 160, 80, 0.06);
+  --color-surface-raised: #fff8f0;
+  --topbar-bg: rgba(255, 235, 215, 0.85);
+  --topbar-border: #f97316;
+}
+
+// 🌙 夜晚 — 淡紫调
+[data-theme="night"] {
+  --glass-bg: rgba(240, 235, 250, 0.80);
+  --glass-border: rgba(167, 139, 250, 0.18);
+  --glass-bg-alt: rgba(235, 225, 245, 0.75);
+  --color-surface: rgba(240, 235, 250, 0.88);
+  --color-surface-alt: rgba(235, 225, 245, 0.82);
+  --color-surface-raised: #f5f0fc;
+  --color-text: #3d2a50;
+  --color-text-dim: #a890b8;
+  --color-felt: rgba(167, 139, 250, 0.06);
+  --topbar-bg: rgba(235, 225, 245, 0.85);
+  --topbar-border: #a78bfa;
 }
