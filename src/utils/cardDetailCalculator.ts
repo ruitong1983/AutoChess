@@ -151,11 +151,21 @@ export function computeCardDetail(
   }
 
   const bonus = effectValue - baseValue;
-  // ♣ DoT: 引擎每秒跳伤为效果值 × 0.5（2026-07-31 总伤下调），展示同步
   const isDot = effectType === AcEffectType.DOT;
-  const displayValue = isDot ? Math.max(1, Math.round(effectValue * 0.5)) : effectValue;
-  const displayBase = isDot ? Math.max(1, Math.round(baseValue * 0.5)) : baseValue;
-  const displayBonus = isDot ? Math.round(bonus * 0.5) : bonus;
+  let displayValue = effectValue;
+  let displayBase = baseValue;
+  let displayBonus = bonus;
+  if (isDot) {
+    // ♣ DoT: 引擎按 连续值单次取整（round(ev × (1+瘟疫stars×0.03) × 0.5)），
+    // 展示用同一公式，避免「逐项取整后减半」的 ±1 偏差
+    let dotPct = 1;
+    for (const s of activeSynergies) {
+      if (s.id === 'plague-source' && s.activeTier >= 1) dotPct += s.totalStars * 0.03;
+    }
+    displayBase = Math.max(1, Math.round(baseValue * 0.5));
+    displayValue = Math.max(1, Math.round(baseValue * dotPct * 0.5));
+    displayBonus = displayValue - displayBase;
+  }
   const effectBreakdown = displayBonus > 0
     ? `基础${displayBase} +流派${displayBonus}`
     : `基础${displayBase}`;

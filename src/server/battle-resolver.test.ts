@@ -581,7 +581,7 @@ describe('DoT 总伤下调 — ♣ 基础每秒伤害减半', () => {
   it('♣10(★★★) 触发 DoT 每秒伤害 = ev×0.5（40 → 20/s）', () => {
     // ♣10(★★★) solo — baseEffectValue = 10×4 = 40
     // 减半后首层 DoT damagePerSecond = max(1, round(40×0.5)) = 20
-    // 对手 9×♦2(★★★★) 持续护盾，保证存活到首层跳伤
+    // 对手 9×♦2(★★★★) 持续护盾，保证首层挂毒事件出现
     const p: (AcCard | null)[] = [c(10, AcRank.GOLD), null, null, null, null, null, null, null, null];
     const o: (AcCard | null)[] = [
       d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW),
@@ -611,5 +611,22 @@ describe('DoT 总伤下调 — 黑死病 T2 挂毒同步减半', () => {
     const firstTick = result.events.find(e => e.effectType === AcEffectType.DOT_TICK && e.source === 'player');
     assert.ok(firstTick, '黑死病 T2 应产生 DoT 跳伤');
     assert.strictEqual(firstTick.effectValue, 56, `挂毒每秒伤害应为 ev×0.5=56，实际 ${firstTick.effectValue}`);
+  });
+});
+
+describe('DoT 总伤下调 — 瘟疫之源 T1 加成后同步减半', () => {
+  it('♣10(★★★) + 瘟疫T1(4★) DoT 每秒伤害 = round(40×1.12×0.5) = 22/s', () => {
+    // 引擎: evAdjusted = max(1, round(40 × (1+4×0.03) × 0.5)) = round(22.4) = 22
+    const p: (AcCard | null)[] = [c(10, AcRank.GOLD), null, null, null, null, null, null, null, null];
+    const o: (AcCard | null)[] = [
+      d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW),
+      d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW),
+      d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW),
+    ];
+    const synergies: SynergyState[] = [makeSynergy('plague-source', 1, 4)];
+    const result = resolveBattle(p, o, synergies);
+    const dotEvents = result.events.filter(e => e.effectType === AcEffectType.DOT);
+    assert.ok(dotEvents.length > 0, '应至少触发 1 次 DoT');
+    assert.strictEqual(dotEvents[0].effectValue, 22, `DoT 每秒伤害应为 22，实际 ${dotEvents[0].effectValue}`);
   });
 });
