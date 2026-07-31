@@ -52,7 +52,7 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
       { tier: 2, required: 4, effectLabel: (s) => `开场获得 ${40 + s * 7} 护盾` },
       { tier: 3, required: 6, effectLabel: (s) => `护盾击破反伤 ${(30 + s * 1.5).toFixed(1)}%` },
     ],
-    aceBreak: { suit: S.DIAMOND, description: '盾不衰减，击破时眩晕攻击者1.5s' },
+    aceBreak: { suit: S.DIAMOND, description: '护盾击破时眩晕攻击者1.5s' },
     tags: ['🛡️防守', '🔄反伤', '中后期'],
   },
   // ④ ♣ 瘟疫之源

@@ -907,6 +907,11 @@ function triggerCard(
         const counterDmg = Math.max(1, Math.floor(evAdjusted * counterPct));
         owner.hp = Math.max(0, owner.hp - counterDmg);
         events.push({ time, cardId: 'synergy-diamond-bulwark', effectType: AcEffectType.ATTACK, effectValue: counterDmg, source: 'player' });
+        // ③♦ AceBreak: 击破时眩晕攻击者1.5s
+        if (hasAceBreak(playerSynergies, 'diamond-bulwark')) {
+          owner.stunUntil = time + 1.5;
+          events.push({ time, cardId: 'ace-stun', effectType: AcEffectType.ATTACK, effectValue: 0, source: 'player' });
+        }
       }
 
       break;

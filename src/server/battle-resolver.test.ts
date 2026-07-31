@@ -436,3 +436,25 @@ describe('流派集成 — 聚能重击 💥 T3 首轮伤害', () => {
     assert.strictEqual(atkEvents[0].effectValue, 120);
   });
 });
+
+describe('流派集成 — 不破金盾 ♦ AceBreak 眩晕', () => {
+  it('AceBreak 击破护盾时眩晕攻击者（延迟其下次触发）', () => {
+    // 玩家无牌，仅靠金盾 T2 开场护盾(40+4*7=68)；♠2 每2s削1盾，t=14 时剩 62
+    // 对手 ♠14(★★★★) 击破护盾(t=14, 削72盾) → 反伤 + (有Ace)眩晕攻击者1.5s
+    // 数组顺序关键：♠14 在 ♠2 之前，破盾瞬间在 ♠2 被检查前眩晕
+    // 无 Ace：♠2 在 t=14 正常触发
+    // 有 Ace：破盾瞬间眩晕攻击者1.5s → ♠2 的 t=14 触发被跳过，延迟到 t=15.6
+    const p: (AcCard | null)[] = [null, null, null, null, null, null, null, null, null];
+    const o: (AcCard | null)[] = [s(14, AcRank.RAINBOW), s(2), null, null, null, null, null, null, null];
+    const withAce: SynergyState[] = [makeSynergy('diamond-bulwark', 3, 4, true)];
+    const withoutAce: SynergyState[] = [makeSynergy('diamond-bulwark', 3, 4)];
+    const r1 = resolveBattle(p, o, withAce);
+    const r2 = resolveBattle(p, o, withoutAce);
+    const s2 = (r: typeof r1) => r.events.filter(e => e.cardId === 'spade-2' && e.effectType === AcEffectType.ATTACK);
+    const e1 = s2(r1);
+    const e2 = s2(r2);
+    assert.ok(e2.some(e => e.time === 14), 'no-Ace should trigger spade-2 at t=14');
+    assert.ok(!e1.some(e => e.time === 14), 'Ace stun should skip spade-2 at t=14');
+    assert.ok(e1.some(e => e.time >= 15.5 && e.time <= 15.8), 'spade-2 delayed to ~15.6');
+  });
+});
