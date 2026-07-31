@@ -397,3 +397,28 @@ describe('流派集成 — 圣盾永动 ♻️ AceBreak CDR上限', () => {
     assert.ok(shield1 > shield2, `AceBreak shield triggers ${shield1} should exceed no-ace ${shield2}`);
   });
 });
+
+describe('流派集成 — 黑死病 💀 AceBreak DoT永不消退', () => {
+  it('AceBreak 时黑死病 DoT 永续（单段DoT跳伤 > 8s 上限）', () => {
+    // 原版测试（♠10★★★★ + 3张♦）数学上不可通过：对手 t=12 即被攻击(160)+DoT(80)击杀，
+    // 两侧都只有 2 跳（t=11,12），Ace 侧永远无法 >15。
+    // 修正版：♠14(★★★★) CD=14 首攻 t=14，用 e.time<=27 时间窗隔离首段 DoT（二次攻击 t=28 前）。
+    // 对手 9×♦2(★★★★) 持续护盾（≈72/s），保证存活到 t=27。
+    // 有 Ace：duration=Infinity → 13 跳（t=15..27）
+    // 无 Ace：duration=8 → 8 跳（t=15..22）
+    const p: (AcCard | null)[] = [s(14, AcRank.RAINBOW), null, null, null, null, null, null, null, null];
+    const o: (AcCard | null)[] = [
+      d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW),
+      d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW),
+      d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW),
+    ];
+    const withAce: SynergyState[] = [makeSynergy('black-death', 2, 4, true)];
+    const withoutAce: SynergyState[] = [makeSynergy('black-death', 2, 4)];
+    const r1 = resolveBattle(p, o, withAce);
+    const r2 = resolveBattle(p, o, withoutAce);
+    const ticks1 = r1.events.filter(e => e.effectType === AcEffectType.DOT_TICK && e.source === 'player' && e.time <= 27).length;
+    const ticks2 = r2.events.filter(e => e.effectType === AcEffectType.DOT_TICK && e.source === 'player' && e.time <= 27).length;
+    assert.ok(ticks1 >= 11, `Ace ticks ${ticks1} should be >= 11`);
+    assert.ok(ticks2 <= 8, `no-Ace ticks ${ticks2} should be <= 8`);
+  });
+});

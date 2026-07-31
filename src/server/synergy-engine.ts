@@ -112,7 +112,7 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
       { tier: 2, required: 3, effectLabel: () => '攻击额外挂1层DoT' },
       { tier: 3, required: 4, effectLabel: () => '每层DoT使攻击+5%' },
     ],
-    aceBreak: { suit: S.CLUB, description: '无限叠层+永不消退' },
+    aceBreak: { suit: S.CLUB, description: 'DoT永不消退' },
     tags: ['🗡️☠️锁定击杀', '中期压制'],
   },
   // ⑨ ⚡ 疾风快攻

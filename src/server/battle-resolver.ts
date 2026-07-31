@@ -855,12 +855,13 @@ function triggerCard(
         }
       }
 
-      // ⑨ ♠♣ 黑死病 Tier 2: 攻击额外挂1层DoT (双流派支持)
+      // ⑧ ♠♣ 黑死病 Tier 2: 攻击额外挂1层DoT (双流派支持)
       if (isSynergyActive(syn, 'black-death', 2)) {
         enemy.dotStack.push({
           sourceCardId: cs.card.id,
           damagePerSecond: Math.round(ev),
-          remainingDuration: 8,
+          // ⑧ AceBreak: DoT 永续
+          remainingDuration: hasAceBreak(syn, 'black-death') ? Infinity : 8,
         });
       }
 
