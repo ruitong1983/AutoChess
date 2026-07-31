@@ -804,7 +804,7 @@ function triggerCard(
 
       // ⚔️ 嗜血狂战: 受击回血 — 防守方有嗜血时每次被攻击回复 5% 伤害值
       if (isSynergyActive(defenderSyn, 'bloodthirst', 1)) {
-        const reactiveHeal = Math.max(1, Math.floor(evAdjusted * 0.40));
+        const reactiveHeal = Math.max(1, Math.floor(evAdjusted * 0.05));
         enemy.hp = Math.min(INITIAL_HP, enemy.hp + reactiveHeal);
         events.push({ time, cardId: `synergy-bloodthirst-defend`, effectType: AcEffectType.HEAL, effectValue: reactiveHeal, source });
       }

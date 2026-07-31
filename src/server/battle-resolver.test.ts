@@ -458,3 +458,17 @@ describe('流派集成 — 不破金盾 ♦ AceBreak 眩晕', () => {
     assert.ok(e1.some(e => e.time >= 15.5 && e.time <= 15.8), 'spade-2 delayed to ~15.6');
   });
 });
+
+describe('流派集成 — 嗜血狂战 ♠♥ 防守吸血', () => {
+  it('受击回复 5% 伤害值（修复 40% bug）', () => {
+    // 玩家嗜血 T1，无攻击牌；对手 ♠14(★★★) 攻击 56
+    // 防守吸血 = floor(56 × 0.05) = 2（原 40% → floor(22.4) = 22）
+    const p: (AcCard | null)[] = [d(10), null, null, null, null, null, null, null, null];
+    const o: (AcCard | null)[] = [s(14, AcRank.GOLD), null, null, null, null, null, null, null, null];
+    const synergies: SynergyState[] = [makeSynergy('bloodthirst', 1, 4)];
+    const result = resolveBattle(p, o, synergies);
+    const defendHeal = result.events.filter(e => e.cardId === 'synergy-bloodthirst-defend' && e.effectType === AcEffectType.HEAL);
+    assert.ok(defendHeal.length > 0, 'should have defend heal events');
+    assert.strictEqual(defendHeal[0].effectValue, 2);
+  });
+});

@@ -72,9 +72,9 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'bloodthirst', name: '嗜血狂战', icon: '⚔️',
     condition: { type: 'two_suit', suits: [S.SPADE, S.HEART], required: [2, 3, 4] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: (s) => `攻击 ${(50 + s * 3).toFixed(1)}% → 治疗` },
+      { tier: 1, required: 2, effectLabel: (s) => `攻击 ${(50 + s * 3).toFixed(1)}% → 治疗；受击回复5%伤害值` },
       { tier: 2, required: 3, effectLabel: (s) => `吸血率 +${(s * 4).toFixed(1)}%` },
-      { tier: 3, required: 4, effectLabel: () => `溢出治疗 1:1 转为ATK` },
+      { tier: 3, required: 4, effectLabel: () => '溢出治疗 1:1 转为真实伤害' },
     ],
     aceBreak: { suit: S.SPADE, description: '满穿确保吸血足额' },
     tags: ['⚔️进攻续航', '中期统治'],
