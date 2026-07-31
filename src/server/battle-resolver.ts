@@ -777,7 +777,7 @@ function triggerCard(
       if (isSynergyActive(syn, 'black-death', 2)) {
         enemy.dotStack.push({
           sourceCardId: cs.card.id,
-          damagePerSecond: Math.round(ev),
+          damagePerSecond: Math.max(1, Math.round(ev * 0.5)),
           // ⑧ AceBreak: DoT 永续
           remainingDuration: hasAceBreak(syn, 'black-death') ? Infinity : 8,
         });
@@ -856,7 +856,7 @@ function triggerCard(
         dotBonus = 1 + synergyStars(syn, 'plague-source') * 0.03;
       }
 
-      const evAdjusted = Math.round(ev * dotBonus);
+      const evAdjusted = Math.max(1, Math.round(ev * dotBonus * 0.5));
       // ④♣ T2: DoT持续+3s（8s→11s），Ace 仍无限
       const duration = cs.card.number === 14
         ? Infinity
