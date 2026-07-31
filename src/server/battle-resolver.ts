@@ -59,6 +59,58 @@ function findAceIndex(cards: (AcCard | null)[]): number {
   return cards.findIndex(c => c !== null && c.number === 14);
 }
 
+/**
+ * 卡牌触发后的流派联动（玩家/对手共用同一实现，保证两侧对称）
+ *
+ * 此前玩家侧与对手侧各内联一份（暗影刺杀 / 重击T3 / 孤注一掷），复制粘贴导致
+ * 不对称 bug 反复出现（如 ③金盾T3 对手侧漏实现、孤注一掷索引错位需修两次）。
+ * 统一抽此函数后，任何改动只改一处，两侧天然一致。
+ */
+function applyPostTriggerSynergies(
+  cs: CardState,
+  selfCards: (AcCard | null)[],
+  selfCardsState: CardState[],
+  selfSynergies: SynergyState[] | undefined,
+  time: number,
+  wasFirstTrigger: boolean,
+  rng: Rng,
+): void {
+  cs.nextTriggerTime = time + cs.card.number;
+
+  // ② ♠ 暗影刺杀 Tier 2: 攻击概率重置自身CD（连击）
+  if (isSynergyActive(selfSynergies, 'spade-assassin', 2) && cs.effectType === AcEffectType.ATTACK) {
+    const refreshChance = 0.30 + synergyStars(selfSynergies, 'spade-assassin') * 0.01;
+    if (rng.random() < refreshChance) {
+      cs.nextTriggerTime = time;
+    }
+  }
+
+  // ⑩ 💥 重击 Tier 3: 首轮后CD+20%
+  if (!wasFirstTrigger && isSynergyActive(selfSynergies, 'heavy-strike', 3) && cs.nextTriggerTime !== time) {
+    cs.nextTriggerTime = time + Math.round(cs.card.number * 1.20);
+  }
+
+  // 🎯 孤注一掷: A附近牌触发 → A充能 -1s CD
+  const allInSyn = selfSynergies?.find(s => s.id === 'all-in');
+  if (allInSyn && allInSyn.activeTier > 0) {
+    const aceIndex = findAceIndex(selfCards);
+    const aceCard = aceIndex !== -1 ? selfCards[aceIndex] : null;
+    if (aceCard && cs.card.id !== aceCard.id) {
+      // 每侧充能数直接取决于 A 的星级 rank（不用流派 totalStars，避免依赖 rankToNumber 的巧合映射）
+      const perSide = getAllInPerSide(aceCard.rank);
+      const chargePositions = getAllInChargePositions(aceIndex, perSide);
+      const cardIdx = selfCards.findIndex(c => c?.id === cs.card.id);
+      if (cardIdx !== -1 && chargePositions.includes(cardIdx)) {
+        // selfCardsState 是压缩数组（跳过空槽），不能用棋盘索引 aceIndex 直接取值
+        const aceCs = selfCardsState.find(cs2 => cs2.card.id === aceCard.id);
+        if (aceCs) {
+          aceCs.nextTriggerTime = Math.max(1, aceCs.nextTriggerTime - 1.0);
+        }
+      }
+    }
+  }
+}
+
 // ─── 战斗模拟 ────────────────────────────────────────
 
 interface CardState {
@@ -423,37 +475,8 @@ export function resolveBattle(
             applySacredCDR(playerGained, playerShieldAccum, playerSynergies, playerCardsState);
           }
         }
-        cs.nextTriggerTime = time + cs.card.number;
-
-        // ② ♠ 暗影刺杀 Tier 2: 攻击概率重置自身CD（连击）
-        if (isSynergyActive(playerSynergies, 'spade-assassin', 2) && cs.effectType === AcEffectType.ATTACK) {
-          const refreshChance = 0.30 + synergyStars(playerSynergies, 'spade-assassin') * 0.01;
-          if (_rng.random() < refreshChance) {
-            cs.nextTriggerTime = time;
-          }
-        }
-
-        // ⑩ 💥 重击 Tier 3: 首轮后CD+20%
-        if (!wasFirstTrigger && isSynergyActive(playerSynergies, 'heavy-strike', 3) && cs.nextTriggerTime !== time) {
-          cs.nextTriggerTime = time + Math.round(cs.card.number * 1.20);
-        }
-
-        // 🎯 孤注一掷: A附近牌触发 → A充能 -1s CD
-        const allInSyn = playerSynergies?.find(s => s.id === 'all-in');
-        if (allInSyn && allInSyn.activeTier > 0) {
-          const aceIndex = findAceIndex(playerCards);
-          if (aceIndex !== -1 && cs.card.id !== playerCards[aceIndex]?.id) {
-            const perSide = getAllInPerSide(allInSyn.totalStars);
-            const chargePositions = getAllInChargePositions(aceIndex, perSide);
-            const cardIdx = playerCards.findIndex(c => c?.id === cs.card.id);
-            if (cardIdx !== -1 && chargePositions.includes(cardIdx)) {
-              const aceCs = playerCardsState[aceIndex];
-              if (aceCs) {
-                aceCs.nextTriggerTime = Math.max(1, aceCs.nextTriggerTime - 1.0);
-              }
-            }
-          }
-        }
+        // 触发后流派联动（玩家/对手共用 applyPostTriggerSynergies，保证两侧对称）
+        applyPostTriggerSynergies(cs, playerCards, playerCardsState, playerSynergies, time, wasFirstTrigger, _rng);
 
         pushState(time);
         if (checkDefeat(player, opponent, time, events)) {
@@ -476,37 +499,8 @@ export function resolveBattle(
             applySacredCDR(opponentGained, opponentShieldAccum, opponentSynergies, opponentCardsState);
           }
         }
-        cs.nextTriggerTime = time + cs.card.number;
-
-        // ② ♠ 暗影刺杀 Tier 2: 攻击概率重置自身CD（对手侧）
-        if (isSynergyActive(opponentSynergies, 'spade-assassin', 2) && cs.effectType === AcEffectType.ATTACK) {
-          const refreshChance = 0.30 + synergyStars(opponentSynergies, 'spade-assassin') * 0.01;
-          if (_rng.random() < refreshChance) {
-            cs.nextTriggerTime = time;
-          }
-        }
-
-        // ⑩ 💥 重击 Tier 3: 首轮后CD+20% (对手)
-        if (!wasFirstTrigger && isSynergyActive(opponentSynergies, 'heavy-strike', 3) && cs.nextTriggerTime !== time) {
-          cs.nextTriggerTime = time + Math.round(cs.card.number * 1.20);
-        }
-
-        // 🎯 孤注一掷: 充能 (对手)
-        const oppAllInSyn = opponentSynergies?.find(s => s.id === 'all-in');
-        if (oppAllInSyn && oppAllInSyn.activeTier > 0) {
-          const oppAceIndex = findAceIndex(opponentCards);
-          if (oppAceIndex !== -1 && cs.card.id !== opponentCards[oppAceIndex]?.id) {
-            const perSide = getAllInPerSide(oppAllInSyn.totalStars);
-            const chargePositions = getAllInChargePositions(oppAceIndex, perSide);
-            const cardIdx = opponentCards.findIndex(c => c?.id === cs.card.id);
-            if (cardIdx !== -1 && chargePositions.includes(cardIdx)) {
-              const oppAceCs = opponentCardsState[oppAceIndex];
-              if (oppAceCs) {
-                oppAceCs.nextTriggerTime = Math.max(1, oppAceCs.nextTriggerTime - 1.0);
-              }
-            }
-          }
-        }
+        // 触发后流派联动（玩家/对手共用 applyPostTriggerSynergies，保证两侧对称）
+        applyPostTriggerSynergies(cs, opponentCards, opponentCardsState, opponentSynergies, time, wasFirstTrigger, _rng);
 
         pushState(time);
         if (checkDefeat(player, opponent, time, events)) {

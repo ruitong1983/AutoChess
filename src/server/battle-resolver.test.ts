@@ -342,6 +342,40 @@ describe('流派集成 — 孤注一掷 🎯', () => {
     assert.ok(aceEvents.length >= 0, 'all-in T1 should be active');
   });
 
+  it('稀疏棋盘：A前有空槽时，相邻牌触发仍能给A充能', () => {
+    // A(★★)在中心[4]，左[3]/右[5]为CD=2的牌，槽位0-2空 → playerCardsState 压缩后不足5项，
+    // 旧的 playerCardsState[aceIndex=4] 会取到 undefined → 充能失效。
+    // 修复后：左右牌每2s各充能A(-1s CD)，A(CD=14) 应提前到 t<14 触发。
+    const p: (AcCard | null)[] = [
+      null, null, null, d(2), s(14, AcRank.SILVER), h(2), null, null, null,
+    ];
+    const o: (AcCard | null)[] = [d(14), null, null, null, null, null, null, null, null];
+    const synergies: SynergyState[] = [makeSynergy('all-in', 2, 2)];
+    const result = resolveBattle(p, o, synergies);
+    const firstAceAtk = result.events.find(e => e.cardId === 'spade-14' && e.source === 'player');
+    assert.ok(firstAceAtk, 'A should trigger at least once');
+    assert.ok(
+      firstAceAtk.time < 14,
+      `A charged by neighbors should trigger before natural CD (got t=${firstAceAtk.time})`,
+    );
+  });
+
+  it('稀疏棋盘：对手侧 A前有空槽时，相邻牌触发仍能给A充能', () => {
+    // 对称场景：对手 A(★★)在中心[4]，左[3]/右[5]为CD=2的牌，槽位0-2空
+    const p: (AcCard | null)[] = [d(14), null, null, null, null, null, null, null, null];
+    const o: (AcCard | null)[] = [
+      null, null, null, d(2), s(14, AcRank.SILVER), h(2), null, null, null,
+    ];
+    const oppSynergies: SynergyState[] = [makeSynergy('all-in', 2, 2)];
+    const result = resolveBattle(p, o, [], undefined, oppSynergies);
+    const firstAceAtk = result.events.find(e => e.cardId === 'spade-14' && e.source === 'opponent');
+    assert.ok(firstAceAtk, 'opponent A should trigger at least once');
+    assert.ok(
+      firstAceAtk.time < 14,
+      `opponent A charged by neighbors should trigger before natural CD (got t=${firstAceAtk.time})`,
+    );
+  });
+
   it('充能不对非充能范围对手生效', () => {
     const p: (AcCard | null)[] = [
       null, null, null, null, null, null, null, null, null,
@@ -353,6 +387,26 @@ describe('流派集成 — 孤注一掷 🎯', () => {
     // 没有玩家的all-in，只有对手有
     const result = resolveBattle(p, o, synergies);
     assert.equal(result.winner, 'opponent', 'opponent with Ace center should still win');
+  });
+
+  it('对称性：同一流派效果在玩家/对手侧镜像一致（共用 applyPostTriggerSynergies）', () => {
+    // 镜像棋盘：A(★★)在中心[4]，左[3]/右[5]为CD=2牌，槽位0-2空
+    // 玩家侧 all-in 的战斗，其 A 触发序列应等于对手侧 all-in 的战斗中 A 的触发序列
+    const board: (AcCard | null)[] = [
+      null, null, null, d(2), s(14, AcRank.SILVER), h(2), null, null, null,
+    ];
+    const solo: (AcCard | null)[] = [d(14), null, null, null, null, null, null, null, null];
+    const syn: SynergyState[] = [makeSynergy('all-in', 2, 2)];
+    const rng = procRng(0.5);
+    // 玩家侧 all-in（对手无流派）
+    const r1 = resolveBattle(board, solo, syn, undefined, undefined, rng);
+    // 对手侧 all-in（玩家无流派）——镜像
+    const r2 = resolveBattle(solo, board, [], undefined, syn, rng);
+    const fmt = (e: { time: number; effectType: string; effectValue: number }) => `${e.time}|${e.effectType}|${e.effectValue}`;
+    const pSeq = r1.events.filter(e => e.cardId === 'spade-14' && e.source === 'player' && e.time < 40).map(fmt);
+    const oSeq = r2.events.filter(e => e.cardId === 'spade-14' && e.source === 'opponent' && e.time < 40).map(fmt);
+    assert.ok(pSeq.length > 0, 'player A should trigger before t=40 (charged by neighbors)');
+    assert.deepStrictEqual(pSeq, oSeq, 'player/opponent A trigger sequences should be mirror-identical');
   });
 });
 
