@@ -1056,7 +1056,7 @@ function alignDown(card: AcCard, ownedCards: OwnedCardInfo[]): AcCard {
   - 第 1 天快照存 5 张 → 展示/战斗时居中摆入槽位 2-6
   - 第 2 天快照存 7 张 → 居中摆入槽位 1-7
   - 第 3 天起快照存 9 张 → 直接摆入槽位 0-8
-- Bot 快照由 `bot-generator.ts` 生成，同样按天数限制卡牌数量（`sortedHand.slice(0, maxSlots)`）
+- Bot 快照由 `bot-generator-real.ts` 生成（参考真人玩家快照数据的 ♣ DoT 梅花流阵容），同样按天数限制卡牌数量（扁平数组，`activeSpecs.slice(0, maxSlots)`）
 
 ### 6.2 匹配流程
 
@@ -1078,10 +1078,12 @@ function alignDown(card: AcCard, ownedCards: OwnedCardInfo[]): AcCard {
 
 ### 6.3 Bot 兜底
 
-- 冷启动时播种 10 个 Bot × 10 天，同时写入 `ac_bot_players` 表标明 Bot 身份
-- Bot 命名使用真实感名称池
-- Bot 的牌组进化模拟贪心策略（同现有 bot-generator.ts）
-- Bot 快照与玩家同样受渐进解锁限制：**第1天 5 张、第2天 7 张、第3天起 9 张**，取最高分的卡牌上阵
+- 冷启动时播种 **10 个真人玩家风格 Bot**（获胜天 11-15 × 2 变体）
+- Bot 快照标记 `is_bot=0` 伪装真人（走真人快照池 + ELO 匹配），同时写入 `ac_player_elo` 记录（ELO 按获胜天递增覆盖青铜→传说全段位，避免高段位匹配 404）
+- 阵容模板参考真人玩家快照数据（6c057c58「radio」的 ♣ DoT 梅花流，11 天通关），A/B 两套变体差异化辅助位
+- 星级随获胜天渐进：第 1-2 天少量 ★/★★ → 中后期 ★★★ 核心成型 → 获胜天终态（11 天双 ★★★★ 核心，15 天全员 ★★★★）
+- Bot 快照与玩家同样受渐进解锁限制：**第1天 5 张、第2天 7 张、第3天起 9 张**，扁平数组存储
+- 每日可用 Bot 数随获胜天递减：day≤11 → 10 个，day=12 → 8 个，day=13 → 6 个，day=14 → 4 个，day=15 → 2 个
 
 ### 6.5 ELO 天梯匹配（v2）
 
@@ -1120,7 +1122,7 @@ function alignDown(card: AcCard, ownedCards: OwnedCardInfo[]): AcCard {
 
 - 快照使用 `authUser.id` 作为 `playerId`，确保真人快照可准确标识玩家身份
 - 快照保存不阻塞战斗流程（fire-and-forget）
-- Bot 快照由服务端启动时播种生成（`seedBotPool` + `generateAllSynergyBots`）
+- Bot 快照由服务端启动时播种生成（`seedBotPool` + `generateRealBots`），取代旧通用/流派 Bot 池
 
 ---
 
@@ -1373,6 +1375,7 @@ AuthState {
 - **充能与位置无关** — A 在中心或非中心，左右两侧牌都参与充能（每侧牌数由 A 星级决定）
 - **A 无额外伤害加成** — 收益来自更快的触发频率
 - **无 AceBreak / 无质变卡**
+- **回放可见充能** — 附近牌触发时引擎发 `AcEffectType.CHARGE` 事件，战斗回放中 A 的水位线随每次充能上冲 `1/CD` 并提前触发
 - **标签：** 🎯聚焦 · 🃏养C位 · ⚡充能
 
 ### 8.4 流派激活规则
@@ -1766,7 +1769,7 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **白银** | `SILVER` | ★★ ×2 倍率，2 合 1 合成 |
 | **黄金** | `GOLD` | ★★★ ×4 倍率，2 合 1 合成 |
 | **彩虹** | `RAINBOW` | ★★★★ ×8 倍率，2 合 1 合成 |
-| **效果类型** | `AcEffectType` | `heal(治疗)` / `shield(护盾)` / `attack(攻击)` / `dot(DoT)` / `dot_tick(毒跳伤)` / `heal_hot(挂缓回)` / `hot_tick(缓回跳)` / `fatigue(疲劳)` |
+| **效果类型** | `AcEffectType` | `heal(治疗)` / `shield(护盾)` / `attack(攻击)` / `dot(DoT)` / `dot_tick(毒跳伤)` / `heal_hot(挂缓回)` / `hot_tick(缓回跳)` / `fatigue(疲劳)` / `charge(充能)` |
 | **效果值** | `effectValue` | = 牌面数值 × 星级倍率 × (1+流派加成%) |
 | **冷却时间** | `cooldown` (CD) | = 牌面数值（秒），满自动触发 |
 
@@ -1811,6 +1814,7 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **护盾** | `shield` | ♦ 牌触发叠加，吸收伤害；♠ 穿透攻击可绕过 50% 护盾直伤血量 |
 | **DoT 层** | `DotStack` | ♣ 牌每次触发叠 1 层，每秒跳伤害 |
 | **战斗事件** | `BattleEvent` | 单次触发记录：time, cardId, effectType, effectValue, source |
+| **充能事件** | `AcEffectType.CHARGE` | ⑫孤注一掷：A 附近牌触发时发出（cardId=A，effectValue=1）。**仅供前端动画**（水位线上冲/提前触发），不计入结算 trigger |
 | **HoT 层** | `HotStack` | ♥ 牌每次触发挂 1 层，每秒跳治疗，4 秒衰减消失 |
 | **HoT 跳治疗** | `HOT_TICK` | HoT 每秒回血事件，绿色 `💚 +N` 从己方头像区向左飘出 |
 | **HoT 角标** | `.ac-hot-badge` | HP 条左侧 `💚 +{hps}` 绿色脉冲显示 |

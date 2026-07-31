@@ -408,6 +408,23 @@ describe('流派集成 — 孤注一掷 🎯', () => {
     assert.ok(pSeq.length > 0, 'player A should trigger before t=40 (charged by neighbors)');
     assert.deepStrictEqual(pSeq, oSeq, 'player/opponent A trigger sequences should be mirror-identical');
   });
+
+  it('充能时发出 CHARGE 事件（供前端水位线上冲）', () => {
+    // A(★★)在中心[4]，左右 CD=2 牌频繁触发 → 每次触发给 A 发一个 charge 事件
+    const p: (AcCard | null)[] = [
+      null, null, null, d(2), s(14, AcRank.SILVER), h(2), null, null, null,
+    ];
+    const o: (AcCard | null)[] = [d(14), null, null, null, null, null, null, null, null];
+    const synergies: SynergyState[] = [makeSynergy('all-in', 2, 2)];
+    const result = resolveBattle(p, o, synergies);
+    const chargeEvents = result.events.filter(
+      e => e.effectType === AcEffectType.CHARGE && e.cardId === 'spade-14' && e.source === 'player',
+    );
+    assert.ok(chargeEvents.length >= 1, `A should receive charge events from neighbors (got ${chargeEvents.length})`);
+    for (const ev of chargeEvents) {
+      assert.equal(ev.effectValue, 1, 'each charge = -1s CD');
+    }
+  });
 });
 
 describe('流派集成 — 圣盾永动 ♻️ AceBreak CDR上限', () => {

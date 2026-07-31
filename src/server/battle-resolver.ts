@@ -74,6 +74,8 @@ function applyPostTriggerSynergies(
   time: number,
   wasFirstTrigger: boolean,
   rng: Rng,
+  events: BattleEvent[],
+  source: 'player' | 'opponent',
 ): void {
   cs.nextTriggerTime = time + cs.card.number;
 
@@ -105,6 +107,8 @@ function applyPostTriggerSynergies(
         const aceCs = selfCardsState.find(cs2 => cs2.card.id === aceCard.id);
         if (aceCs) {
           aceCs.nextTriggerTime = Math.max(1, aceCs.nextTriggerTime - 1.0);
+          // 🎯 发出充能事件供前端水位线上冲（-1s CD → +1 offset）
+          events.push({ time, cardId: aceCard.id, effectType: AcEffectType.CHARGE, effectValue: 1, source });
         }
       }
     }
@@ -476,7 +480,7 @@ export function resolveBattle(
           }
         }
         // 触发后流派联动（玩家/对手共用 applyPostTriggerSynergies，保证两侧对称）
-        applyPostTriggerSynergies(cs, playerCards, playerCardsState, playerSynergies, time, wasFirstTrigger, _rng);
+        applyPostTriggerSynergies(cs, playerCards, playerCardsState, playerSynergies, time, wasFirstTrigger, _rng, events, 'player');
 
         pushState(time);
         if (checkDefeat(player, opponent, time, events)) {
@@ -500,7 +504,7 @@ export function resolveBattle(
           }
         }
         // 触发后流派联动（玩家/对手共用 applyPostTriggerSynergies，保证两侧对称）
-        applyPostTriggerSynergies(cs, opponentCards, opponentCardsState, opponentSynergies, time, wasFirstTrigger, _rng);
+        applyPostTriggerSynergies(cs, opponentCards, opponentCardsState, opponentSynergies, time, wasFirstTrigger, _rng, events, 'opponent');
 
         pushState(time);
         if (checkDefeat(player, opponent, time, events)) {
