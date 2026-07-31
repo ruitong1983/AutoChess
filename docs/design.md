@@ -1362,6 +1362,7 @@ AuthState {
 
 - **标签：** 💥一波流 · 高风险 · Day5+ 发力
 - **质变卡：** ♠A（满穿 + 双倍 = 首轮斩杀）
+- **详情标注：** 卡牌详情面板对 10-14 号牌显示「💥 聚能重击 首击 ×N」（T1×1.5 / T2×2 / T3×3），提示首轮触发放大；该倍率仅作用于首轮，非稳态效果值
 
 #### ⑫ 🎯 孤注一掷（重新设计 2026-07-30 · 2026-07-31 与代码对齐）
 
@@ -1704,7 +1705,7 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 | **仓库面板** | `AcWarehousePanel.tsx` | 左栏底部常驻，最多 3 张后备牌，支持拖拽交换 | 仓库, WarehousePanel |
 | **棋盘** | `AcHandBoard.tsx` | 中栏，固定 9 槽(3×3)，支持悬停牌型预览 + 右键详情 | 手牌区, HandBoard |
 | **卡牌槽** | `AcCardSlot.tsx` | 单张卡牌渲染（PNG + 文本回退），支持高亮/暗淡态 | CardSlot |
-| **卡牌详情** | `AcCardDetail.tsx` | 右键弹出面板：卡牌身份 + 最终效果值 + CD + 流派贡献 + 位置信息 + 效果分解 | CardDetail |
+| **卡牌详情** | `AcCardDetail.tsx` | 右键弹出面板：卡牌身份 + 最终效果值 + CD + 流派贡献 + 位置信息 + 效果分解 + 聚能重击首击标注 | CardDetail |
 | **战斗加载** | `AcBattleLoading.tsx` | VS 画面，左右分栏展示双方阵容+HP 条 | BattleLoading |
 | **战斗动画** | `AcBattleAnimator.tsx` | 战斗回放（4s），CD 进度条（自下而上水位）+触发脉冲，数值浮字头像区飘散，镜像对撑布局 | Animator |
 | **战斗结算** | `AcBattleSettlement.tsx` | 胜负公告+战斗概览统计+下一天按钮（逐卡明细已迁移到卡背展示）| Settlement |
