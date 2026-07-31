@@ -3,12 +3,9 @@
  *
  * 纯函数。输入 9 张手牌 → 计算流派激活状态。
  */
-import { AcSuit as S } from '../types/card.js';
-import { AcHandType } from '../types/golem.js';
-import type { SynergyDef, SynergyCondition, SynergyState, SynergyTierState, HandRankHook } from '../types/synergy.js';
+import { AcSuit as S, AcRank } from '../types/card.js';
+import type { SynergyDef, SynergyCondition, SynergyState, SynergyTierState } from '../types/synergy.js';
 import type { AcCard } from '../types/card.js';
-import { evaluateWindows } from './hand-evaluator.js';
-import type { WindowResult } from '../types/golem.js';
 
 // ─── 星级转数值 ────────────────────────────────
 
@@ -27,15 +24,9 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'heart-eternal', name: '永恒之心', icon: '♥',
     condition: { type: 'suit', suit: S.HEART, required: [2, 4, 6] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: (_s) => `治疗量 20% → 额外伤害`,
-        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'heal_target+1', description: () => '治疗目标+1', requiresTierActive: true }] },
-      { tier: 2, required: 4, effectLabel: (_s) => `治疗量 35% → 额外伤害`,
-        handRankHooks: [{ handType: AcHandType.FLUSH, effectId: 'overflow_x1.5', description: () => '转化率×1.5', requiresTierActive: true }] },
-      { tier: 3, required: 6, effectLabel: (_s) => `治疗量 50% → 额外伤害`,
-        handRankHooks: [
-          { handType: AcHandType.STRAIGHT_FLUSH, effectId: 'tick_interval_6s', description: () => '间隔降至6s', requiresTierActive: true },
-          { handType: AcHandType.ROYAL_FLUSH, effectId: 'clean_dot_on_tick', description: () => '回复清DoT', requiresTierActive: true },
-        ] },
+      { tier: 1, required: 2, effectLabel: (_s) => `治疗量 20% → 额外伤害` },
+      { tier: 2, required: 4, effectLabel: (_s) => `治疗量 35% → 额外伤害` },
+      { tier: 3, required: 6, effectLabel: (_s) => `治疗量 50% → 额外伤害` },
     ],
     aceBreak: { suit: S.HEART, description: '治疗可暴击(1.5-3倍)' },
     tags: ['🏥回复', '🛡️持久', '大后期'],
@@ -45,15 +36,9 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'spade-assassin', name: '暗影刺杀', icon: '♠',
     condition: { type: 'suit', suit: S.SPADE, required: [2, 4, 6] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: (s) => `全体攻击 +${s * 3}%`,
-        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'atk+5%', description: () => '攻击再+5%', requiresTierActive: true }] },
-      { tier: 2, required: 4, effectLabel: (s) => `击杀 ${30 + s}% 概率刷新CD`,
-        handRankHooks: [{ handType: AcHandType.FLUSH, effectId: 'refresh+10%', description: () => '刷新概率+10%', requiresTierActive: true }] },
-      { tier: 3, required: 6, effectLabel: (s) => `攻击 ${(10 + s * 0.5).toFixed(1)}% 概率双倍`,
-        handRankHooks: [
-          { handType: AcHandType.FOUR_OF_A_KIND, effectId: 'double+15%', description: () => '双倍概率+15%', requiresTierActive: true },
-          { handType: AcHandType.STRAIGHT_FLUSH, effectId: 'triple_damage', description: () => '三倍攻击', requiresTierActive: true },
-        ] },
+      { tier: 1, required: 2, effectLabel: (s) => `全体攻击 +${s * 5}%` },
+      { tier: 2, required: 4, effectLabel: (s) => `攻击 ${30 + s}% 概率重置CD` },
+      { tier: 3, required: 6, effectLabel: (s) => `攻击 ${(15 + s * 1).toFixed(1)}% 概率双倍` },
     ],
     aceBreak: { suit: S.SPADE, description: '20%概率斩杀HP<15%目标' },
     tags: ['🗡️爆发', '⚡连杀', '中期'],
@@ -63,15 +48,9 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'diamond-bulwark', name: '不破金盾', icon: '♦',
     condition: { type: 'suit', suit: S.DIAMOND, required: [2, 4, 6] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: (s) => `全体护盾 +${(s * 6).toFixed(0)}%`,
-        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'shield+5%', description: () => '护盾再+5%', requiresTierActive: true }] },
-      { tier: 2, required: 4, effectLabel: (s) => `开场获得 ${20 + s * 4} 护盾`,
-        handRankHooks: [{ handType: AcHandType.FLUSH, effectId: 'opening_shield_x1.5', description: () => '开场盾×1.5', requiresTierActive: true }] },
-      { tier: 3, required: 6, effectLabel: (s) => `护盾击破反伤 ${(30 + s * 1.5).toFixed(1)}%`,
-        handRankHooks: [
-          { handType: AcHandType.FULL_HOUSE, effectId: 'retal_x1.5', description: () => '反伤×1.5', requiresTierActive: true },
-          { handType: AcHandType.FOUR_OF_A_KIND, effectId: 'stun_on_break', description: () => '击破眩晕攻击者1s', requiresTierActive: true },
-        ] },
+      { tier: 1, required: 2, effectLabel: (s) => `全体护盾 +${(s * 12).toFixed(0)}%` },
+      { tier: 2, required: 4, effectLabel: (s) => `开场获得 ${40 + s * 7} 护盾` },
+      { tier: 3, required: 6, effectLabel: (s) => `护盾击破反伤 ${(30 + s * 1.5).toFixed(1)}%` },
     ],
     aceBreak: { suit: S.DIAMOND, description: '盾不衰减，击破时眩晕攻击者1.5s' },
     tags: ['🛡️防守', '🔄反伤', '中后期'],
@@ -81,15 +60,9 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'plague-source', name: '瘟疫之源', icon: '♣',
     condition: { type: 'suit', suit: S.CLUB, required: [2, 4, 6] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: (s) => `DoT伤害 +${s * 3}%`,
-        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'dot_stack+1', description: () => '层数上限+1', requiresTierActive: true }] },
-      { tier: 2, required: 4, effectLabel: (s) => `DoT伤害额外 +${Math.floor(s * 0.2)}%`,
-        handRankHooks: [{ handType: AcHandType.FLUSH, effectId: 'dot_extra_x2', description: () => '额外伤害翻倍', requiresTierActive: true }] },
-      { tier: 3, required: 6, effectLabel: (s) => `每秒 ${(5 + s * 0.3).toFixed(1)}% 传染概率`,
-        handRankHooks: [
-          { handType: AcHandType.STRAIGHT_FLUSH, effectId: 'spread_x2', description: () => '传染概率翻倍', requiresTierActive: true },
-          { handType: AcHandType.FOUR_OF_A_KIND, effectId: 'spread_skip_shield', description: () => '传染跳过有盾目标', requiresTierActive: true },
-        ] },
+      { tier: 1, required: 2, effectLabel: (s) => `DoT伤害 +${s * 3}%` },
+      { tier: 2, required: 4, effectLabel: (s) => `DoT伤害额外 +${Math.floor(s * 0.2)}%` },
+      { tier: 3, required: 6, effectLabel: (s) => `每秒 ${(5 + s * 0.3).toFixed(1)}% 传染概率` },
     ],
     aceBreak: { suit: S.CLUB, description: '无限叠层，传染概率翻倍' },
     tags: ['☠️毒素', '🔄传染', '大后期'],
@@ -99,14 +72,9 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'bloodthirst', name: '嗜血狂战', icon: '⚔️',
     condition: { type: 'two_suit', suits: [S.SPADE, S.HEART], required: [2, 3, 4] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: (s) => `攻击 ${(30 + s * 0.5).toFixed(1)}% → 治疗`,
-        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'convert+10%', description: () => '转化率+10%', requiresTierActive: true }] },
-      { tier: 2, required: 3, effectLabel: (s) => `吸血率 +${(s * 1).toFixed(1)}%`,
-        handRankHooks: [{ handType: AcHandType.STRAIGHT, effectId: 'vamp_x1.5', description: () => '顺子卡吸血率×1.5', requiresTierActive: true }] },
-      { tier: 3, required: 4, effectLabel: () => `溢出治疗 1:1 转为ATK`,
-        handRankHooks: [
-          { handType: AcHandType.FULL_HOUSE, effectId: 'convert_1:1', description: () => '溢出→ATK提升到1:1', requiresTierActive: true },
-        ] },
+      { tier: 1, required: 2, effectLabel: (s) => `攻击 ${(50 + s * 3).toFixed(1)}% → 治疗` },
+      { tier: 2, required: 3, effectLabel: (s) => `吸血率 +${(s * 4).toFixed(1)}%` },
+      { tier: 3, required: 4, effectLabel: () => `溢出治疗 1:1 转为ATK` },
     ],
     aceBreak: { suit: S.SPADE, description: '满穿确保吸血足额' },
     tags: ['⚔️进攻续航', '中期统治'],
@@ -116,12 +84,9 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'thorn-poison', name: '荆棘毒阵', icon: '☠️',
     condition: { type: 'two_suit', suits: [S.DIAMOND, S.CLUB], required: [2, 3, 4] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: () => '受击挂1层DoT',
-        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'retal_dot_2', description: () => '受击挂2层DoT', requiresTierActive: true }] },
-      { tier: 2, required: 3, effectLabel: (s) => `反伤DoT +${s}%`,
-        handRankHooks: [{ handType: AcHandType.TWO_PAIR, effectId: 'extra_dot_on_hit', description: () => '有盾友方受击给攻击者额外挂1层', requiresTierActive: true }] },
-      { tier: 3, required: 4, effectLabel: () => '护盾击破时挂3层DoT',
-        handRankHooks: [{ handType: AcHandType.STRAIGHT, effectId: 'break_dot_5', description: () => '盾破挂5层DoT', requiresTierActive: true }] },
+      { tier: 1, required: 2, effectLabel: () => '受击挂1层DoT' },
+      { tier: 2, required: 3, effectLabel: (s) => `反伤DoT +${s}%` },
+      { tier: 3, required: 4, effectLabel: () => '护盾击破时挂3层DoT' },
     ],
     aceBreak: { suit: S.CLUB, description: '反毒永不消退' },
     tags: ['🛡️☠️防守反伤', '大后期'],
@@ -131,15 +96,9 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'sacred-cycle', name: '圣盾永动', icon: '♻️',
     condition: { type: 'two_suit', suits: [S.HEART, S.DIAMOND], required: [2, 3, 4] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: (_s) => '每10盾 CD-1%（上限20%）',
-        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'convert_25%', description: () => '获得盾+50%', requiresTierActive: true }] },
-      { tier: 2, required: 3, effectLabel: (_s) => '每10盾 CD-1%（上限40%）',
-        handRankHooks: [{ handType: AcHandType.STRAIGHT, effectId: 'extra_2shield', description: () => '每10盾 ATK+2', requiresTierActive: true }] },
-      { tier: 3, required: 4, effectLabel: (_s) => '每10盾 CD-1%（上限60%）',
-        handRankHooks: [
-          { handType: AcHandType.FULL_HOUSE, effectId: 'heal_8per100', description: () => '每10盾 ATK+5', requiresTierActive: true },
-          { handType: AcHandType.FOUR_OF_A_KIND, effectId: 'shield_no_decay', description: () => '盾永不衰减', requiresTierActive: true },
-        ] },
+      { tier: 1, required: 2, effectLabel: (_s) => 'HoT 65%→盾，每10盾 CD-1%(上限20%)' },
+      { tier: 2, required: 3, effectLabel: (_s) => '每跳额外+2盾，每10盾 CD-1%(上限40%)' },
+      { tier: 3, required: 4, effectLabel: (_s) => '每100吸收回12HP，每10盾 CD-1%(上限60%)' },
     ],
     aceBreak: { suit: S.DIAMOND, description: '永久盾→循环成立' },
     tags: ['♻️永动机', 'Day8+发力'],
@@ -149,12 +108,9 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'black-death', name: '黑死病', icon: '💀',
     condition: { type: 'two_suit', suits: [S.SPADE, S.CLUB], required: [2, 3, 4] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: () => '攻击刷新DoT持续时间',
-        handRankHooks: [{ handType: AcHandType.ONE_PAIR, effectId: 'refresh+2s', description: () => '刷新+2s', requiresTierActive: true }] },
-      { tier: 2, required: 3, effectLabel: () => '攻击额外挂1层DoT',
-        handRankHooks: [{ handType: AcHandType.STRAIGHT, effectId: 'dot_on_hit_x2', description: () => '挂2层DoT', requiresTierActive: true }] },
-      { tier: 3, required: 4, effectLabel: () => '每层DoT使攻击+5%',
-        handRankHooks: [{ handType: AcHandType.FOUR_OF_A_KIND, effectId: 'atk_per_dot+10%', description: () => '每层+10%', requiresTierActive: true }] },
+      { tier: 1, required: 2, effectLabel: () => '攻击刷新DoT持续时间' },
+      { tier: 2, required: 3, effectLabel: () => '攻击额外挂1层DoT' },
+      { tier: 3, required: 4, effectLabel: () => '每层DoT使攻击+5%' },
     ],
     aceBreak: { suit: S.CLUB, description: '无限叠层+永不消退' },
     tags: ['🗡️☠️锁定击杀', '中期压制'],
@@ -192,56 +148,18 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     ],
     tags: ['🧲共振'],
   },
-  // ⑫ 🎯 孤注一掷
+  // ⑫ 🎯 孤注一掷 — All-In 充能体系
   {
     id: 'all-in', name: '孤注一掷', icon: '🎯',
     condition: { type: 'center_card', required: [1, 2, 3] },
     tiers: [
-      { tier: 1, required: 1, effectLabel: () => '中心+15%，非中心-10%' },
-      { tier: 2, required: 2, effectLabel: () => '中心+25%，非中心-10%' },
-      { tier: 3, required: 3, effectLabel: () => '中心+40%' },
+      { tier: 1, required: 1, effectLabel: () => '相邻2张牌充能A(-1s CD)' },
+      { tier: 2, required: 2, effectLabel: () => '最近4张牌充能A(-1s CD)' },
+      { tier: 3, required: 3, effectLabel: () => '最近6张牌充能A(-1s CD)' },
     ],
     tags: ['🎯聚焦', '🃏养C位'],
   },
 ];
-
-// ─── 牌型挂钩评估 ─────────────────────────────────
-
-/**
- * 评估某个流派在当前窗口中是否有牌型挂钩激活
- */
-function evaluateHandRankBonuses(
-  def: SynergyDef,
-  activeTier: number,
-  windows: WindowResult[],
-  totalStars: number,
-): HandRankHook[] {
-  if (windows.length === 0) return [];
-
-  // 收集所有窗口中出现的牌型（去重）
-  const handTypesInWindows = new Set<AcHandType>();
-  for (const w of windows) {
-    handTypesInWindows.add(w.handType);
-  }
-
-  const hooks: HandRankHook[] = [];
-
-  for (const tierDef of def.tiers) {
-    if (!tierDef.handRankHooks) continue;
-    for (const hookDef of tierDef.handRankHooks) {
-      const shouldCheck = hookDef.requiresTierActive ? activeTier >= tierDef.tier : true;
-      const isActive = shouldCheck && handTypesInWindows.has(hookDef.handType);
-      hooks.push({
-        handType: hookDef.handType,
-        description: hookDef.description(totalStars),
-        effectId: hookDef.effectId,
-        isActive,
-      });
-    }
-  }
-
-  return hooks;
-}
 
 // ─── 同频共振辅助 ─────────────────────────────────
 
@@ -290,23 +208,33 @@ export function findResonanceChains(cards: (AcCard | null)[]): ResonanceChain[] 
 // ─── 孤注一掷辅助 ─────────────────────────────────
 
 /**
- * 检查C位王牌条件
- * @returns 0=未满足, 1=T1, 2=T2, 3=T3
+ * 检查All-In条件：场上恰好1张A，按A的星级返回层阶和充能数
+ * @returns 0=未满足, 1=T1(★), 2=T2(★★), 3=T3(★★★/★★★★)
  */
 export function checkAllInCondition(cards: (AcCard | null)[]): number {
-  const center = cards[4];
-  if (!center) return 0;
+  // 场上必须恰好1张A
+  let aceCard: AcCard | null = null;
+  let aceCount = 0;
+  for (const c of cards) {
+    if (c && c.number === 14) {
+      aceCount++;
+      aceCard = c;
+    }
+  }
+  if (aceCount !== 1 || !aceCard) return 0;
 
-  const others = cards.filter((c, i): c is AcCard => c !== null && i !== 4);
-  if (others.length === 0) return 3; // 只有中心牌→终极
+  // 按星级定层阶（★起效）
+  if (aceCard.rank >= AcRank.GOLD) return 3;     // ★★★ / ★★★★
+  if (aceCard.rank >= AcRank.SILVER) return 2;   // ★★
+  return 1; // ★
+}
 
-  const maxOther = Math.max(...others.map(c => c.number));
-  const sumOthers = others.reduce((s, c) => s + c.number, 0);
-
-  if (center.number > sumOthers * 0.65 && center.number >= maxOther * 3) return 3; // T3
-  if (center.number > sumOthers * 0.55) return 2; // T2
-  if (center.number >= maxOther) return 1; // T1
-  return 0;
+/** 🎯 孤注一掷: 根据A的rank返回每侧充能牌数 */
+export function getAllInPerSide(rank: number): number {
+  if (rank >= AcRank.RAINBOW) return 4; // ★★★★
+  if (rank >= AcRank.GOLD) return 3;    // ★★★
+  if (rank >= AcRank.SILVER) return 2;  // ★★
+  return 1;                              // ★
 }
 
 /** 条件描述映射 */
@@ -316,7 +244,7 @@ export function describeCondition(cond: SynergyCondition): string {
     case 'two_suit': return `场上${cond.suits[0]}和${cond.suits[1]}各至少X张`;
     case 'number_range': return `场上数值${cond.range[0]}-${cond.range[1]}的牌数量`;
     case 'resonance_chain': return `相邻同数字链数量`;
-    case 'center_card': return `中心牌数值条件`;
+    case 'center_card': return `场上唯一A`;
   }
 }
 
@@ -324,9 +252,6 @@ export function describeCondition(cond: SynergyCondition): string {
 export function calculateSynergies(handCards: (AcCard | null)[]): SynergyState[] {
   const cards = handCards.filter((c): c is AcCard => c !== null);
   if (cards.length === 0) return [];
-
-  // 计算窗口牌型（所有流派共享）
-  const windows = evaluateWindows(handCards);
 
   const result: SynergyState[] = [];
 
@@ -400,8 +325,8 @@ export function calculateSynergies(handCards: (AcCard | null)[]): SynergyState[]
         if (c) totalStars += rankToNumber(c.rank);
       }
     } else if (cond.type === 'center_card') {
-      const center = cards.find(c => c.id === handCards[4]?.id);
-      totalStars = center ? rankToNumber(center.rank) : 0;
+      const aceOnBoard = cards.find(c => c.number === 14);
+      totalStars = aceOnBoard ? rankToNumber(aceOnBoard.rank) : 0;
     } else {
       totalStars = matchingCards.reduce((sum, c) => sum + rankToNumber(c.rank), 0);
     }
@@ -448,11 +373,7 @@ export function calculateSynergies(handCards: (AcCard | null)[]): SynergyState[]
     // 没有任何层阶激活则跳过
     if (activeTier === 0) continue;
 
-    // 牌型挂钩评估
-    const activeHandRankBonuses = evaluateHandRankBonuses(def, activeTier, windows, totalStars);
-    const bonusCount = activeHandRankBonuses.filter(h => h.isActive).length;
-
-    // 排序权重：激活Tier × 1000 + 挂钩数 × 100 + 完成率
+    // 排序权重：激活Tier × 1000 + 完成率
     const highestRequired = def.tiers[def.tiers.length - 1].required;
     const totalCount: number = cond.type === 'two_suit'
       ? Math.max(...(perSuitCount as [number, number]))
@@ -460,7 +381,7 @@ export function calculateSynergies(handCards: (AcCard | null)[]): SynergyState[]
       : cond.type === 'center_card' ? allInTier
       : matchingCards.length;
     const completionRate = totalCount / highestRequired;
-    const sortWeight = activeTier * 1000 + bonusCount * 100 + Math.round(completionRate * 100);
+    const sortWeight = activeTier * 1000 + Math.round(completionRate * 100);
 
     result.push({
       id: def.id,
@@ -472,19 +393,10 @@ export function calculateSynergies(handCards: (AcCard | null)[]): SynergyState[]
       totalStars,
       hasAceBreak,
       tags: def.tags,
-      activeHandRankBonuses,
       sortWeight,
     });
   }
 
   result.sort((a, b) => b.sortWeight - a.sortWeight);
   return result;
-}
-
-/** 给定星数，渲染层阶效果文字 */
-export function formatSynergyEffect(def: SynergyDef, tierIdx: number, stars: number): string {
-  const tier = def.tiers[tierIdx];
-  if (!tier) return '';
-  const label = tier.effectLabel(stars);
-  return `${'●'.repeat(tier.tier)} ${label}`;
 }
