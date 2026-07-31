@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AcSuit } from '../types/card.js';
 import type { AcCard, AcNumber } from '../types/card.js';
 import { AcRank } from '../types/card.js';
-import { calculateSynergies } from './synergy-engine.js';
+import { calculateSynergies, getAllInPerSide } from './synergy-engine.js';
 
 function makeCard(suit: AcSuit, number: AcNumber, rank: AcRank = 1): AcCard {
   return { id: `${suit}-${number}`, suit, number, rank };
@@ -122,63 +122,16 @@ describe('calculateSynergies', () => {
     assert.equal(assassin.totalStars, 4 + 2); // ★★★ + ★★
   });
 
-  // ─── 牌型挂钩测试（v2） ─────────────────────────
-
-  it('heart-eternal T1 activates ONE_PAIR hook when board has a pair', () => {
-    // 2♥ + a pair in a window → ONE_PAIR hook should be active
+  it('synergy state carries no hand rank hook field', () => {
     const hand: (AcCard | null)[] = [
       makeCard(AcSuit.HEART, 2),
-      makeCard(AcSuit.HEART, 5),   // 2 hearts = T1
-      makeCard(AcSuit.SPADE, 8),
-      makeCard(AcSuit.DIAMOND, 8), // pos2+pos3 = pair of 8s → window 0 has ONE_PAIR
-      makeCard(AcSuit.CLUB, 3),
-      null, null, null, null,
-    ];
-    const result = calculateSynergies(hand);
-    const eternal = result.find(s => s.id === 'heart-eternal')!;
-    assert.ok(eternal, 'heart-eternal should be active');
-    assert.ok(eternal.activeHandRankBonuses.length > 0, 'should have hand rank hooks');
-    const pairHook = eternal.activeHandRankBonuses.find(h => h.effectId === 'heal_target+1');
-    assert.ok(pairHook, 'should have ONE_PAIR hook');
-    assert.equal(pairHook!.isActive, true);
-  });
-
-  it('heart-eternal T2 activates FLUSH hook when board has flush', () => {
-    // 4♥ + 5 hearts arranged for flush → FLUSH hook should be active
-    const hand: (AcCard | null)[] = [
-      makeCard(AcSuit.HEART, 2),
-      makeCard(AcSuit.HEART, 4),
       makeCard(AcSuit.HEART, 5),
-      makeCard(AcSuit.HEART, 7),
-      makeCard(AcSuit.HEART, 9),  // 5 hearts = T2 + flush in window 0
-      null, null, null, null,
+      null, null, null, null, null, null, null,
     ];
     const result = calculateSynergies(hand);
     const eternal = result.find(s => s.id === 'heart-eternal')!;
-    assert.ok(eternal, 'heart-eternal should be in results');
-    assert.ok(eternal.activeTier >= 2);
-    const flushHook = eternal.activeHandRankBonuses.find(h => h.effectId === 'overflow_x1.5');
-    assert.ok(flushHook, 'should have FLUSH hook');
-    assert.equal(flushHook!.isActive, true);
-  });
-
-  it('no hand rank hooks when no windows meet conditions', () => {
-    // Mixed suits, non-sequential numbers → no pairs, no flush, no straight
-    const hand: (AcCard | null)[] = [
-      makeCard(AcSuit.HEART, 2),
-      makeCard(AcSuit.HEART, 7),
-      makeCard(AcSuit.SPADE, 5),
-      makeCard(AcSuit.DIAMOND, 10),
-      makeCard(AcSuit.CLUB, 3),
-      null, null, null, null,
-    ];
-    const result = calculateSynergies(hand);
-    const eternal = result.find(s => s.id === 'heart-eternal');
-    if (eternal) {
-      // 2 hearts but no pair → hooks may exist but none should be active
-      const activeHooks = eternal.activeHandRankBonuses.filter(h => h.isActive);
-      assert.equal(activeHooks.length, 0);
-    }
+    assert.ok(eternal.activeTier >= 1);
+    assert.equal('activeHandRankBonuses' in eternal, false, '牌型挂钩字段应已移除');
   });
 
   it('resonance (同频共振) detects 1 chain from adjacent same-number cards', () => {
@@ -213,30 +166,35 @@ describe('calculateSynergies', () => {
     assert.equal(resonance!.activeTier, 2);
   });
 
-  it('all-in (孤注一掷) detects T1 when center card is highest but not dominant', () => {
-    // center=10 > others(2,5,7,3), but 10 < 17/2=8.5? No, 10 > 8.5 → would be T2
-    // Fix: make center barely highest, but others sum much larger
+  it('all-in detects T1 with ★ Ace anywhere on board', () => {
+    // Ace at pos0 (not center), ★ works now!
     const hand: (AcCard | null)[] = [
-      makeCard(AcSuit.HEART, 7),
-      makeCard(AcSuit.SPADE, 8),
-      makeCard(AcSuit.DIAMOND, 6),
-      makeCard(AcSuit.CLUB, 9),
-      makeCard(AcSuit.HEART, 10), // center: highest(10≥9), sum others=30, 10≤15 → T1 only
+      makeCard(AcSuit.HEART, 14, AcRank.IRON), // pos0: ★ Ace (not center)
+      makeCard(AcSuit.SPADE, 3),
+      null, null, null, null, null, null, null,
+    ];
+    const result = calculateSynergies(hand);
+    const allIn = result.find(s => s.id === 'all-in');
+    assert.ok(allIn, 'all-in should be active with ★ Ace (T1)');
+    assert.equal(allIn!.activeTier, 1);
+  });
+
+  it('all-in detects T2 with ★★ Ace', () => {
+    const hand: (AcCard | null)[] = [
+      null, null, null, null,
+      makeCard(AcSuit.HEART, 14, AcRank.SILVER), // center: ★★ Ace
       null, null, null, null,
     ];
     const result = calculateSynergies(hand);
     const allIn = result.find(s => s.id === 'all-in');
-    assert.ok(allIn, 'all-in should be active');
-    assert.equal(allIn!.activeTier, 1);
+    assert.ok(allIn, 'all-in should be active with ★★ Ace');
+    assert.equal(allIn!.activeTier, 2);
   });
 
-  it('all-in detects T3 when center card is overwhelmingly strong', () => {
+  it('all-in detects T3 with ★★★ Ace', () => {
     const hand: (AcCard | null)[] = [
-      makeCard(AcSuit.HEART, 2),
-      makeCard(AcSuit.SPADE, 2),
-      makeCard(AcSuit.DIAMOND, 3),
-      makeCard(AcSuit.CLUB, 4),
-      makeCard(AcSuit.HEART, 14), // Ace at center, others sum=11, maxOther=4 → 14>4*3, 14>11*0.65 → T3
+      null, null, null, null,
+      makeCard(AcSuit.HEART, 14, AcRank.GOLD), // ★★★ Ace
       null, null, null, null,
     ];
     const result = calculateSynergies(hand);
@@ -245,51 +203,71 @@ describe('calculateSynergies', () => {
     assert.equal(allIn!.activeTier, 3);
   });
 
-  it('all-in works correctly when null slots precede center card (regression)', () => {
-    // Day 1: slots 0-1 locked, center at index 4
-    // Bug: compacted cards array [2,3,4] has center at index 3, not 4
+  it('all-in T3 with ★★★★ Ace', () => {
     const hand: (AcCard | null)[] = [
-      null, null, null, null,           // locked slots
-      makeCard(AcSuit.HEART, 14),        // center: Ace
-      makeCard(AcSuit.SPADE, 2),
-      makeCard(AcSuit.CLUB, 3),
-      makeCard(AcSuit.DIAMOND, 4),
-      null,
-    ];
-    const result = calculateSynergies(hand);
-    const allIn = result.find(s => s.id === 'all-in');
-    assert.ok(allIn, 'all-in should be active with center Ace');
-    assert.equal(allIn!.activeTier, 3, 'Ace at center vs [2,3,4] → T3 (14>9*0.65, 14>=4*3)');
-    assert.ok(allIn!.totalStars > 0, 'totalStars should be > 0 (was 0 due to compacted array bug)');
-  });
-
-  it('all-in detects T3 with Ace and nulls before it (regression)', () => {
-    const hand: (AcCard | null)[] = [
-      null, null, null, null,            // locked slots
-      makeCard(AcSuit.SPADE, 14, 4),     // center: ♠A ★★★★ (high stars)
-      makeCard(AcSuit.HEART, 2),
-      makeCard(AcSuit.DIAMOND, 3),
-      makeCard(AcSuit.CLUB, 4),
-      null,
+      null, null, null, null,
+      makeCard(AcSuit.HEART, 14, AcRank.RAINBOW), // ★★★★ Ace
+      null, null, null, null,
     ];
     const result = calculateSynergies(hand);
     const allIn = result.find(s => s.id === 'all-in');
     assert.ok(allIn, 'all-in should be active');
-    assert.equal(allIn!.activeTier, 3, 'Ace center vs [2,3,4] → T3');
-    assert.ok(allIn!.totalStars >= 4, 'totalStars should include center card rank');
+    assert.equal(allIn!.activeTier, 3, '★★★★ still T3');
   });
 
-  it('hooks from higher tiers do not activate when tier is not met', () => {
-    // T1 hook with requiresTierActive=true should still check tier
+  it('all-in activates with Ace NOT in center', () => {
+    // Ace at pos6, not center! Should still activate
+    const hand: (AcCard | null)[] = [
+      null, null, null, null, null, null,
+      makeCard(AcSuit.HEART, 14, AcRank.SILVER), // pos6: ★★ Ace (not center)
+      null, null,
+    ];
+    const result = calculateSynergies(hand);
+    const allIn = result.find(s => s.id === 'all-in');
+    assert.ok(allIn, 'all-in should be active even when Ace not in center');
+    assert.equal(allIn!.activeTier, 2);
+  });
+
+  it('all-in returns 0 when no Ace on board', () => {
+    const hand: (AcCard | null)[] = [
+      makeCard(AcSuit.HEART, 10),
+      makeCard(AcSuit.SPADE, 13),
+      null, null, null, null, null, null, null,
+    ];
+    const result = calculateSynergies(hand);
+    const allIn = result.find(s => s.id === 'all-in');
+    assert.equal(allIn, undefined, 'all-in needs an Ace');
+  });
+
+  it('all-in returns 0 when multiple Aces on board', () => {
+    const hand: (AcCard | null)[] = [
+      makeCard(AcSuit.HEART, 14, AcRank.IRON),
+      null, null, null,
+      makeCard(AcSuit.SPADE, 14, AcRank.SILVER),
+      null, null, null, null,
+    ];
+    const result = calculateSynergies(hand);
+    const allIn = result.find(s => s.id === 'all-in');
+    assert.equal(allIn, undefined, 'all-in needs exactly 1 Ace');
+  });
+
+  it('getAllInPerSide returns correct per-side counts', () => {
+    assert.equal(getAllInPerSide(AcRank.IRON), 1, '★ → 1 per side');
+    assert.equal(getAllInPerSide(AcRank.SILVER), 2, '★★ → 2 per side');
+    assert.equal(getAllInPerSide(AcRank.GOLD), 3, '★★★ → 3 per side');
+    assert.equal(getAllInPerSide(AcRank.RAINBOW), 4, '★★★★ → 4 per side');
+  });
+
+  it('single heart does not activate heart-eternal (tier gating)', () => {
+    // 只有 1♥ → 不满足 T1（需要 2♥），流派不激活
     const hand: (AcCard | null)[] = [
       makeCard(AcSuit.HEART, 2),
       makeCard(AcSuit.DIAMOND, 5),
-      makeCard(AcSuit.SPADE, 5),  // pair of 5s → ONE_PAIR available
+      makeCard(AcSuit.SPADE, 5),
       null, null, null, null, null, null,
     ];
     const result = calculateSynergies(hand);
     const eternal = result.find(s => s.id === 'heart-eternal');
-    // Only 1 heart → not enough for T1 → no result
     assert.equal(eternal, undefined);
   });
 });
