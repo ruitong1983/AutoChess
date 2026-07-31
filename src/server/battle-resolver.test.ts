@@ -422,3 +422,17 @@ describe('流派集成 — 黑死病 💀 AceBreak DoT永不消退', () => {
     assert.ok(ticks2 <= 8, `no-Ace ticks ${ticks2} should be <= 8`);
   });
 });
+
+describe('流派集成 — 聚能重击 💥 T3 首轮伤害', () => {
+  it('T3 首轮伤害 ×3.0（+200%）', () => {
+    // ♠10(★★★) base=40；T3 首轮 ×3.0 = 120
+    // 当前代码 ×2.0 = 80 → 断言 120 会失败
+    const p: (AcCard | null)[] = [s(10, AcRank.GOLD), null, null, null, null, null, null, null, null];
+    const o: (AcCard | null)[] = [d(10), null, null, null, null, null, null, null, null];
+    const synergies: SynergyState[] = [makeSynergy('heavy-strike', 3, 4)];
+    const result = resolveBattle(p, o, synergies);
+    const atkEvents = result.events.filter(e => e.effectType === AcEffectType.ATTACK);
+    assert.ok(atkEvents.length > 0);
+    assert.strictEqual(atkEvents[0].effectValue, 120);
+  });
+});

@@ -660,7 +660,7 @@ function triggerCard(
   // 💥 聚能重击: 首轮伤害加成
   if (!cs.hasTriggered) {
     if (isSynergyActive(syn, 'heavy-strike', 3)) {
-      ev *= 2.0; // 双倍
+      ev *= 3.0; // +200%（三倍），与 def 对齐
       cs.hasTriggered = true;
     } else if (isSynergyActive(syn, 'heavy-strike', 2)) {
       ev *= 2.0; // +100%
