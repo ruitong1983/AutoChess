@@ -61,10 +61,10 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     condition: { type: 'suit', suit: S.CLUB, required: [2, 4, 6] },
     tiers: [
       { tier: 1, required: 2, effectLabel: (s) => `DoT伤害 +${s * 3}%` },
-      { tier: 2, required: 4, effectLabel: (s) => `DoT伤害额外 +${Math.floor(s * 0.2)}%` },
+      { tier: 2, required: 4, effectLabel: (_s) => `DoT持续 +3s` },
       { tier: 3, required: 6, effectLabel: (s) => `每秒 ${(5 + s * 0.3).toFixed(1)}% 传染概率` },
     ],
-    aceBreak: { suit: S.CLUB, description: '无限叠层，传染概率翻倍' },
+    aceBreak: { suit: S.CLUB, description: '传染概率翻倍；自身DoT永续' },
     tags: ['☠️毒素', '🔄传染', '大后期'],
   },
   // ⑤ ♠♥ 嗜血狂战

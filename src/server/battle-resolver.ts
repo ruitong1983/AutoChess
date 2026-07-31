@@ -898,17 +898,17 @@ function triggerCard(
     }
 
     case AcEffectType.DOT: {
-      // ⑦ ♣ 瘟疫之源 Tier 1+2: DoT伤害加成 (双流派支持)
+      // ⑦ ♣ 瘟疫之源 Tier 1: DoT伤害加成 (双流派支持)
       let dotBonus = 1;
       if (isSynergyActive(syn, 'plague-source', 1)) {
         dotBonus = 1 + synergyStars(syn, 'plague-source') * 0.03;
       }
-      if (isSynergyActive(syn, 'plague-source', 2)) {
-        dotBonus += synergyStars(syn, 'plague-source') * 0.002;
-      }
 
       const evAdjusted = Math.round(ev * dotBonus);
-      const duration = cs.card.number === 14 ? Infinity : 8;
+      // ④♣ T2: DoT持续+3s（8s→11s），Ace 仍无限
+      const duration = cs.card.number === 14
+        ? Infinity
+        : 8 + (isSynergyActive(syn, 'plague-source', 2) ? 3 : 0);
       // 瘟疫之源 DotStack上限: 默认20层
       const maxDotStacks = 20;
       if (enemy.dotStack.length < maxDotStacks) {

@@ -216,6 +216,29 @@ describe('流派集成 — 瘟疫之源 ♣ T3传染方向', () => {
   });
 });
 
+describe('流派集成 — 瘟疫之源 ♣ T2 DoT持续', () => {
+  it('T2 时 DoT 跳伤持续更久（8s→11s）', () => {
+    // ♣13(★★★) solo — CD=13s（首触发 t=13，二次触发 t=26，t=25 前只有一段 DoT）
+    // 对手 3张♦★★★★ 保持护盾，存活够久
+    // e.time <= 25 只统计首段 DoT 跳伤，避免二次触发污染计数
+    // 有 T2：duration=11 → 首段跳伤 ≥11 次 (t=14..24)
+    // 无 T2：duration=8 → 首段跳伤 ≤8 次 (t=14..21)
+    const p: (AcCard | null)[] = [c(13, AcRank.GOLD), null, null, null, null, null, null, null, null];
+    const o: (AcCard | null)[] = [
+      d(14, AcRank.RAINBOW), d(13, AcRank.RAINBOW), d(12, AcRank.RAINBOW),
+      null, null, null, null, null, null,
+    ];
+    const withT2: SynergyState[] = [makeSynergy('plague-source', 2, 0)];
+    const withoutT2: SynergyState[] = [makeSynergy('plague-source', 1, 0)];
+    const r1 = resolveBattle(p, o, withT2);
+    const r2 = resolveBattle(p, o, withoutT2);
+    const ticks1 = r1.events.filter(e => e.effectType === AcEffectType.DOT_TICK && e.source === 'player' && e.time <= 25).length;
+    const ticks2 = r2.events.filter(e => e.effectType === AcEffectType.DOT_TICK && e.source === 'player' && e.time <= 25).length;
+    assert.ok(ticks1 >= 11, `T2 ticks ${ticks1} should be >= 11`);
+    assert.ok(ticks2 <= 8, `no-T2 ticks ${ticks2} should be <= 8`);
+  });
+});
+
 describe('流派集成 — 同频共振 🧲', () => {
   it('T1 共享CD使相邻同数字牌同时触发', () => {
     // 相邻两张同数牌（2♠, 2♥）→ 共享CD
