@@ -45,3 +45,44 @@ describe('computeCardDetail — DoT 展示', () => {
     expect(detail!.effectBreakdown).toBe('基础20 +流派2');
   });
 });
+
+describe('computeCardDetail — 聚能重击首击标注', () => {
+  const hsSynergy = (activeTier: number, totalStars: number): SynergyState[] => [{
+    id: 'heavy-strike', name: '', icon: '', conditionLabel: '',
+    tiers: [], activeTier, totalStars, hasAceBreak: false, tags: [], sortWeight: 0,
+  }];
+
+  it('♠10(★★★) + 重击T3 → 首击倍率 ×3', () => {
+    const cards: (AcCard | null)[] = [
+      { id: 's10', suit: AcSuit.SPADE, number: 10, rank: AcRank.GOLD },
+      null, null, null, null, null, null, null, null,
+    ];
+    const detail = computeCardDetail(cards, 0, hsSynergy(3, 6));
+    expect(detail!.heavyStrikeMultiplier).toBe(3);
+  });
+
+  it('♠10 + 重击T2 → ×2；重击T1 → ×1.5', () => {
+    const cards: (AcCard | null)[] = [
+      { id: 's10', suit: AcSuit.SPADE, number: 10, rank: AcRank.GOLD },
+      null, null, null, null, null, null, null, null,
+    ];
+    expect(computeCardDetail(cards, 0, hsSynergy(2, 4))!.heavyStrikeMultiplier).toBe(2);
+    expect(computeCardDetail(cards, 0, hsSynergy(1, 2))!.heavyStrikeMultiplier).toBe(1.5);
+  });
+
+  it('10-14 牌但无重击 → 无标注', () => {
+    const cards: (AcCard | null)[] = [
+      { id: 's10', suit: AcSuit.SPADE, number: 10, rank: AcRank.GOLD },
+      null, null, null, null, null, null, null, null,
+    ];
+    expect(computeCardDetail(cards, 0, [])!.heavyStrikeMultiplier).toBeUndefined();
+  });
+
+  it('低数值牌(♥7) + 重击T1 → 无标注', () => {
+    const cards: (AcCard | null)[] = [
+      { id: 'h7', suit: AcSuit.HEART, number: 7, rank: AcRank.GOLD },
+      null, null, null, null, null, null, null, null,
+    ];
+    expect(computeCardDetail(cards, 0, hsSynergy(1, 2))!.heavyStrikeMultiplier).toBeUndefined();
+  });
+});

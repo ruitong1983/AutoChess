@@ -59,7 +59,7 @@ export function AcCardDetail({ detail, x, y, onClose }: AcCardDetailProps) {
     };
   }, [onClose]);
 
-  const { card, cardIndex, effectType, effectValue, effectBreakdown, cd, synergyContributions, positionInfo } = detail;
+  const { card, cardIndex, effectType, effectValue, effectBreakdown, cd, synergyContributions, positionInfo, heavyStrikeMultiplier } = detail;
   const suitSymbol = SUIT_SYMBOL[card.suit] ?? '?';
   const numStr = AC_NUMBER_NAMES[card.number] ?? String(card.number);
   const starCount = card.rank >= 8 ? 4 : card.rank >= 4 ? 3 : card.rank >= 2 ? 2 : 1;
@@ -139,6 +139,11 @@ export function AcCardDetail({ detail, x, y, onClose }: AcCardDetailProps) {
             = {effectInfo.icon} {Math.round(effectValue)}
           </span>
         </div>
+        {heavyStrikeMultiplier !== undefined && (
+          <div className="ac-card-detail__first-hit">
+            💥 聚能重击 首击 ×{heavyStrikeMultiplier}
+          </div>
+        )}
       </div>
     </div>
   );

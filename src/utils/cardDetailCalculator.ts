@@ -43,6 +43,8 @@ export interface CardBattleDetail {
   cd: number;
   synergyContributions: CardSynergyContribution[];
   positionInfo: CardPositionInfo | null;
+  /** 💥 聚能重击首击倍率（仅首轮触发放大，非稳态效果值），未激活时为 undefined */
+  heavyStrikeMultiplier?: number;
 }
 
 // ─── 公开 API ──────────────────────────────────────────
@@ -170,6 +172,15 @@ export function computeCardDetail(
     ? `基础${displayBase} +流派${displayBonus}`
     : `基础${displayBase}`;
 
+  // 💥 聚能重击: 首轮触发放大（10-14 号牌，T1 ×1.5 / T2 ×2.0 / T3 ×3.0，对齐引擎 triggerCard）
+  let heavyStrikeMultiplier: number | undefined;
+  if (card.number >= 10 && card.number <= 14) {
+    const hs = activeSynergies.find(s => s.id === 'heavy-strike');
+    if (hs && hs.activeTier >= 1) {
+      heavyStrikeMultiplier = hs.activeTier >= 3 ? 3 : hs.activeTier >= 2 ? 2 : 1.5;
+    }
+  }
+
   return {
     card,
     cardIndex,
@@ -180,5 +191,6 @@ export function computeCardDetail(
     cd,
     synergyContributions,
     positionInfo,
+    heavyStrikeMultiplier,
   };
 }
