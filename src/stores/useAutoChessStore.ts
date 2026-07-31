@@ -107,6 +107,23 @@ export interface AutoChessState {
   setHasRefreshedToday: (val: boolean) => void;
   setShopOptions: (options: [ShopType, ShopType] | null) => void;
   setEventChoice: (choice: EventChoiceResponse | null) => void;
+  /**
+   * 添加一张卡牌到手中（事件奖励/免费获得），自动检查合并
+   * 与 buyAndAutoMerge 的区别：无价格检查、无 shopItems 关联
+   */
+  addCardAndAutoMerge: (card: AcCard) => {
+    success: boolean;
+    merged: boolean;
+    mergeSourceIdx?: number;
+    mergeFromWarehouse?: boolean;
+    mergeSourceWarehouseIdx?: number;
+    placedIdx?: number;
+    mergedIdx?: number;
+    mergedToWarehouse?: boolean;
+    mergedWarehouseIdx?: number;
+    mergedCard?: AcCard;
+  };
+
   /** 离开商店 → 进入备战状态 */
   leaveShop: () => void;
   /**
@@ -119,16 +136,20 @@ export interface AutoChessState {
   mergeCards: (idx1: number, idx2: number) => boolean;
 
   /**
-   * 购买并自动合成：购买商店牌后，如果手牌存在匹配的同花色同数值同星级卡，自动合并升级
+   * 购买并自动合成：购买商店牌后，如果手牌或仓库存在匹配的同花色同数值同星级卡，自动合并升级
    * @returns 合并信息（用于前端动画）
    */
   buyAndAutoMerge: (itemIdx: number) => {
     success: boolean;
     merged: boolean;
-    mergeSourceIdx?: number; // 匹配的已有卡牌在 handCards 中的索引
-    placedIdx?: number;      // 新购买卡牌在 handCards 中的索引
-    mergedIdx?: number;      // 合成结果卡在 handCards 中的索引
-    mergedCard?: AcCard;     // 合成结果卡
+    mergeSourceIdx?: number;      // 匹配卡在 handCards 中的索引（手牌来源时）
+    mergeFromWarehouse?: boolean; // 匹配卡是否来自仓库
+    mergeSourceWarehouseIdx?: number; // 匹配卡在仓库中的索引（仓库来源时）
+    placedIdx?: number;           // 新购买卡牌在 handCards 中的索引
+    mergedIdx?: number;           // 合成结果卡在 handCards 中的索引
+    mergedToWarehouse?: boolean;  // 合成结果是否放入仓库
+    mergedWarehouseIdx?: number;  // 合成结果在仓库中的索引
+    mergedCard?: AcCard;          // 合成结果卡
   };
 
   // 存档
@@ -246,7 +267,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
 
   moveToWarehouse: (handIdx) => {
     const { handCards, warehouseCards } = get();
-    if (warehouseCards.length >= 5) return;
+    if (warehouseCards.length >= 3) return;
     const card = handCards[handIdx];
     if (!card) return;
     const newHand = [...handCards];
@@ -336,7 +357,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
 
     const maxSlots = getMaxSlots(currentDay);
     const handFull = handCardCount(handCards) >= maxSlots;
-    const warehouseFull = warehouseCards.length >= 5;
+    const warehouseFull = warehouseCards.length >= 3;
     if (handFull && warehouseFull) {
       state.setError('无法购买：手牌和仓库已满，没有空间');
       return false;
@@ -369,7 +390,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     const item = shopItems[itemIdx];
     if (!item) return false;
     if (gold < item.price) return false;
-    if (warehouseCards.length >= 5) return false; // 仓库满
+    if (warehouseCards.length >= 3) return false; // 仓库满
 
     set({
       gold: gold - item.price,
@@ -407,7 +428,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
 
     if (handCards[pos] !== null) {
       // 目标位置已被占用 → 优先放入仓库，仓库满则找手牌空位
-      if (warehouseCards.length < 5) {
+      if (warehouseCards.length < 3) {
         set({
           gold: gold - shopItem.price,
           shopItems: shopItems.map((shopItem, i) => i === itemIdx ? null : shopItem),
@@ -521,19 +542,25 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
         shopItems: null,
         eventsRemaining: next,
         hasRefreshedToday: false,
+        // 清除旧事件选择：与 consumeEvent 对称，避免过渡动画期间闪现旧选项
+        eventChoice: null,
       });
     } else {
       // 事件用完 → 进入备战
       set({
         phase: 'preparation' as AutoChessState['phase'],
+        shopType: null,
+        shopItems: null,
         eventsRemaining: 0,
+        eventChoice: null,
       });
     }
   },
 
   /**
    * 消费一次事件次数（选事件或离开商店后调用）
-   * 与 leaveShop 的区别：不重置 shopType/shopItems
+   * 与 leaveShop 的区别：shop-choice 分支不重置 shopType/shopItems（事件流中本就为空）；
+   * preparation 分支统一清空 shopType/shopItems/eventChoice，避免服务店 shopType 残留导致夜晚界面死锁
    */
   consumeEvent: () => {
     const { eventsRemaining } = get();
@@ -548,6 +575,8 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     } else {
       set({
         phase: 'preparation' as AutoChessState['phase'],
+        shopType: null,
+        shopItems: null,
         eventsRemaining: 0,
         eventChoice: null,
       });
@@ -595,16 +624,10 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
     if (!item) return { success: false, merged: false };
     if (gold < item.price) return { success: false, merged: false };
 
-    const maxSlots = getMaxSlots(currentDay);
-    const handFull = handCardCount(handCards) >= maxSlots;
-    const warehouseFull = warehouseCards.length >= 5;
-    if (handFull && warehouseFull) {
-      state.setError('无法购买：手牌和仓库已满，没有空间');
-      return { success: false, merged: false };
-    }
-
-    // 检查是否有可合成的已有卡牌（同花色 + 同数值 + 同星级，且未满星）
     const newCard = item.card;
+    const maxSlots = getMaxSlots(currentDay);
+
+    // 搜索匹配卡：先手牌，后仓库
     const matchIdx = handCards.findIndex(c =>
       c !== null
       && c.suit === newCard.suit
@@ -613,8 +636,31 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       && c.rank < AcRank.RAINBOW
     );
 
+    let mergeFromWarehouse = false;
+    let mergeWarehouseIdx = -1;
+
     if (matchIdx === -1) {
-      // 无匹配卡 → 普通购买流程
+      // 手牌无匹配 → 检查仓库
+      mergeWarehouseIdx = warehouseCards.findIndex(c =>
+        c.suit === newCard.suit
+        && c.number === newCard.number
+        && c.rank === newCard.rank
+        && c.rank < AcRank.RAINBOW
+      );
+      if (mergeWarehouseIdx !== -1) {
+        mergeFromWarehouse = true;
+      }
+    }
+
+    if (matchIdx === -1 && !mergeFromWarehouse) {
+      // ── 无匹配卡 → 普通购买流程 ──────────────────────
+      const handFull = handCardCount(handCards) >= maxSlots;
+      const warehouseFull = warehouseCards.length >= 3;
+      if (handFull && warehouseFull) {
+        state.setError('无法购买：手牌和仓库已满，没有空间');
+        return { success: false, merged: false };
+      }
+
       const emptyIdx = findOpenSlot(handCards, maxSlots);
       if (emptyIdx !== -1) {
         const newHand = [...handCards];
@@ -635,9 +681,11 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       }
     }
 
-    // ★ 自动合成：直接合并（无需先将新卡放入手牌再合并）
+    // ★ 自动合并逻辑 ────────────────────────────────────
     // 消费匹配卡 + 商店新卡 → 升星卡，净腾出 1 个槽位
-    const matchingCard = handCards[matchIdx]!;
+    const matchingCard = mergeFromWarehouse
+      ? warehouseCards[mergeWarehouseIdx]
+      : handCards[matchIdx]!;
     const newRank = nextRank(matchingCard.rank);
     if (!newRank) return { success: false, merged: false };
     // 自动合成时继承较大的 bonusAttack
@@ -649,7 +697,31 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       bonusAttack: maxBonus > 0 ? maxBonus : undefined,
     };
 
-    // 移除匹配卡（立即释放一个槽位），放入升星卡
+    if (mergeFromWarehouse) {
+      // ── 仓库卡匹配合成 ──────────────────────────────
+      // 合成结果始终放回仓库（在匹配卡被移除的位置插入）
+      const newWarehouse = [...warehouseCards];
+      newWarehouse.splice(mergeWarehouseIdx, 1); // 移除匹配卡
+      newWarehouse.splice(mergeWarehouseIdx, 0, mergedCard); // 合成卡放在同一位置
+
+      set({
+        gold: gold - item.price,
+        warehouseCards: newWarehouse,
+        shopItems: shopItems.map((si, i) => i === itemIdx ? null : si),
+      });
+
+      return {
+        success: true,
+        merged: true,
+        mergeFromWarehouse: true,
+        mergeSourceWarehouseIdx: mergeWarehouseIdx,
+        mergedToWarehouse: true,
+        mergedWarehouseIdx: mergeWarehouseIdx,
+        mergedCard,
+      };
+    }
+
+    // ── 手牌卡匹配合成（原逻辑） ────────────────────────
     const newHand = [...handCards];
     newHand[matchIdx] = null;
     const mergedIdx = findOpenSlot(newHand, maxSlots);
@@ -661,6 +733,112 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
       handCards: newHand,
       shopItems: shopItems.map((si, i) => i === itemIdx ? null : si),
     });
+
+    return {
+      success: true,
+      merged: true,
+      mergeSourceIdx: matchIdx,
+      placedIdx: matchIdx,
+      mergedIdx,
+      mergedCard,
+    };
+  },
+
+  /**
+   * 添加一张卡牌到手中（事件奖励/免费获得），自动检查合并
+   * 与 buyAndAutoMerge 的区别：无价格检查、无 shopItems 关联
+   */
+  addCardAndAutoMerge: (newCard) => {
+    const state = get();
+    const { handCards, warehouseCards, currentDay } = state;
+    const maxSlots = getMaxSlots(currentDay);
+
+    // 搜索匹配卡：先手牌，后仓库
+    const matchIdx = handCards.findIndex(c =>
+      c !== null
+      && c.suit === newCard.suit
+      && c.number === newCard.number
+      && c.rank === newCard.rank
+      && c.rank < AcRank.RAINBOW
+    );
+
+    let mergeFromWarehouse = false;
+    let mergeWarehouseIdx = -1;
+
+    if (matchIdx === -1) {
+      mergeWarehouseIdx = warehouseCards.findIndex(c =>
+        c.suit === newCard.suit
+        && c.number === newCard.number
+        && c.rank === newCard.rank
+        && c.rank < AcRank.RAINBOW
+      );
+      if (mergeWarehouseIdx !== -1) {
+        mergeFromWarehouse = true;
+      }
+    }
+
+    if (matchIdx === -1 && !mergeFromWarehouse) {
+      // ── 无匹配卡 → 普通放置 ──────────────────────────
+      const handFull = handCardCount(handCards) >= maxSlots;
+      const warehouseFull = warehouseCards.length >= 3;
+      if (handFull && warehouseFull) {
+        state.setError('没有空位放置卡牌');
+        return { success: false, merged: false };
+      }
+
+      const emptyIdx = findOpenSlot(handCards, maxSlots);
+      if (emptyIdx !== -1) {
+        const newHand = [...handCards];
+        newHand[emptyIdx] = newCard;
+        set({ handCards: newHand });
+        return { success: true, merged: false, placedIdx: emptyIdx };
+      } else {
+        set({ warehouseCards: [...warehouseCards, newCard] });
+        return { success: true, merged: false };
+      }
+    }
+
+    // ★ 自动合并逻辑 ────────────────────────────────────
+    const matchingCard = mergeFromWarehouse
+      ? warehouseCards[mergeWarehouseIdx]
+      : handCards[matchIdx]!;
+    const newRank = nextRank(matchingCard.rank);
+    if (!newRank) return { success: false, merged: false };
+
+    const maxBonus = Math.max(matchingCard.bonusAttack ?? 0, newCard.bonusAttack ?? 0);
+    const mergedCard: AcCard = {
+      ...matchingCard,
+      id: `${matchingCard.id}-merged-${Date.now()}`,
+      rank: newRank,
+      bonusAttack: maxBonus > 0 ? maxBonus : undefined,
+    };
+
+    if (mergeFromWarehouse) {
+      const newWarehouse = [...warehouseCards];
+      newWarehouse.splice(mergeWarehouseIdx, 1);
+      newWarehouse.splice(mergeWarehouseIdx, 0, mergedCard);
+
+      set({ warehouseCards: newWarehouse });
+
+      return {
+        success: true,
+        merged: true,
+        mergeFromWarehouse: true,
+        mergeSourceWarehouseIdx: mergeWarehouseIdx,
+        mergedToWarehouse: true,
+        mergedWarehouseIdx: mergeWarehouseIdx,
+        mergedCard,
+      };
+    }
+
+    // ── 手牌卡匹配合成 ────────────────────────────────
+    const newHand = [...handCards];
+    newHand[matchIdx] = null;
+    const mergedIdx = findOpenSlot(newHand, maxSlots);
+    if (mergedIdx === -1) return { success: false, merged: false };
+    newHand[mergedIdx] = mergedCard;
+
+    set({ handCards: newHand });
 
     return {
       success: true,
@@ -724,7 +902,7 @@ export const useAutoChessStore = create<AutoChessState>((set, get) => ({
         if (handCards[i] !== null && (i < start || i >= end)) {
           const card = handCards[i]!;
           handCards[i] = null;
-          if (warehouseCards.length < 5) {
+          if (warehouseCards.length < 3) {
             warehouseCards.push(card);
           }
         }

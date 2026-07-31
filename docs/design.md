@@ -1356,9 +1356,9 @@ AuthState {
 
 | 层阶 | 条件 | 效果 |
 |------|------|------|
-| 1级 | 2张≥10 | 首轮 CD-15%，首轮伤害 +50% |
-| 2级 | 4张≥10 | 首轮 CD-20%，首轮伤害 +100% |
-| 3级 | 6张全大 | 首轮 CD-25%，首轮伤害 +200%，后续 CD+20% |
+| 1级 | 2张≥10 | 首轮 CD-15%，首轮效果 +50% |
+| 2级 | 4张≥10 | 首轮 CD-20%，首轮效果 +100% |
+| 3级 | 6张全大 | 首轮 CD-25%，首轮效果 +200%，后续 CD+20% |
 
 - **标签：** 💥一波流 · 高风险 · Day5+ 发力
 - **质变卡：** ♠A（满穿 + 双倍 = 首轮斩杀）
@@ -1651,14 +1651,17 @@ npm run verify-all:quick → 跳过 build（快速迭代用）
 **共享 RNG 模块** `src/server/rng.ts`：
 - `SeededRandom` — `next()` / `nextInt()` / `pick()` / `shuffle()` / `random()`
 - `Rng` 接口 — `next()` / `random()` / `shuffle()`
-- `deriveSeed(gameSeed, contextCode, day, eventIndex)` — 子种子推导公式：`(gameSeed + contextCode*7919 + day*13 + eventIndex) >>> 0 % 2147483647`
+- `avalanche(n)` — 雪崩混合（fmix32）：把小输入差异扩散到整个位域，供无 gameSeed 的兜底种子使用
+- `deriveSeed(gameSeed, contextCode, day, eventIndex, subSeed)` — 子种子推导：MurmurHash3 风格块混合（每分量先 × 独立常数乘子再折入 xor+乘法，末位雪崩 `h ^= h >>> 15`），结果 `>>> 0 % 2147483646 + 1`
 - `CONTEXT_CODES` — 操作类型枚举（SHOP_OPTIONS/SHOP_GENERATE/MATCH/BATTLE）
+
+> ⚠️ **为什么必须雪崩**：Park-Miller LCG 对相邻种子的首输出几乎相同（种子差 Δ 时首 `next()` 差值仅 Δ×16807/2147483647，Δ=1 时约 7.8e-6）。旧公式对 eventIndex 只做 `+1` 差分，导致依赖首次抽样的选择（`generateChoiceSlots` 的 slot1 商店、`getTodayOptions` 首个选店）在上午/下午之间几乎必然相同（约 100% 碰撞）。雪崩混合保证任意分量变化都产生完全不同的种子，碰撞率回落到随机基线 ≈ 1/店型池大小。
 
 **种子流**：
 ```
 游戏开始 → resetGame() 生成 gameSeed = Date.now() >>> 0
   ├── 商店选项  → deriveSeed(gameSeed, SHOP_OPTIONS, day, eventIndex)
-  ├── 商店商品  → deriveSeed(gameSeed, SHOP_GENERATE, day)
+  ├── 商店商品  → deriveSeed(gameSeed, SHOP_GENERATE, day, eventIndex, shopTypeHash + (isRefresh ? 97 : 0))
   ├── 匹配对手  → deriveSeed(gameSeed, MATCH, day)
   └── 战斗结算  → deriveSeed(gameSeed, BATTLE, day) → SeededRandom → 传入 resolveBattle
 ```

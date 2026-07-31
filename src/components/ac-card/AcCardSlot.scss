@@ -11,7 +11,7 @@
 .ac-card {
   // 使用 clamp 实现视口自适应尺寸（PC 1920×1080 基准）
   --card-width: clamp(90px, 7.2vw, 155px);
-  --card-height: calc(var(--card-width) * 1.4);
+  --card-height: calc(var(--card-width) * 43 / 33); /* 匹配卡牌图片 33:43 比例 */
 
   width: var(--card-width);
   height: var(--card-height);
@@ -174,6 +174,7 @@
       transparent 65%
     );
     background-size: 300% 100%;
+    background-position: 200% 0;
     animation: silver-shimmer 4s ease-in-out infinite;
     pointer-events: none;
     z-index: 1;
@@ -253,79 +254,85 @@
   pointer-events: none;
   z-index: 2;
   border-radius: inherit;
-  mix-blend-mode: overlay;
-  /* 默认黑铁级：极淡斜向高光 */
+  mix-blend-mode: screen;
+  /* 默认黑铁级：常驻斜向亮条 + hover 扫掠 */
   background: linear-gradient(
-    105deg,
+    115deg,
     transparent 30%,
-    rgba(255, 255, 255, 0.02) 38%,
-    rgba(255, 255, 255, 0.08) 45%,
-    rgba(255, 255, 255, 0.02) 52%,
-    transparent 62%
+    rgba(255, 255, 255, 0.08) 38%,
+    rgba(255, 255, 255, 0.50) 43%,
+    rgba(255, 255, 255, 0.08) 48%,
+    transparent 56%
   );
-  background-size: 250% 100%;
-  background-position: 100% 0;
+  background-size: 200% 100%;
+  background-position: 0% 0;
   transition: background-position 0.5s var(--spring);
 
-  // hover：扫光从右向左掠过卡面
+  // hover：扫光从左向右
   .ac-card:hover & {
-    background-position: 0% 0;
+    background-position: 100% 0;
   }
 
-  // ★★ 白银：强金属反射 + 慢速扫掠
+  // ★★ 白银：强金属反射 + 慢速呼吸扫掠
   &.shine-2 {
     background: linear-gradient(
       105deg,
       transparent 20%,
-      rgba(255, 255, 255, 0.06) 30%,
-      rgba(255, 255, 255, 0.25) 42%,
-      rgba(255, 255, 255, 0.06) 52%,
+      rgba(255, 255, 255, 0.10) 30%,
+      rgba(255, 255, 255, 0.50) 42%,
+      rgba(255, 255, 255, 0.10) 52%,
       transparent 65%
     );
     background-size: 300% 100%;
+    background-position: 200% 0;
     animation: silver-shimmer 4s ease-in-out infinite;
   }
 
-  // ★★★ 黄金：暖金色光泽
+  // ★★★ 黄金：暖金色常驻高光 + hover 扫掠
   &.shine-4 {
     background: linear-gradient(
       105deg,
-      transparent 25%,
-      rgba(251, 191, 36, 0.04) 35%,
-      rgba(251, 191, 36, 0.14) 44%,
-      rgba(251, 191, 36, 0.04) 53%,
-      transparent 65%
+      transparent 28%,
+      rgba(251, 191, 36, 0.10) 36%,
+      rgba(251, 191, 36, 0.50) 43%,
+      rgba(251, 191, 36, 0.10) 50%,
+      transparent 58%
     );
-    background-size: 250% 100%;
-    background-position: 100% 0;
+    background-size: 200% 100%;
+    background-position: 0% 0;
+    transition: background-position 0.5s var(--spring);
+
+    .ac-card:hover & {
+      background-position: 100% 0;
+    }
   }
 
-  // ★★★★ 彩虹：全息动态扫光
+  // ★★★★ 彩虹：全息彩色常驻高光 + hover 扫掠
   &.shine-8 {
     background: linear-gradient(
       105deg,
-      transparent 20%,
-      rgba(255, 122, 138, 0.06) 30%,
-      rgba(251, 191, 36, 0.12) 38%,
-      rgba(52, 211, 153, 0.12) 46%,
-      rgba(129, 140, 248, 0.06) 54%,
-      transparent 66%
+      transparent 26%,
+      rgba(255, 122, 138, 0.15) 33%,
+      rgba(251, 191, 36, 0.40) 38%,
+      rgba(52, 211, 153, 0.40) 44%,
+      rgba(129, 140, 248, 0.15) 50%,
+      transparent 58%
     );
-    background-size: 300% 100%;
-    animation: shine-holo 2.5s linear infinite;
-  }
-}
+    background-size: 200% 100%;
+    background-position: 0% 0;
+    transition: background-position 0.5s var(--spring);
 
-@keyframes shine-holo {
-  0%   { background-position: 300% 0; }
-  100% { background-position: -100% 0; }
+    .ac-card:hover & {
+      background-position: 100% 0;
+    }
+  }
 }
 
 /* ★★ 白银专属 — 金属呼吸扫掠 */
 @keyframes silver-shimmer {
-  0%   { background-position: 300% 0; }
+  0%   { background-position: 200% 0; }
   50%  { background-position: -100% 0; }
-  100% { background-position: 300% 0; }
+  100% { background-position: 200% 0; }
 }
 
 /* ─── GSAP 粒子/光效 DOM 元素样式 ─────────────────── */
@@ -399,84 +406,6 @@
 .ac-card.is-pixel .ac-card__image {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-}
-
-/* ─── 星级勋章（Prominent Badge）─────────────────── */
-
-.ac-card__rank-badge {
-  position: absolute;
-  top: 3px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: 20px;
-  pointer-events: none;
-  z-index: 3;
-  white-space: nowrap;
-  animation: badge-spring-in 0.35s var(--spring);
-  /* 深色半透明底托出星星 */
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-
-  // 按星级区分底色
-  &.rank-1 { background: rgba(80, 80, 80, 0.7); }       // ★ 黑铁 — 暗灰
-  &.rank-2 {
-    background: rgba(200, 205, 215, 0.85);
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4);
-  }     // ★★ 白银 — 亮银底 + 白边
-  &.rank-4 { background: rgba(180, 130, 30, 0.75); }     // ★★★ 黄金 — 金褐
-  &.rank-8 { background: rgba(120, 60, 140, 0.75); }     // ★★★★ 彩虹 — 紫
-
-  &-stars {
-    font-family: var(--font-pixel-mono, 'VT323', monospace);
-    font-size: clamp(12px, 0.85vw, 20px);
-    line-height: 1;
-    color: #fcd34d;  // gold-light
-    text-shadow: 0 0 6px rgba(251, 191, 36, 0.5);
-    // 星级变化时像素步进弹出
-    animation: star-pop 0.3s var(--pixel-step-3);
-
-    // 彩虹星级：星星颜色流转
-    &.is-rainbow {
-      animation: star-rainbow 2s linear infinite;
-    }
-  }
-
-  &-label {
-    font-family: var(--font-pixel-mono, 'VT323', monospace);
-    font-size: clamp(9px, 0.6vw, 14px);
-    line-height: 1;
-    color: rgba(255, 255, 255, 0.85);
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
-
-    &.is-rainbow {
-      animation: star-rainbow 2s linear infinite;
-    }
-  }
-
-  @keyframes star-pop {
-    0%   { transform: scale(0.5); opacity: 0.3; }
-    50%  { transform: scale(1.3); opacity: 1; }
-    100% { transform: scale(1); opacity: 1; }
-  }
-
-  @keyframes star-rainbow {
-    0%   { color: #ff7a8a; }
-    20%  { color: #fbbf24; }
-    40%  { color: #34d399; }
-    60%  { color: #818cf8; }
-    80%  { color: #c084fc; }
-    100% { color: #ff7a8a; }
-  }
-
-  @keyframes badge-spring-in {
-    0%   { transform: translateX(-50%) scale(0.5) translateY(-6px); opacity: 0; }
-    60%  { transform: translateX(-50%) scale(1.1) translateY(0); opacity: 1; }
-    100% { transform: translateX(-50%) scale(1) translateY(0); opacity: 1; }
-  }
 }
 
 /* ─── 文本回退模式 ──────────────────────────────── */

@@ -272,8 +272,8 @@
     pointer-events: none;
     margin: -1.5px 0 0 -70px;
 
-    &--1 { animation: slash-1 1.2s ease-in-out 0.8s forwards; }
-    &--2 { animation: slash-2 1.4s ease-in-out 1.1s forwards; }
+    &--1 { animation: slash-1 1.2s var(--spring) 0.8s forwards; }
+    &--2 { animation: slash-2 1.4s var(--spring) 1.1s forwards; }
   }
 
   // ── 余烬火花（5s 飘落，0.5s 间隔）─────

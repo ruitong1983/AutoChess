@@ -26,6 +26,11 @@
     gap: clamp(6px, 0.5vw, 10px);
     min-height: 0;
     width: 100%;
+    /* 对齐战斗回放面板：毛玻璃底 + 暖粉边框（ac-battle-panel 同款） */
+    @include glass-panel(var(--glass-blur));
+    border-radius: 16px;
+    padding: clamp(8px, 0.6vw, 14px);
+    overflow-x: hidden;
   }
 
   &__side-header {
@@ -52,19 +57,13 @@
     color: var(--color-text);
   }
 
-  &__hp {
-    font-size: clamp(11px, 0.6vw, 13px);
-    color: var(--color-heart, #ff7a8a);
-    opacity: 0.7;
-  }
-
   /* ─── HP 进度条 ─────────────────────────────── */
 
   &__hp-bar {
     position: relative;
     width: calc(9 * var(--card-width) + 8 * clamp(6px, 0.5vw, 12px));
     max-width: 100%;
-    height: clamp(16px, 1.2vw, 22px);
+    height: clamp(28px, 2vw, 36px);   // 对齐战斗回放 .ac-hp-bar（game.scss）
     background: rgba(0, 0, 0, 0.4);
     border-radius: var(--radius-pill);
     overflow: hidden;
@@ -85,9 +84,9 @@
   &__hp-text {
     position: relative;
     z-index: 1;
-    font-size: clamp(15px, 1vw, 22px);
+    font-size: clamp(20px, 1.6vw, 32px); // 对齐战斗回放 .ac-hp-text（game.scss）
     font-weight: 700;
-    color: #fff;
+    color: var(--color-hp-text);
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
     letter-spacing: 0.5px;
   }

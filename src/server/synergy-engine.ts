@@ -138,9 +138,9 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'heavy-strike', name: '聚能重击', icon: '💥',
     condition: { type: 'number_range', range: [10, 14], required: [2, 4, 6] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: () => '首轮CD-15%，首轮伤害+50%' },
-      { tier: 2, required: 4, effectLabel: () => '首轮CD-20%，首轮伤害+100%' },
-      { tier: 3, required: 6, effectLabel: () => '首轮CD-25%，首轮伤害+200%，后续CD+20%' },
+      { tier: 1, required: 2, effectLabel: () => '首轮CD-15%，首轮效果+50%' },
+      { tier: 2, required: 4, effectLabel: () => '首轮CD-20%，首轮效果+100%' },
+      { tier: 3, required: 6, effectLabel: () => '首轮CD-25%，首轮效果+200%，后续CD+20%' },
     ],
     tags: ['💥一波流'],
   },

@@ -47,8 +47,8 @@
 npm run dev              # 前端 Vite (端口 3000)
 npm run dev:server       # 后端 Express (端口 3001)
 npm run dev:all          # 前后端同时启动
-npm test                 # 服务端测试（tsx --test，122 个引擎测试）
-npm run test:components  # 前端组件测试（vitest + jsdom，10 个基础测试）
+npm test                 # 服务端测试（tsx --test，177 个引擎测试）
+npm run test:components  # 前端组件测试（vitest + jsdom，26 个基础测试）
 npm run test:components:watch  # 组件测试监听模式
 npm run test:e2e         # Playwright E2E 测试（13 个，自动启前后端）
 npm run typecheck        # TypeScript 类型检查
@@ -72,7 +72,8 @@ src/
     rng.ts            # 共享确定性随机数生成器（SeededRandom, deriveSeed）
     battle-resolver.ts # 战斗模拟器（可传入 rng 实现复现）
     shop-generator.ts # 商店刷新（含 getTodayOptions 多店型选店）
-    bot-generator.ts  # Bot 快照生成
+    bot-generator.ts  # 旧通用 Bot 快照生成（已被真人风格 Bot 取代）
+    bot-generator-real.ts # 真人玩家风格 Bot 快照生成（10 组，获胜天 11-15，参考真人阵容）
     match-maker.ts    # 快照匹配（可传入 rng 消除随机性）
     snapshot-service.ts # 快照管理
   stores/             # Zustand 状态管理
@@ -150,14 +151,17 @@ GamePage (pages/Game.tsx)
 ├─ useGameAction              ← 操作防抖（防止快速点击/API 重放）
 ├─ preloadCardImages          ← 初始化时预加载全部卡牌 PNG
 │
+├─ AcPhaseOverlay             ← 阶段过渡全屏遮罩（日历翻页风，z-index: 100）
+│                               早晨 → 下午 → 夜晚 三套 CSS 动画（3.5s/1.5s/1.8s）
+│                               data-theme 驱动三阶段配色（暖粉/暖橙/淡紫）
+│
 └─ AcGameLayout               ← 双栏 CSS Grid 容器
    ├─ [左栏] AcTopBar          ← 顶栏：天数 / HP / 金币 / 胜场
    │         ▸ 头像区          ← 英雄 CatFaceIcon + 名称 + 称号（选中后常驻）
    │         AcSynergyPanel    ← 流派面板
-   │         按钮（仓库/商店切换）
+   │         AcWarehousePanel  ← 仓库区（左栏底部常驻，最多 3 张）
    │
    ├─ [中栏] （上）AcShopPanel  ← 事件选择（上午/下午 × 2店型）/ 购物（5张商品）/ 备战（🌙夜晚+匹配按钮）
-   │         （上）AcWarehouseStrip ← 仓库（最多 5 张后备牌）
    │         （下）AcHandBoard  ← 9 格棋盘（固定 9 槽，null=空位）
    │                             手牌数组始终 length 9，每格独立监听拖放
    │                             battle: AcBattleLoading（英雄头像+HP VS 画面）
@@ -181,15 +185,14 @@ GamePage (pages/Game.tsx)
 │  左栏 340px   │       中栏 flex: 1               │
 │ ──────────── │ ┌── shop-area ────────────────┐ │
 │ 📅第X天 🏆    │ │ 🛒 购物 / 🌙 夜晚+⚔️匹配按钮 │ │  ← 匹配按钮在 shop-area
-│ 💎HP 🪙金    │ │ 或 📦 仓库(5格)           │ │     备战阶段显示
-│ ──────────── │ └────────────────────────────┘ │
+│ 💎HP 🪙金    │ └────────────────────────────┘ │
 │ 🐱英雄头像    │ ┌── board-area ──────────────┐ │
 │  剑客猫      │ │ [0][1][2][3][4]             │ │  ← 9 格横排单行
 │  胜者愈强    │ │ [5][6][7][8]                │ │     flex-direction: row
 │ ──────────── │ └────────────────────────────┘ │
 │ 流派面板     │                                 │
 │ ──────────── │                                 │
-│ [仓库切换]   │                                 │
+│ 📦 仓库(3张)│                                 │
 └──────────────┴──────────────────────────────────┘
 ShopPanel (含匹配按钮) 在中心栏 shop-area，棋盘在 board-area。
 英雄头像区在左栏顶栏下方常驻显示。

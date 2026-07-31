@@ -46,7 +46,7 @@ export const HAND_TYPE_NAMES_CN: Record<AcHandType, string> = {
   [AcHandType.ROYAL_FLUSH]: '皇家同花顺',
 };
 
-/** @deprecated v2: 溢出系统已移除，由各流派内建牌型挂钩替代 */
+/** @deprecated v2: 溢出系统已移除，不再产生独立倍率 */
 export type OverflowRuleType = 'adjacent' | 'even' | 'odd' | 'range' | 'suit';
 
 /** @deprecated v2: 溢出系统已移除 */

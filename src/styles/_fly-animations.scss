@@ -80,15 +80,6 @@
   opacity: 1;
 }
 
-/* ─── 合成后卡牌呼吸光晕 ──────────────────── */
-@keyframes merged-card-glow {
-  0%, 100% { box-shadow: 0 0 12px 4px rgba(255, 215, 0, 0.2); }
-  50% { box-shadow: 0 0 24px 8px rgba(255, 215, 0, 0.4); }
-}
-
-.ac-merged-card-glow {
-  animation: merged-card-glow 1.5s var(--spring) 3;
-}
 
 .ac-fly-card--text {
   display: flex;

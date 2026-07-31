@@ -8,9 +8,9 @@
   border-radius: var(--radius-panel);
   padding: clamp(12px, 1vw, 20px);
   @include spring-transition((background, border-color));
-  // 牌桌深蓝绿毡底纹（Pixel Candy）
-  background-image: linear-gradient(135deg, rgba(26, 42, 58, 0.12) 0%, transparent 50%),
-                    radial-gradient(ellipse at center, rgba(26, 42, 58, 0.08) 0%, transparent 70%);
+  // 暖粉毛毡底纹（Pixel Candy — DESIGN.md §2.8）
+  background-image: linear-gradient(135deg, var(--color-felt) 0%, transparent 50%),
+                    radial-gradient(ellipse at center, var(--color-felt-glow) 0%, transparent 70%);
 }
 
 /* ─── 棋盘包装容器（相对定位，弧线以此定位）─────── */

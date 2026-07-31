@@ -578,3 +578,39 @@
   to { transform: rotate(360deg); }
 }
 
+/* ─── 事件结果展示 ──────────────────────────────── */
+
+.ac-shop__event-result {
+  display: flex;
+  gap: clamp(12px, 1.2vw, 24px);
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: clamp(12px, 1.5vw, 24px) 0;
+}
+
+.ac-shop__event-icon {
+  font-size: clamp(2rem, 3.5vw, 3.5rem);
+  line-height: 1;
+  animation: springIn 0.35s var(--spring);
+}
+
+.ac-shop__event-value {
+  font-family: var(--font-pixel-mono);
+  font-size: clamp(1.2rem, 2vw, 2rem);
+  color: var(--color-gold);
+  animation: springIn 0.35s var(--spring) 0.1s both;
+}
+
+.ac-shop__event-actions {
+  display: flex;
+  justify-content: center;
+  gap: clamp(8px, 0.8vw, 16px);
+  margin-top: clamp(8px, 1vw, 16px);
+}
+
+/* 事件结果：已领取态 — 留空占位 */
+.ac-shop__item.is-claimed {
+  pointer-events: none;
+}
+

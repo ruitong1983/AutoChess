@@ -50,7 +50,7 @@ import { getMaxSlots } from '../../stores/useAutoChessStore.js';
 import { centerPadSlots } from '../../utils/padSlots.js';
 import { calcArcY } from '../../utils/animation.js';
 import { SoundManager } from '../../services/sound/SoundManager.js';
-import { getHdCardUrl } from '../../services/asset-preloader.js';
+import { getPixelCardUrl, getHdCardUrl } from '../../services/asset-preloader.js';
 import './AcBattleAnimator.scss';
 
 // ─── 常量 ──────────────────────────────────────────────
@@ -183,13 +183,6 @@ export interface AcBattleAnimatorProps {
 
 // ─── 工具函数 ─────────────────────────────────────────
 
-const SUIT_COLORS: Record<string, string> = {
-  HEARTS: '#ff4081',
-  DIAMONDS: '#40c4ff',
-  SPADES: '#ff5252',
-  CLUBS: '#ffab40',
-};
-
 const EFFECT_LABELS: Record<AcEffectType, { prefix: string; color: string }> = {
   [AcEffectType.HEAL]: { prefix: '+', color: '#34d399' },    // Pixel Candy 薄荷
   [AcEffectType.SHIELD]: { prefix: '+', color: '#60a5fa' },  // Pixel Candy 蓝盾
@@ -199,6 +192,7 @@ const EFFECT_LABELS: Record<AcEffectType, { prefix: string; color: string }> = {
   [AcEffectType.HEAL_HOT]: { prefix: '', color: '' },          // 不显示动画
   [AcEffectType.HOT_TICK]: { prefix: '', color: '' },          // 不显示动画
   [AcEffectType.FATIGUE]: { prefix: '💥 ', color: '#f87171' }, // Pixel Candy 柔红
+  [AcEffectType.CHARGE]: { prefix: '', color: '' },            // 🎯 充能（驱动水位线，不显示浮字）
 };
 
 const EFFECT_ICONS: Record<AcEffectType, string> = {
@@ -210,11 +204,8 @@ const EFFECT_ICONS: Record<AcEffectType, string> = {
   [AcEffectType.HEAL_HOT]: '',
   [AcEffectType.HOT_TICK]: '',
   [AcEffectType.FATIGUE]: '💥',
+  [AcEffectType.CHARGE]: '⚡',
 };
-
-function getSuitColor(suit: string): string {
-  return SUIT_COLORS[suit] ?? '#888';
-}
 
 function formatFloatValue(effectType: AcEffectType, value: number): string {
   const label = EFFECT_LABELS[effectType];
@@ -287,13 +278,18 @@ function getHeroPanelCenter(
 
 // ─── 子组件：卡牌 CD 进度条（自下而上水位）─────────────
 
-function CdProgressBar({ progress, suit, cd, side }: { progress: number; suit: string; cd: number; side: 'player' | 'opponent' }) {
-  const color = getSuitColor(suit);
+function CdProgressBar({ progress, cd, side, rank }: { progress: number; cd: number; side: 'player' | 'opponent'; rank: number }) {
+  /* 星级水位线类型 */
+  const rankTier =
+    rank >= 8 ? 'rainbow' :
+    rank >= 4 ? 'gold' :
+    rank >= 2 ? 'silver' :
+    'black';
 
   return (
     <div
-      className={`ac-animator__cd-bar side-${side}`}
-      style={{ '--cd-progress': progress, '--cd-color': color } as React.CSSProperties}
+      className={`ac-animator__cd-bar side-${side} ac-animator__cd-bar--${rankTier}`}
+      style={{ '--cd-progress': progress } as React.CSSProperties}
       aria-label={`CD ${(cd * (1 - progress)).toFixed(1)}s`}
     >
       <div className="ac-animator__cd-bar-fill" />
@@ -312,11 +308,7 @@ const SUIT_SYMBOL: Record<string, string> = {
 };
 
 const SUIT_COLOR: Record<string, string> = {
-  heart: '#ff7a8a', diamond: '#fbbf24', spade: '#818cf8', club: '#34d399',
-};
-
-const RANK_STARS: Record<number, string> = {
-  1: '★', 2: '★★', 4: '★★★', 8: '★★★★',
+  heart: '#ff7a8a', diamond: '#60a5fa', spade: '#1c1c2a', club: '#34d399',
 };
 
 /** 数值 → 文件名中的数字字符串 */
@@ -333,25 +325,50 @@ function suitToPlural(suit: string): string {
   return map[suit] ?? suit;
 }
 
+/**
+ * 🖼️ 卡牌图片 URL 状态机（与 AcCardSlot 保持同一素材链）
+ *
+ * 战斗回放必须使用与全游戏统一的"像素卡"素材：
+ *   0 = 像素卡 + 星级边框（首选）
+ *   1 = 像素卡 + 无边框（星级边框加载失败时降级）
+ *   2 = HD 卡 + 无边框（像素卡不可用时降级）
+ *   3 = 文本渲染（全部失败，由组件 showCardImg 控制）
+ */
+export function getAnimatedCardImageUrl(card: AcCard, fallbackLevel: number): string {
+  const numStr = numToStr(card.number);
+  const suitStr = suitToPlural(card.suit);
+  switch (fallbackLevel) {
+    case 0:
+      return getPixelCardUrl(numStr, suitStr, card.rank);
+    case 1:
+      return getPixelCardUrl(numStr, suitStr);
+    default:
+      return getHdCardUrl(numStr, suitStr);
+  }
+}
+
 function AnimatedCardSlot({
   card,
   currentTime,
   hasBurnRing,
   side,
+  chargeOffset = 0,
 }: {
   card: AcCard | null;
   currentTime: number;
   hasBurnRing: boolean;
   side: 'player' | 'opponent';
+  /** 🎯 孤注一掷: A 累计充能偏移量（s），使水位线提前上冲 */
+  chargeOffset?: number;
 }) {
-  // 🖼️ 图片加载状态机: 0=HD_ranked → 1=HD_unranked → 2=fallback_text
+  // 🖼️ 图片加载状态机: 0=pixel_ranked → 1=pixel → 2=hd → 3=fallback_text
+  //    素材链与 AcCardSlot 对齐：像素卡优先，HD 仅作降级
   const [imgFallback, setImgFallback] = useState(0);
-  const cardImgSrc = card
-    ? getHdCardUrl(numToStr(card.number), suitToPlural(card.suit), imgFallback === 0 ? card.rank : undefined)
-    : '';
-  const showCardImg = imgFallback < 2;
+  const cardImgSrc = card ? getAnimatedCardImageUrl(card, imgFallback) : '';
+  const showCardImg = imgFallback < 3;
 
-  const cdProgress = card ? (currentTime % card.number) / card.number : 0;
+  // 🎯 孤注一掷: 充能偏移使水位线提前上冲（(t+offset)%n 在 charge 瞬间跳升 1/n）
+  const cdProgress = card ? ((currentTime + chargeOffset) % card.number) / card.number : 0;
 
   // 🆕 Wind-up: CD 即将转满时进入蓄力状态
   const windUpThreshold = card ? getWindUpThreshold(card.rank) : 1;
@@ -364,7 +381,7 @@ function AnimatedCardSlot({
 
   return (
     <div
-      className={`ac-animator__slot${isWindingUp ? ' is-winding-up' : ''}`}
+      className={`ac-animator__slot${isWindingUp ? ' is-winding-up' : ''}${cardImgSrc.includes('cards_extracted') ? ' is-pixel' : ''}`}
       data-card-id={card?.id ?? ''}
       data-rank={card?.rank ?? 1}
       style={card ? { '--suit-color': suitColorVar } as React.CSSProperties : undefined}
@@ -383,20 +400,14 @@ function AnimatedCardSlot({
             src={cardImgSrc}
             alt={`${card.suit} ${card.number}`}
             draggable={false}
-            onLoad={() => { if (imgFallback < 2) setImgFallback(1); }}
-            onError={() => setImgFallback(prev => prev < 2 ? prev + 1 : prev)}
+            onLoad={() => { /* 图片加载成功，保持当前 fallback 层级 */ }}
+            onError={() => setImgFallback(prev => prev < 3 ? prev + 1 : prev)}
           />
           )}
-          {/* 星级勋章 */}
-          <div className={`ac-animator__rank-badge rank-${card.rank}`}>
-            <span className={`ac-animator__rank-badge-stars${card.rank >= 8 ? ' is-rainbow' : ''}`}>
-              {RANK_STARS[card.rank] ?? '★'}
-            </span>
-          </div>
           {/* 星级辉光 — 全星级按强度区分 */}
           <div className={`ac-animator__rank-glow${card.rank >= 8 ? ' ac-animator__rank-glow--rainbow' : card.rank >= 4 ? ' ac-animator__rank-glow--gold' : card.rank >= 2 ? ' ac-animator__rank-glow--silver' : ''}`} />
 
-          <CdProgressBar progress={cdProgress} suit={card.suit} cd={card.number} side={side} />
+          <CdProgressBar progress={cdProgress} cd={card.number} side={side} rank={card.rank} />
           {/* 镜面光效果 */}
           <div className={`ac-animator__shine shine-${card.rank}`} />
         </>
@@ -745,6 +756,8 @@ export function AcBattleAnimator({
   const [heroFloats, setHeroFloats] = useState<HeroFloat[]>([]);
   const floatIdRef = useRef(0);
   const processedRef = useRef(new Set<number>());
+  /** 🎯 孤注一掷: A 累计充能偏移量（每 charge 事件 +1s → 水位线上冲/提前触发） */
+  const chargeOffsetsRef = useRef(new Map<string, number>());
 
   // ─── GSAP refs ─────────────────────────────────
   const playerCardsRef = useRef<HTMLDivElement>(null);
@@ -890,13 +903,18 @@ export function AcBattleAnimator({
       side: 'player' | 'opponent',
       slotIdx: number, // 🆕 用于瀑布式错帧
     ) => {
-      const cdProgress = (currentTime % card.number) / card.number;
+      // 🎯 孤注一掷: 充能偏移使水位线提前上冲；脉冲也按偏移后的时钟对齐，
+      //   保证 A 的冲锋动画在真实提前时刻发生（与水位线公式一致）
+      const shifted = currentTime + (chargeOffsetsRef.current.get(`${side}:${card.id}`) ?? 0);
+      const cdProgress = (shifted % card.number) / card.number;
       if (cdProgress >= 0.05) return;
 
-      const cycle = Math.floor(currentTime / card.number);
-      const lastCycle = lastTriggerCycles.current.get(card.id) ?? -1;
+      const cycle = Math.floor(shifted / card.number);
+      // key 用 `side:cardId` —— 双方可能持同 id 牌（如都买 ♠A），裸 id 会跨侧吞掉触发脉冲
+      const cycleKey = `${side}:${card.id}`;
+      const lastCycle = lastTriggerCycles.current.get(cycleKey) ?? -1;
       if (cycle <= lastCycle) return;
-      lastTriggerCycles.current.set(card.id, cycle);
+      lastTriggerCycles.current.set(cycleKey, cycle);
 
       const slotEl = containerRef.current?.querySelector<HTMLElement>(`[data-card-id="${card.id}"]`);
       if (!slotEl) return;
@@ -1228,6 +1246,22 @@ export function AcBattleAnimator({
           slotIdx = opponentSlotMap.get(ev.cardId);
         }
         if (slotIdx == null) continue;
+
+        // 🎯 孤注一掷充能：A 的 CD 偏移 +1s → 水位线上冲（当前循环提前触发）
+        //   key 用 `side:cardId` —— 双方可能持有同 id 的 A（如都是 spade-14），裸 id 会跨侧串扰
+        if (ev.effectType === AcEffectType.CHARGE) {
+          const key = `${sourceSide}:${ev.cardId}`;
+          const prev = chargeOffsetsRef.current.get(key) ?? 0;
+          chargeOffsetsRef.current.set(key, prev + (ev.effectValue || 1));
+
+          // ⚡ 槽位充能闪光（使上冲一目了然）
+          const cardsEl = sourceSide === 'player' ? playerCardsRef.current : opponentCardsRef.current;
+          const chargedSlot = cardsEl?.querySelector<HTMLElement>(`[data-card-id="${ev.cardId}"]`);
+          chargedSlot?.classList.add('is-charge-flash');
+          setTimeout(() => chargedSlot?.classList.remove('is-charge-flash'), 500);
+
+          continue;
+        }
 
         // 🆕 DOT_TICK — 中毒跳伤：头像区有害浮字 + 轻面板闪烁
         if (ev.effectType === AcEffectType.DOT_TICK) {
@@ -1690,6 +1724,7 @@ export function AcBattleAnimator({
                 card={card}
                 currentTime={currentTime}
                 hasBurnRing={slotHasBurnRing('opponent', i)}
+                chargeOffset={card ? (chargeOffsetsRef.current.get(`opponent:${card.id}`) ?? 0) : 0}
                 side="opponent"
               />
             ))}
@@ -1722,6 +1757,7 @@ export function AcBattleAnimator({
                 card={card}
                 currentTime={currentTime}
                 hasBurnRing={slotHasBurnRing('player', i)}
+                chargeOffset={card ? (chargeOffsetsRef.current.get(`player:${card.id}`) ?? 0) : 0}
                 side="player"
               />
             ))}

@@ -6,7 +6,7 @@
  */
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { AcCard } from '../../types/card.js';
-import { AcRank, AC_NUMBER_NAMES, AC_RANK_NAMES } from '../../types/card.js';
+import { AcRank, AC_NUMBER_NAMES } from '../../types/card.js';
 import { SoundManager } from '../../services/sound/SoundManager.js';
 import { getPixelCardUrl, getHdCardUrl } from '../../services/asset-preloader.js';
 import { rankParticleSystem } from '../../services/rank-particle-system.js';
@@ -134,8 +134,6 @@ export function AcCardSlot({
   const suitSymbol = SUIT_SYMBOL[card.suit] ?? '?';
   const numStr = AC_NUMBER_NAMES[card.number] ?? String(card.number);
   const color = SUIT_COLOR[card.suit] ?? '#fff';
-  const starCount = card.rank >= 8 ? 4 : card.rank >= 4 ? 3 : card.rank >= 2 ? 2 : 1;
-  const isRainbow = card.rank >= AcRank.RAINBOW;
   const showImg = imgLoaded && !exhausted;
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -211,17 +209,9 @@ export function AcCardSlot({
             onError={handleImgError}
             draggable={false}
           />
-          <div className={`ac-card__rank-badge rank-${card.rank}`}>
-            <span className={`ac-card__rank-badge-stars${isRainbow ? ' is-rainbow' : ''}`}>{'★'.repeat(starCount)}</span>
-            <span className={`ac-card__rank-badge-label${isRainbow ? ' is-rainbow' : ''}`}>{AC_RANK_NAMES[card.rank]}</span>
-          </div>
         </>
       ) : (
         <>
-          <div className={`ac-card__rank-badge rank-${card.rank}`}>
-            <span className={`ac-card__rank-badge-stars${isRainbow ? ' is-rainbow' : ''}`}>{'★'.repeat(starCount)}</span>
-            <span className={`ac-card__rank-badge-label${isRainbow ? ' is-rainbow' : ''}`}>{AC_RANK_NAMES[card.rank]}</span>
-          </div>
           <div className="ac-card__center">
             <div className="ac-card__number" style={{ color }}>{numStr}</div>
             <div className="ac-card__suit" style={{ color }}>{suitSymbol}</div>

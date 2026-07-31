@@ -48,6 +48,7 @@ export enum AcEffectType {
   HEAL_HOT = 'heal_hot',// ♥ HoT 缓回触发（挂 HotStack）
   HOT_TICK = 'hot_tick',// ♥ HoT 逐秒回血（由 applyHotTick 产生，不计入 trigger 次数）
   FATIGUE = 'fatigue',  // ⏰ 超时疲劳（真实伤害，每秒递增）
+  CHARGE = 'charge',    // 🎯 孤注一掷: 附近牌触发给A充能（-1s CD，动画用）
 }
 
 /** 从花色推导效果类型 */

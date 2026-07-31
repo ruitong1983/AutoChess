@@ -180,8 +180,11 @@ export function AcHandBoard({
     if (whIdx !== '' && onWarehouseDrop) {
       e.preventDefault();
       onWarehouseDrop(parseInt(whIdx, 10), idx);
+      return;
     }
-  }, [onShopDrop, onWarehouseDrop]);
+    // 棋盘内卡牌→空位拖拽
+    onCardDrop?.(idx, e);
+  }, [onShopDrop, onWarehouseDrop, onCardDrop]);
 
   // ── 渲染 ─────────────────────────────────────────
 

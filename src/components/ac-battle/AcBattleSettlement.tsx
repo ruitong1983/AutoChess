@@ -95,7 +95,7 @@ function computeStats(events: BattleEvent[]): BattleStats {
   let playerShield = 0;
 
   for (const ev of events) {
-    if (ev.effectType === AcEffectType.FATIGUE || ev.effectType === AcEffectType.DOT_TICK) continue;
+    if (ev.effectType === AcEffectType.FATIGUE || ev.effectType === AcEffectType.DOT_TICK || ev.effectType === AcEffectType.CHARGE) continue;
     if (ev.source === 'player') {
       playerTriggers++;
       if (ev.effectType === AcEffectType.ATTACK) playerDamage += ev.effectValue;
@@ -129,7 +129,7 @@ export function computePerCardStats(
   }>();
 
   for (const ev of events) {
-    if (ev.source !== side || ev.effectType === AcEffectType.FATIGUE) continue;
+    if (ev.source !== side || ev.effectType === AcEffectType.FATIGUE || ev.effectType === AcEffectType.CHARGE) continue;
     if (!cardMap.has(ev.cardId)) continue;
 
     if (!statsMap.has(ev.cardId)) {

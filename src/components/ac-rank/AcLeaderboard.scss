@@ -38,7 +38,7 @@
 
   &__total {
     font-size: 13px;
-    color: var(--color-text-secondary);
+    color: var(--color-text-dim);
     margin-right: 16px;
   }
 
@@ -65,7 +65,7 @@
   &__error {
     padding: 40px;
     text-align: center;
-    color: var(--color-text-secondary);
+    color: var(--color-text-dim);
   }
 
   &__myrank {
@@ -80,7 +80,7 @@
 
     &-label {
       font-size: 12px;
-      color: var(--color-text-secondary);
+      color: var(--color-text-dim);
     }
 
     &-number {
@@ -124,7 +124,7 @@
     &--header {
       font-size: 11px;
       font-weight: 600;
-      color: var(--color-text-secondary);
+      color: var(--color-text-dim);
       text-transform: uppercase;
       letter-spacing: 0.5px;
       padding-top: 12px;
@@ -168,7 +168,7 @@
 
   &__col-stats {
     text-align: center;
-    color: var(--color-text-secondary);
+    color: var(--color-text-dim);
   }
 
   &__col-streak {
@@ -178,6 +178,6 @@
   &__empty {
     text-align: center;
     padding: 40px;
-    color: var(--color-text-secondary);
+    color: var(--color-text-dim);
   }
 }

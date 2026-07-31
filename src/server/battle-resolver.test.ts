@@ -472,8 +472,8 @@ describe('流派集成 — 黑死病 💀 AceBreak DoT永不消退', () => {
   });
 });
 
-describe('流派集成 — 聚能重击 💥 T3 首轮伤害', () => {
-  it('T3 首轮伤害 ×3.0（+200%）', () => {
+describe('流派集成 — 聚能重击 💥 T3 首轮效果', () => {
+  it('T3 首轮效果 ×3.0（+200%）', () => {
     // ♠10(★★★) base=40；T3 首轮 ×3.0 = 120
     // 原代码 ×2.0 = 80 → 断言 120 会失败
     const p: (AcCard | null)[] = [s(10, AcRank.GOLD), null, null, null, null, null, null, null, null];

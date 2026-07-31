@@ -63,7 +63,7 @@
   // ─── HP 条 ──────────────────────────────
   &__hp-bar {
     position: relative;
-    height: clamp(14px, 1.2vh, 20px);
+    height: clamp(12px, 0.8vw, 18px);   // DESIGN.md §6.6 — vw 宽度自适应
     width: 100%;
     background: rgba(0, 0, 0, 0.4);
     border-radius: 999px;
@@ -112,7 +112,7 @@
     justify-content: center;
     font-size: clamp(13px, 0.85vw, 18px);
     font-weight: 700;
-    color: #fff;
+    color: var(--color-hp-text);
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
   }
 

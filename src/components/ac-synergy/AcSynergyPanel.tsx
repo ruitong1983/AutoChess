@@ -72,15 +72,6 @@ export function AcSynergyPanel({ synergies }: Props) {
               </span>
             </span>
             {s.activeTier > 0 && <span className="ac-synergy__check">✅</span>}
-            {s.activeHandRankBonuses.length > 0 && (
-              <div className="ac-synergy__hooks">
-                {s.activeHandRankBonuses.map((h, i) => (
-                  <span key={i} className={`ac-synergy__hook ${h.isActive ? 'is-active' : ''}`}>
-                    {h.isActive ? '✓' : '☐'} {h.handType}
-                  </span>
-                ))}
-              </div>
-            )}
           </div>
         ))}
       </div>

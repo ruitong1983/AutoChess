@@ -9,7 +9,7 @@ import { AcRank, AcSuit } from '../types/card.js';
 import type { AcNumber } from '../types/card.js';
 import type { OwnedCardInfo, EventType } from '../types/protocol.js';
 import { generateShop, calcCardPrice, calcSellPrice, SHOP_BASE_PRICE, getTodayOptions, getUnlockedShops, generateShopByType, extractCard, fuseCards, recolorCard, repointCard, rollEvent, getUnlockedEvents, generateChoiceSlots, executeEvent } from './shop-generator.js';
-import { SeededRandom } from './rng.js';
+import { SeededRandom, deriveSeed, CONTEXT_CODES } from './rng.js';
 
 describe('generateShop', () => {
   it('生成 3 件商品', () => {
@@ -721,6 +721,56 @@ describe('Event Pool - Choice Slots', () => {
     const same = JSON.stringify(slots1) === JSON.stringify(slots2);
     // Very unlikely to be identical with different seeds
     assert.strictEqual(same, false);
+  });
+
+  // ── 回归测试：上午/下午不再连续出现相同商店 ──────────
+  // 旧 deriveSeed 对 eventIndex 只做 +1 差分，Park-Miller LCG 相邻种子
+  // 首输出几乎相同，导致 slot1（必为商店）在上午(eventIndex=0)/下午(=1)间
+  // 约 100% 相同。修复后应回落到随机碰撞基线（≈1/店型池大小）。
+  it('slot1 shop type differs between morning/afternoon at random baseline', () => {
+    const SAMPLE = 5000;
+    let same = 0;
+    for (let seed = 1; seed <= SAMPLE; seed++) {
+      const am = generateChoiceSlots(3, 0, seed);
+      const pm = generateChoiceSlots(3, 1, seed);
+      if (am[0].kind === 'shop' && pm[0].kind === 'shop' && am[0].shopType === pm[0].shopType) same++;
+    }
+    const rate = same / SAMPLE;
+    // Day3 解锁 13 家店，随机碰撞基线 ≈ 7.7%；破损实现为 ~100%
+    assert.ok(rate < 0.15, `slot1 商店上/下午相同率过高: ${(rate * 100).toFixed(1)}%`);
+  });
+
+  it('getTodayOptions first pick differs between morning/afternoon at random baseline', () => {
+    const SAMPLE = 5000;
+    let same = 0;
+    for (let seed = 1; seed <= SAMPLE; seed++) {
+      const am = getTodayOptions(3, 0, seed);
+      const pm = getTodayOptions(3, 1, seed);
+      if (am[0] === pm[0]) same++;
+    }
+    const rate = same / SAMPLE;
+    assert.ok(rate < 0.15, `getTodayOptions 首店上/下午相同率过高: ${(rate * 100).toFixed(1)}%`);
+  });
+
+  it('no-gameSeed fallback also separates morning/afternoon', () => {
+    for (let day = 1; day <= 8; day++) {
+      const am = getTodayOptions(day, 0, undefined);
+      const pm = getTodayOptions(day, 1, undefined);
+      assert.notStrictEqual(am[0], pm[0], `Day ${day} 兜底路径首店上/下午相同`);
+    }
+  });
+
+  it('deriveSeed avalanches consecutive eventIndex seeds', () => {
+    const s0 = deriveSeed(12345, CONTEXT_CODES.SHOP_OPTIONS, 3, 0);
+    const s1 = deriveSeed(12345, CONTEXT_CODES.SHOP_OPTIONS, 3, 1);
+    // 旧实现相邻上下文种子仅差 1（LCG 首输出几乎相同）；修复后必须显著分离
+    const diff = Math.abs(s0 - s1);
+    assert.ok(diff > 1_000_000, `相邻 eventIndex 种子差异过小: ${diff}`);
+    // 两个种子的首个 next() 应指向不同索引（slot1 选店依赖首次抽样）
+    const pool = getUnlockedShops(3).length;
+    const i0 = Math.floor(new SeededRandom(s0).next() * pool);
+    const i1 = Math.floor(new SeededRandom(s1).next() * pool);
+    assert.notStrictEqual(i0, i1, '相邻 eventIndex 首抽样索引不应相同');
   });
 });
 

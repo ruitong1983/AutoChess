@@ -232,13 +232,6 @@
   flex-direction: column;
 }
 
-.ac-center__shop-area .ac-warehouse-strip {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-
 .ac-center__board-area {
   display: flex;
   flex-direction: column;
@@ -265,20 +258,7 @@
 
 /* ─── 游戏页面补充样式（Apple 风格）──────────────── */
 
-/* 商店区域 — 赌桌暗纹 */
-.ac-shop {
-  // 牌桌质感底纹
-  background-image: radial-gradient(ellipse at 30% 40%, rgba(139, 0, 0, 0.04) 0%, transparent 60%);
-}
-
-/* 仓库卡牌行（复用商店卡片结构） */
-.ac-warehouse-strip {
-  padding: clamp(8px, 0.6vw, 14px);
-
-  &.is-drag-over {
-    @include drag-hover-glow;
-  }
-}
+/* ─── 商店区域 — 赌桌暗纹 */
 
 /* Bot / 标签徽章 */
 .ac-badge {

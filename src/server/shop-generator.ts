@@ -13,7 +13,7 @@ import type { AcCard } from '../types/card.js';
 import { AcSuit, AcRank } from '../types/card.js';
 import type { AcNumber } from '../types/card.js';
 import type { OwnedCardInfo, ShopItem, ShopType, EventType, EventExecuteResponse, ChoiceSlot } from '../types/protocol.js';
-import { SeededRandom, deriveSeed, CONTEXT_CODES, type Rng } from './rng.js';
+import { SeededRandom, deriveSeed, avalanche, CONTEXT_CODES, type Rng } from './rng.js';
 
 // ─── 商品类型 ────────────────────────────────────────
 
@@ -70,7 +70,7 @@ export function getTodayOptions(day: number, eventIndex: number = 0, gameSeed?: 
     // Day 1 也使用 gameSeed（如有），确保不同游戏有不同的开局选项
     const seed = gameSeed !== undefined
       ? deriveSeed(gameSeed, CONTEXT_CODES.SHOP_OPTIONS, day, eventIndex)
-      : day * 7919 + eventIndex * 13 + 100000; // +100k 避免 LCG 小种子 (<25565) 偏 'red'
+      : avalanche(day * 7919 + eventIndex * 13 + 100000); // +100k 与 generateChoiceSlots 兜底(+200k)及 day>1 兜底错开；avalanche 已消除小种子偏差
     const rng = new SeededRandom(seed);
     return pickTwo(unlocked, rng);
   }
@@ -80,13 +80,13 @@ export function getTodayOptions(day: number, eventIndex: number = 0, gameSeed?: 
   if (available.length < 2) {
     const seed = gameSeed !== undefined
       ? deriveSeed(gameSeed, CONTEXT_CODES.SHOP_OPTIONS, day, eventIndex)
-      : day * 7919 + eventIndex * 13;
+      : avalanche(day * 7919 + eventIndex * 13);
     const rng = new SeededRandom(seed);
     return pickTwo(unlocked, rng);
   }
   const seed = gameSeed !== undefined
     ? deriveSeed(gameSeed, CONTEXT_CODES.SHOP_OPTIONS, day, eventIndex)
-    : day * 7919 + eventIndex * 13;
+    : avalanche(day * 7919 + eventIndex * 13);
   const rng = new SeededRandom(seed);
   return pickTwo(available, rng);
 }
@@ -452,7 +452,7 @@ export function generateChoiceSlots(
 ): [ChoiceSlot, ChoiceSlot, ChoiceSlot] {
   const seed = gameSeed !== undefined
     ? deriveSeed(gameSeed, CONTEXT_CODES.SHOP_OPTIONS, day, eventIndex)
-    : day * 7919 + eventIndex * 13 + 200000; // +200k 避免与 shop-options 种子冲突
+    : avalanche(day * 7919 + eventIndex * 13 + 200000); // +200k 与 shop/options 兜底(+100k)错开，避免两套选店结果雷同
   const rng = new SeededRandom(seed);
 
   const unlockedShops = getUnlockedShops(day);

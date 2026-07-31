@@ -42,8 +42,8 @@ const COLOR_TOKENS: ColorToken[] = [
   { name: 'Silver',        var: '--color-silver',        category: '品牌色', desc: '#c0c0c0 — 淡银' },
   // 花色
   { name: 'Heart',         var: '--color-heart',         category: '花色',   desc: '#ff7a8a — ♥ 暖粉' },
-  { name: 'Diamond',       var: '--color-diamond',       category: '花色',   desc: '#fbbf24 — ♦ 暖黄' },
-  { name: 'Spade',         var: '--color-spade',         category: '花色',   desc: '#818cf8 — ♠ 淡紫蓝' },
+  { name: 'Diamond',       var: '--color-diamond',       category: '花色',   desc: '#60a5fa — ♦ 宝石蓝' },
+  { name: 'Spade',         var: '--color-spade',         category: '花色',   desc: '#1c1c2a — ♠ 墨黑' },
   { name: 'Club',          var: '--color-club',          category: '花色',   desc: '#34d399 — ♣ 薄荷' },
   // 背景
   { name: 'BG',            var: '--color-bg',            category: '背景',   desc: '#0f0714 — 深紫黑' },
@@ -54,6 +54,7 @@ const COLOR_TOKENS: ColorToken[] = [
   { name: 'Text Dim',      var: '--color-text-dim',      category: '文字',   desc: '#9a8aaa — 淡紫灰' },
   // 语义
   { name: 'Success',       var: '--color-success',       category: '语义色', desc: '#34d399 — ✅ 薄荷' },
+  { name: 'Success Deep',  var: '--color-success-deep',  category: '语义色', desc: '#059669 — ✅ 深翡翠（浅底文字）' },
   { name: 'Warning',       var: '--color-warning',       category: '语义色', desc: '#fbbf24 — ⚠️ 暖黄' },
   { name: 'Error',         var: '--color-error',         category: '语义色', desc: '#f87171 — ❌ 柔红' },
   // 战斗

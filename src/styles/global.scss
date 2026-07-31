@@ -65,14 +65,15 @@
 
   /* ─── 语义色（浅底上鲜亮）───────────────────── */
   --color-success: #34d399;    /* ✅ 薄荷 */
+  --color-success-deep: #059669; /* ✅ 深翡翠（浅底文字可读） */
   --color-warning: #fbbf24;    /* ⚠️ 暖黄 */
   --color-error:   #e86868;    /* ❌ 暖柔红 */
   --color-accent:  #fbbf24;    /* 🌟 暖黄强调 */
 
   /* ─── 花色颜色（鲜明可爱）───────────────────── */
   --color-heart:   #ff7a8a;    /* ♥ 暖粉 */
-  --color-diamond: #fbbf24;    /* ♦ 暖黄 */
-  --color-spade:   #818cf8;    /* ♠ 淡紫蓝 */
+  --color-diamond: #60a5fa;    /* ♦ 宝石蓝 */
+  --color-spade:   #1c1c2a;    /* ♠ 墨黑 */
   --color-club:    #34d399;    /* ♣ 薄荷 */
 
   /* ─── Pixel Candy Token ────────────────────────── */
@@ -92,6 +93,7 @@
   --color-gold-glow:          rgba(251, 191, 36, 0.35);
 
   /* ─── 战斗特效色（鲜明可爱）───────────────────── */
+  --color-battle-attack: #ff7a8a;    /* 🔴 攻击/伤害 */
   --color-battle-heal:   #34d399;    /* 💚 薄荷治疗 */
   --color-battle-shield: #60a5fa;    /* 🔵 蓝盾 */
   --color-battle-dot:    #34d399;    /* 🟢 毒绿 */
@@ -116,13 +118,16 @@
   --transition-normal: 0.25s;
   --transition-slow: 0.35s;
 
+  /* ─── HP 文本色（高对比度白）────────────────────── */
+  --color-hp-text: #fff;
+
   /* ─── 粉紫渐变（Pixel Candy）─────────────────── */
   --gradient-primary: linear-gradient(135deg, #ff7a8a 0%, #d4a0f0 100%);
   --gradient-gold: linear-gradient(135deg, #fcd34d 0%, #fbbf24 50%, #fcd34d 100%);
 
   /* ─── 卡牌尺寸（由视口决定）─────────────────────── */
   --card-width: clamp(90px, 7.2vw, 155px);
-  --card-height: calc(var(--card-width) * 1.4);
+  --card-height: calc(var(--card-width) * 43 / 33);
 }
 
 /* ─── 全局重置 ──────────────────────────────────── */

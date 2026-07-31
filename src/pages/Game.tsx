@@ -18,6 +18,7 @@ import { AcBattleSettlement, computePerCardStats } from '../components/ac-battle
 import { AcBattleAnimator } from '../components/ac-battle/AcBattleAnimator.js';
 import { AcBattleField } from '../components/ac-battle/AcBattleField.js';
 import { AcSynergyPanel } from '../components/ac-synergy/AcSynergyPanel.js';
+import { AcWarehousePanel } from '../components/ac-warehouse/AcWarehousePanel.js';
 import { AcCardSlot } from '../components/ac-card/AcCardSlot.js';
 import { AcConfirmModal } from '../components/ac-card/AcConfirmModal.js';
 import { AcCardDetail } from '../components/ac-card/AcCardDetail.js';
@@ -33,7 +34,7 @@ import { resolvePhaseBGM } from '../services/sound/SoundConfig.js';
 import { subscribeToStoreSounds } from '../services/sound/subscribeSound.js';
 import { useCardFlyAnimation, cleanupAllFlyCards } from '../hooks/useCardFlyAnimation.js';
 import { spawnGoldFloat } from '../hooks/useGoldFloatAnimation.js';
-import type { EventType, OwnedCardInfo, ShopType } from '../types/protocol.js';
+import type { EventType, EventExecuteResponse, OwnedCardInfo, ShopType } from '../types/protocol.js';
 import type { AcCard } from '../types/card.js';
 import { AcRank } from '../types/card.js';
 import { AcPhaseOverlay } from '../components/ac-phase/AcPhaseOverlay.js';
@@ -84,6 +85,7 @@ export default function GamePage() {
     day?: number;
   } | null>(null);
   const isTransitioningRef = useRef(false);
+  const initOverlayShownRef = useRef(false);
 
   // ─── 战斗回放重播键（force remount AcBattleAnimator）───
   const [replayKey, setReplayKey] = useState(0);
@@ -98,45 +100,33 @@ export default function GamePage() {
   const [repointResult, setRepointResult] = useState<AcCard[] | null>(null);
   const [isTransforming, setIsTransforming] = useState(false);
 
-  // ─── 商店/仓库视图切换 ────────────────────────────
-  const [showWarehouse, setShowWarehouse] = useState(false);
+  // ─── 事件结果（暂存，待玩家领取）────────────────
+  const [eventResult, setEventResult] = useState<(EventExecuteResponse & {
+    /** 星级灌注预计算的目标牌 */
+    infusedPreviewCard?: AcCard;
+    /** 目标牌在 handCards 中的索引 */
+    infusedCardIdx?: number;
+  }) | null>(null);
+  const [eventRewardClaimed, setEventRewardClaimed] = useState(false);
+
+  // ─── 仓库操作 ──────────────────────────────────────
 
   // ─── 排行榜弹窗状态 ────────────────────────────
   const [showLeaderboard, setShowLeaderboard] = useState(false);
 
-  // ─── 仓库拖拽状态（手牌→仓库）────────────────────
-  const [warehouseDragOver, setWarehouseDragOver] = useState(false);
-
-  /** 仓库容器拖拽悬停 — 允许手牌拖入 */
-  const handleWarehouseDragOver = useCallback((e: React.DragEvent) => {
-    const types = e.dataTransfer.types;
-    if (types && Array.from(types).includes('text/plain')) {
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      setWarehouseDragOver(true);
-    }
+  /** 仓库卡牌点击 → 移至手牌第一个空位 */
+  const handleWarehouseCardClick = useCallback((idx: number) => {
+    getState().moveToHand(idx);
   }, []);
 
-  const handleWarehouseDragLeave = useCallback((e: React.DragEvent) => {
-    if (e.currentTarget === e.target) {
-      setWarehouseDragOver(false);
-    }
+  /** 仓库从商店拖入购买 */
+  const handleWarehouseShopDrop = useCallback((shopIdx: number) => {
+    getState().buyCardToWarehouse(shopIdx);
   }, []);
 
-  /** 仓库容器丢弃 — 从手牌拖入仓库 */
-  const handleWarehouseDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setWarehouseDragOver(false);
-    const handIdx = e.dataTransfer.getData('text/plain');
-    if (handIdx !== '') {
-      getState().moveToWarehouse(parseInt(handIdx, 10));
-    }
-  }, []);
-
-  /** 仓库卡牌拖拽开始 — 拖入手牌区 */
-  const handleWarehouseCardDragStart = useCallback((idx: number, e: React.DragEvent) => {
-    e.dataTransfer.setData('warehouse-move', String(idx));
-    e.dataTransfer.effectAllowed = 'move';
+  /** 仓库从手牌拖入 */
+  const handleWarehouseHandDrop = useCallback((handIdx: number) => {
+    getState().moveToWarehouse(handIdx);
   }, []);
 
   // ─── 卡牌详情弹出面板状态 ──────────────────────────
@@ -402,25 +392,44 @@ export default function GamePage() {
     const fromEl = shopCards[itemIdx];
     const fromRect = fromEl?.getBoundingClientRect();
 
-    // 0. 检测自动合成：检查是否已有同花色同数值同星级的卡牌
+    // 0. 检测自动合成：检查是否已有同花色同数值同星级的卡牌（手牌或仓库）
     const newCard = shopItem.card;
-    const mergeIdx = s.handCards.findIndex(c =>
+    let mergeIdx = s.handCards.findIndex(c =>
       c !== null
       && c.suit === newCard.suit
       && c.number === newCard.number
       && c.rank === newCard.rank
       && c.rank < 8 // 彩虹不可再升
     );
+    let mergeFromWarehouse = false;
+    let mergeWarehouseIdx = -1;
+    if (mergeIdx === -1) {
+      mergeWarehouseIdx = s.warehouseCards.findIndex(c =>
+        c.suit === newCard.suit
+        && c.number === newCard.number
+        && c.rank === newCard.rank
+        && c.rank < 8
+      );
+      if (mergeWarehouseIdx !== -1) {
+        mergeFromWarehouse = true;
+      }
+    }
 
-    if (mergeIdx !== -1) {
+    if (mergeIdx !== -1 || mergeFromWarehouse) {
       // ★ 触发自动合成升级流程
       const mergeBuyBefore = gameLogger.captureState(getState);
       SoundManager.play('shop.buy');
 
-      // 捕获匹配卡牌位置（注意：AcCardSlot 根元素同时有 .ac-card + data-index）
-      const slots = document.querySelectorAll<HTMLElement>('.ac-hand-board__grid [data-index]');
-      const matchSlot = slots[mergeIdx] as HTMLElement | undefined;
-      const matchRect = matchSlot?.getBoundingClientRect();
+      // 捕获匹配卡牌位置
+      let matchRect: DOMRect | undefined;
+      if (mergeFromWarehouse) {
+        const whCards = document.querySelectorAll<HTMLElement>('.ac-warehouse-zone .ac-card');
+        const whSlot = whCards[mergeWarehouseIdx] as HTMLElement | undefined;
+        matchRect = whSlot?.getBoundingClientRect();
+      } else {
+        const slots = document.querySelectorAll<HTMLElement>('.ac-hand-board__grid [data-index]');
+        matchRect = (slots[mergeIdx] as HTMLElement | undefined)?.getBoundingClientRect();
+      }
 
       // 执行购买并自动合成
       const result = s.buyAndAutoMerge(itemIdx);
@@ -447,22 +456,29 @@ export default function GamePage() {
       SoundManager.play('card.upgrade');
 
       gameLogger.log('shop:buyAndAutoMerge', `购买 ${formatCard(shopItem.card)} 触发自动合成 → ${formatCard(result.mergedCard)}`,
-        { itemIdx, card: formatCard(shopItem.card), price: shopItem.price, matchIdx: result.mergeSourceIdx, newRank: result.mergedCard.rank },
+        { itemIdx, card: formatCard(shopItem.card), price: shopItem.price, matchIdx: result.mergeSourceIdx, mergeFromWarehouse: result.mergeFromWarehouse, mergeSourceWarehouseIdx: result.mergeSourceWarehouseIdx, newRank: result.mergedCard.rank },
         mergeBuyBefore, gameLogger.captureState(getState));
 
-      // 找到最终合成牌位置（data-index 元素本身就是 .ac-card）
+      // 找到最终合成牌位置
       requestAnimationFrame(() => {
-        const mergedSlots = document.querySelectorAll<HTMLElement>('.ac-hand-board__grid [data-index]');
-        const mergedSlotEl = mergedSlots[result.mergedIdx!] as HTMLElement | undefined;
-        const mergedRect = mergedSlotEl?.getBoundingClientRect();
+        let mergedRect: DOMRect | undefined;
+        if (result.mergedToWarehouse) {
+          const whCards = document.querySelectorAll<HTMLElement>('.ac-warehouse-zone .ac-card');
+          const whSlot = whCards[result.mergedWarehouseIdx!] as HTMLElement | undefined;
+          mergedRect = whSlot?.getBoundingClientRect();
+        } else {
+          const mergedSlots = document.querySelectorAll<HTMLElement>('.ac-hand-board__grid [data-index]');
+          const mergedSlotEl = mergedSlots[result.mergedIdx!] as HTMLElement | undefined;
+          mergedRect = mergedSlotEl?.getBoundingClientRect();
+        }
 
-        if (fromRect && matchRect && mergedRect && mergedSlotEl?.classList.contains('ac-card')) {
+        if (fromRect && matchRect && mergedRect) {
           const imgUrl = getCardImageUrl(shopItem.card);
           const mergedImgUrl = getCardImageUrl(result.mergedCard!, result.mergedCard!.rank);
           playBuyMergeAnimation(fromRect, matchRect, mergedRect, imgUrl, mergedImgUrl, result.mergedCard!.rank);
         } else if (fromRect) {
           // 兜底：动画查询失败时至少播放普通飞入
-          const acEl = document.querySelector<HTMLElement>('.ac-hand-board__grid .ac-card');
+          const acEl = document.querySelector<HTMLElement>('.ac-hand-board__grid .ac-card') ?? document.querySelector<HTMLElement>('.ac-warehouse-zone .ac-card');
           if (acEl) {
             flyCardFromTo(fromRect, acEl.getBoundingClientRect(), getCardImageUrl(shopItem.card));
           }
@@ -503,7 +519,7 @@ export default function GamePage() {
       if (goesToWarehouse && fromRect) {
         // 目标：仓库的最后一张卡牌
         const warehouseCards = document.querySelectorAll<HTMLElement>(
-          '.ac-warehouse .ac-card, .ac-warehouse-strip .ac-card'
+          '.ac-warehouse-zone .ac-card'
         );
         const lastCard = warehouseCards[warehouseCards.length - 1];
         if (lastCard) {
@@ -769,7 +785,7 @@ export default function GamePage() {
     }
   }, []);
 
-  /** 选择一个事件 */
+  /** 选择一个事件 → 暂存结果，待玩家领取 */
   const handleSelectEvent = useCallback(async (eventType: EventType) => {
     const eventBefore = gameLogger.captureState(getState);
     const s = getState();
@@ -783,36 +799,9 @@ export default function GamePage() {
         gameSeed: s.gameSeed,
       });
 
-      // 应用事件结果
-      if (result.card) {
-        // 给牌类事件：将牌加入手牌/仓库
-        const { handCards, warehouseCards } = s;
-        const maxSlots = getMaxSlots(s.currentDay);
-        const emptyHandIdx = findOpenSlot(handCards, maxSlots);
-        if (emptyHandIdx !== -1) {
-          const newHand = [...handCards];
-          newHand[emptyHandIdx] = result.card;
-          s.setHandCards(newHand);
-        } else if (warehouseCards.length < 5) {
-          // 仓库有空间 → 放入仓库
-          useAutoChessStore.setState({ warehouseCards: [...warehouseCards, result.card] });
-        } else {
-          // 手牌和仓库都没有空间
-          s.setError('没有空位放置卡牌');
-          return;
-        }
-      }
-
-      if (result.goldAmount) {
-        s.setGold(s.gold + result.goldAmount);
-      }
-
-      if (result.hpAmount) {
-        s.setPlayerHp(Math.min(300, s.playerHp + result.hpAmount));
-      }
-
-      if (result.infusedCardId && result.infusedNewRank) {
-        // 星级灌注：在手牌中随机选一张可升级的牌
+      // 暂存事件结果 → 由玩家手动领取（参考商店萃取结果 UI）
+      // 星级灌注预计算升星目标牌（server 不处理选牌）
+      if (eventType === 'star-infusion' || (result.message.includes('升星') && !result.infusedCardId)) {
         const { handCards } = getState();
         const upgradable = handCards
           .map((c, i) => ({ card: c, idx: i }))
@@ -821,36 +810,152 @@ export default function GamePage() {
           );
         if (upgradable.length > 0) {
           const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
-          const newHand = [...handCards];
-          newHand[pick.idx] = {
-            ...pick.card,
-            rank: pick.card.rank + 1 as AcRank,
-            id: `${pick.card.id}-infused`,
-          };
-          s.setHandCards(newHand);
-          result.message = `${pick.card.number} 升星！`;
+          const enhanced = result as unknown as EventExecuteResponse & { infusedPreviewCard?: AcCard; infusedCardIdx?: number };
+          enhanced.infusedCardId = pick.card.id;
+          enhanced.infusedNewRank = pick.card.rank + 1 as AcRank;
+          enhanced.infusedPreviewCard = pick.card;
+          enhanced.infusedCardIdx = pick.idx;
+          enhanced.message = `⭐ ${pick.card.number}${pick.card.suit} 升星！`;
         }
       }
 
-      // Toast 提示
-      s.setToast(`✨ ${result.message}`);
+      setEventResult(result);
+      setEventRewardClaimed(false);
 
-      // 消耗事件次数
-      s.consumeEvent();
-
-      // 若还有剩余事件 → 自动获取下一轮选择
-      const afterState = getState();
-      if (afterState.phase === 'shop-choice') {
-        const nextEventIndex = 2 - afterState.eventsRemaining;
-        handleFetchEventChoice(afterState.currentDay, nextEventIndex);
-      }
+      gameLogger.log('event:execute', `事件 "${result.message}" 待领取`,
+        { eventType, result }, eventBefore, gameLogger.captureState(getState));
     } catch (e) {
       const msg = e instanceof Error ? e.message : '执行事件失败';
       s.setError(msg);
       gameLogger.log('event:execute-error', msg, { eventType },
         eventBefore, gameLogger.captureState(getState));
     }
-  }, [handleFetchEventChoice]);
+  }, []);
+
+  /** ⭐ 升星粒子爆发 + 文字动画（参考合成动画效果） */
+  const playInfusionAnimation = useCallback((cardIdx: number, newRank: number) => {
+    const slotEl = document.querySelector<HTMLElement>(
+      `.ac-hand-board__grid [data-index="${cardIdx}"] .ac-card`
+    );
+    if (!slotEl) return;
+    const rect = slotEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+
+    const container = document.createElement('div');
+    container.className = 'ac-fly-container';
+    container.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:310;overflow:hidden;';
+    document.body.appendChild(container);
+
+    // 闪白
+    const flash = document.createElement('div');
+    flash.className = 'ac-merge-screen-flash';
+    document.body.appendChild(flash);
+
+    // 金色粒子
+    for (let i = 0; i < 10; i++) {
+      const p = document.createElement('div');
+      p.className = 'ac-merge-particle';
+      const size = 3 + Math.random() * 6;
+      p.style.cssText = `left:${cx}px; top:${cy}px; width:${size}px; height:${size}px; background:hsl(${40 + Math.random() * 20},100%,60%); opacity:0;`;
+      container.appendChild(p);
+    }
+
+    // 升星文字
+    const starText = document.createElement('div');
+    starText.className = 'ac-merge-star-text';
+    const rankStars = newRank >= 8 ? '★★★★' : newRank >= 4 ? '★★★' : newRank >= 2 ? '★★' : '★';
+    starText.textContent = `⭐ ${rankStars} 升星！`;
+    starText.style.cssText = `position:fixed;left:${cx}px;top:${cy}px;transform:translate(-50%,-50%);font-size:clamp(1.5rem,2.5vw,2.5rem);color:#fbbf24;text-shadow:0 0 20px rgba(251,191,36,0.6),0 0 40px rgba(251,191,36,0.3);opacity:0;z-index:311;pointer-events:none;font-family:var(--font-pixel-heading);`;
+    document.body.appendChild(starText);
+
+    SoundManager.play('card.upgrade');
+
+    const tl = gsap.timeline({
+      onComplete: () => { container.remove(); flash.remove(); starText.remove(); },
+    });
+    tl.to(flash, { opacity: 0.25, duration: 0.08 })
+      .to(flash, { opacity: 0, duration: 0.15 })
+      .to(starText, { opacity: 1, scale: 1.3, duration: 0.15, ease: 'back.out(2)' })
+      .to(starText, { opacity: 0, y: -40, duration: 0.4, delay: 0.5 });
+    // 粒子散布（与文字同步）
+    document.querySelectorAll('.ac-merge-particle').forEach(p => {
+      gsap.to(p, {
+        x: (Math.random() - 0.5) * 120,
+        y: (Math.random() - 0.5) * 120,
+        opacity: 1, scale: 1.5, duration: 0.2, ease: 'power2.out',
+      });
+      gsap.to(p, { opacity: 0, duration: 0.3, delay: 0.3 });
+    });
+  }, []);
+
+  /** 领取事件奖励（卡牌/金币/HP/升星） */
+  const handleClaimEventReward = useCallback(() => {
+    if (!eventResult || eventRewardClaimed) return;
+    const { card, goldAmount, hpAmount, infusedCardId, infusedNewRank, infusedPreviewCard, infusedCardIdx } = eventResult;
+    const s = getState();
+
+    if (card && !infusedPreviewCard) {
+      // 普通卡牌礼物（非升星预览牌）— 使用自动合成
+      const result = s.addCardAndAutoMerge(card);
+      if (!result.success) {
+        return;
+      }
+    }
+
+    if (goldAmount) {
+      s.setGold(s.gold + goldAmount);
+    }
+
+    if (hpAmount) {
+      s.setPlayerHp(Math.min(300, s.playerHp + hpAmount));
+    }
+
+    if (infusedCardId && infusedNewRank && infusedPreviewCard && infusedCardIdx !== undefined) {
+      // 星级灌注：用预计算的目标，播升星动画
+      const newHand = [...s.handCards];
+      newHand[infusedCardIdx] = {
+        ...infusedPreviewCard,
+        rank: infusedNewRank as AcRank,
+        id: `${infusedPreviewCard.id}-infused`,
+      };
+      s.setHandCards(newHand);
+      SoundManager.play('shop.resultClaim');
+      // 升星动画
+      playInfusionAnimation(infusedCardIdx, infusedNewRank);
+    }
+
+    SoundManager.play('shop.resultClaim');
+    setEventRewardClaimed(true);
+  }, [eventResult, eventRewardClaimed, playInfusionAnimation]);
+
+  /** 离开事件结果 → 未领取奖励自动领取 + 消耗事件次数 + 过渡动画 */
+  const handleEventResultLeave = useCallback(() => {
+    if (!eventResult) return;
+    const s = getState();
+
+    // 如果还没领取，自动领取奖励
+    if (!eventRewardClaimed) {
+      handleClaimEventReward();
+    }
+
+    setEventResult(null);
+    setEventRewardClaimed(false);
+
+    // 消耗事件次数
+    s.consumeEvent();
+
+    // 播过渡动画
+    const afterState = getState();
+    if (afterState.phase === 'shop-choice') {
+      SoundManager.playBGM('shop_pm');
+      setPhaseOverlay({ phase: 'afternoon' });
+    } else {
+      SoundManager.stopBGM();
+      afterState.saveToServer().catch(() => {});
+      setPhaseOverlay({ phase: 'night' });
+    }
+  }, [eventResult, eventRewardClaimed, handleClaimEventReward]);
 
   const handleRefreshShop = useCallback(async () => {
     const refreshBefore = gameLogger.captureState(getState);
@@ -1009,13 +1114,15 @@ export default function GamePage() {
     if (addCardToPlayer(card)) {
       SoundManager.play('shop.resultClaim');
       setExtractResult(null);
-      getState().leaveShop();
+      // 领取结果等同离店：走 handleLeaveShop 触发下午/夜晚过渡动画 + 拉取下一事件选择
+      // （直接调用 store.leaveShop 会遗留旧 eventChoice，卡在无离开按钮的选择界面）
+      handleLeaveShop();
       gameLogger.log('shop:takeResult', '领取萃取结果', { type: 'extract', idx, card: formatCard(card) },
         takeBefore, gameLogger.captureState(getState));
     } else {
       getState().setError('没有空位');
     }
-  }, [extractResult, addCardToPlayer]);
+  }, [extractResult, addCardToPlayer, handleLeaveShop]);
 
   /** 领取融合结果卡 */
   const handleTakeFuseResult = useCallback((idx: number) => {
@@ -1025,13 +1132,14 @@ export default function GamePage() {
     if (addCardToPlayer(card)) {
       SoundManager.play('shop.resultClaim');
       setFuseResult(null);
-      getState().leaveShop();
+      // 领取结果等同离店：走 handleLeaveShop 触发下午/夜晚过渡动画 + 拉取下一事件选择
+      handleLeaveShop();
       gameLogger.log('shop:takeResult', '领取融合结果', { type: 'fuse', idx, card: formatCard(card) },
         takeBefore, gameLogger.captureState(getState));
     } else {
       getState().setError('没有空位');
     }
-  }, [fuseResult, addCardToPlayer]);
+  }, [fuseResult, addCardToPlayer, handleLeaveShop]);
 
   /** 换色操作 */
   const handleRecolor = useCallback(async (card: AcCard) => {
@@ -1091,13 +1199,14 @@ export default function GamePage() {
     if (addCardToPlayer(card)) {
       SoundManager.play('shop.resultClaim');
       setRecolorResult(null);
-      getState().leaveShop();
+      // 领取结果等同离店：走 handleLeaveShop 触发下午/夜晚过渡动画 + 拉取下一事件选择
+      handleLeaveShop();
       gameLogger.log('shop:takeResult', '领取换色结果', { type: 'recolor', idx, card: formatCard(card) },
         takeBefore, gameLogger.captureState(getState));
     } else {
       getState().setError('没有空位');
     }
-  }, [recolorResult, addCardToPlayer]);
+  }, [recolorResult, addCardToPlayer, handleLeaveShop]);
 
   /** 领取换点结果卡 */
   const handleTakeRepointResult = useCallback((idx: number) => {
@@ -1107,13 +1216,14 @@ export default function GamePage() {
     if (addCardToPlayer(card)) {
       SoundManager.play('shop.resultClaim');
       setRepointResult(null);
-      getState().leaveShop();
+      // 领取结果等同离店：走 handleLeaveShop 触发下午/夜晚过渡动画 + 拉取下一事件选择
+      handleLeaveShop();
       gameLogger.log('shop:takeResult', '领取换点结果', { type: 'repoint', idx, card: formatCard(card) },
         takeBefore, gameLogger.captureState(getState));
     } else {
       getState().setError('没有空位');
     }
-  }, [repointResult, addCardToPlayer]);
+  }, [repointResult, addCardToPlayer, handleLeaveShop]);
 
   // ─── 存档检测 ──────────────────────────────────
 
@@ -1129,12 +1239,14 @@ export default function GamePage() {
         cancelText: '重新开始',
         onConfirm: () => {
           setConfirmProps(null);
-          handleFetchEventChoice(day, 0);
+          initOverlayShownRef.current = true;
+          setPhaseOverlay({ phase: 'morning', day });
         },
         onCancel: () => {
           setConfirmProps(null);
           getState().resetGame();
-          handleFetchEventChoice(1, 0);
+          initOverlayShownRef.current = true;
+          setPhaseOverlay({ phase: 'morning', day: 1 });
         },
       });
       gameLogger.log('game:init', `发现存档，第 ${day} 天`, { hasSave: true, day },
@@ -1142,9 +1254,23 @@ export default function GamePage() {
     } else {
       gameLogger.log('game:init', '新游戏开始', { hasSave: false },
         initBefore, gameLogger.captureState(getState));
-      handleFetchEventChoice(s.currentDay, 0);
+      // 如果英雄已选好，直接播早晨动画（结束后 onComplete 调 handleFetchEventChoice）
+      if (s.heroId) {
+        initOverlayShownRef.current = true;
+        setPhaseOverlay({ phase: 'morning', day: s.currentDay });
+      }
+      // 否则等 heroId change watcher 触发
     }
   }, []);
+
+  // 英雄选择完成后触发 Day 1 早晨过渡动画
+  const heroId = store.heroId;
+  useEffect(() => {
+    if (heroId && !store.hasSave && !initOverlayShownRef.current) {
+      initOverlayShownRef.current = true;
+      setPhaseOverlay({ phase: 'morning', day: 1 });
+    }
+  }, [heroId, store.hasSave]);
 
   // 阶段流检测：shop 阶段但无商品时触发 fetch
   useEffect(() => {
@@ -1347,7 +1473,7 @@ export default function GamePage() {
 
     // 捕获卡牌 DOM 位置
     const selector = fromWarehouse
-      ? `.ac-warehouse .ac-card:nth-child(${idx + 1}), .ac-warehouse-strip .ac-card:nth-child(${idx + 1})`
+      ? `.ac-warehouse-zone .ac-card:nth-child(${idx + 1})`
       : `.ac-hand-board__grid [data-index="${idx}"] .ac-card`;
     const cardEl = document.querySelector<HTMLElement>(selector);
     const rect = cardEl?.getBoundingClientRect();
@@ -1568,13 +1694,12 @@ export default function GamePage() {
               )}
 
               <div className="ac-left__spacer" />
-              <button
-                className={`ac-btn ac-btn--primary ac-btn--lg ${showWarehouse ? 'is-active' : ''}`}
-                onClick={() => setShowWarehouse(v => !v)}
-                style={{ width: '100%' }}
-              >
-                📦 {showWarehouse ? '商店' : '仓库'}
-              </button>
+              <AcWarehousePanel
+                cards={store.warehouseCards}
+                onCardClick={handleWarehouseCardClick}
+                onShopDrop={handleWarehouseShopDrop}
+                onHandDrop={handleWarehouseHandDrop}
+              />
             </div>
           )
         }
@@ -1627,7 +1752,75 @@ export default function GamePage() {
                 <div className="ac-center__shop-layout">
                   {/* ── 上半：商店/仓库 ──────────────────── */}
                   <div className="ac-center__shop-area">
-                  {store.phase === 'shop-choice' && !showWarehouse && (
+                  {/* ── 事件结果展示（奖励可点击领取，只留离开按钮）── */}
+                  {eventResult && (() => {
+                    const hasTangible = !!(eventResult.card || eventResult.goldAmount || eventResult.hpAmount || eventResult.infusedPreviewCard);
+                    return (
+                    <div className="ac-section ac-shop">
+                      <div className="ac-shop__title-row">
+                        <strong className="ac-shop__title-text">
+                          ✨ 事件结果
+                        </strong>
+                        <span className="ac-shop__hint" style={{ marginLeft: 8, flex: 1 }}>{eventResult.message}</span>
+                        <div className="ac-shop__spacer" />
+                        <button className="ac-btn ac-btn--secondary" onClick={handleEventResultLeave}>
+                          🚪 离开
+                        </button>
+                      </div>
+
+                      <div className="ac-shop__event-result">
+                        {/* 卡牌奖励（点击领取） */}
+                        {eventResult.card && !eventResult.infusedPreviewCard && (
+                          <div className={`ac-shop__item ${eventRewardClaimed ? 'is-claimed' : ''}`} onClick={!eventRewardClaimed ? handleClaimEventReward : undefined}>
+                            <div className="ac-shop__card ac-shop__card--result">
+                              {eventRewardClaimed ? (
+                                <div className="ac-shop__card ac-shop__card--empty" style={{ width: 'var(--card-width)', height: 'var(--card-height)' }} />
+                              ) : (
+                                <AcCardSlot card={eventResult.card} />
+                              )}
+                            </div>
+                            <span className="ac-shop__price">{eventRewardClaimed ? '已领取' : '🎁 点击领取'}</span>
+                          </div>
+                        )}
+
+                        {/* 金币奖励（点击领取；领取后消失，不占空位） */}
+                        {eventResult.goldAmount && !eventRewardClaimed && (
+                          <div className="ac-shop__item" onClick={handleClaimEventReward} style={{ cursor: 'pointer' }}>
+                            <div className="ac-shop__event-icon">🪙</div>
+                            <span className="ac-shop__event-value">+{eventResult.goldAmount}</span>
+                            <span className="ac-shop__price">点击领取</span>
+                          </div>
+                        )}
+
+                        {/* HP 恢复（点击领取；领取后消失，不占空位） */}
+                        {eventResult.hpAmount && !eventRewardClaimed && (
+                          <div className="ac-shop__item" onClick={handleClaimEventReward} style={{ cursor: 'pointer' }}>
+                            <div className="ac-shop__event-icon">💎</div>
+                            <span className="ac-shop__event-value">+{eventResult.hpAmount}</span>
+                            <span className="ac-shop__price">点击领取</span>
+                          </div>
+                        )}
+
+                        {/* ⭐ 星级灌注：不展示目标牌，点击后随机选一张升星（领取后消失） */}
+                        {eventResult.infusedPreviewCard && !eventRewardClaimed && (
+                          <div className="ac-shop__item" onClick={handleClaimEventReward} style={{ cursor: 'pointer' }}>
+                            <div className="ac-shop__event-icon">⭐</div>
+                            <span className="ac-shop__event-value">随机升星</span>
+                            <span className="ac-shop__price">点击升星</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 无实物奖励 → 不展示奖励区，仅提示 */}
+                      {!hasTangible && (
+                        <div className="ac-shop__event-result" style={{ justifyContent: 'center', padding: 'clamp(16px, 2vw, 32px)' }}>
+                          <span className="ac-shop__price" style={{ fontSize: 'var(--font-body)' }}>点击「离开」继续</span>
+                        </div>
+                      )}
+                    </div>
+                    );
+                  })()}
+                  {!eventResult && store.phase === 'shop-choice' && (
                     <AcShopPanel
                       items={[]}
                       gold={store.gold}
@@ -1644,7 +1837,7 @@ export default function GamePage() {
                       onRetryOptions={handleRetryShopOptions}
                     />
                   )}
-                  {store.phase === 'shop' && !showWarehouse && (
+                  {store.phase === 'shop' && (
                     <AcShopPanel
                       items={store.shopItems ?? []}
                       gold={store.gold}
@@ -1676,7 +1869,7 @@ export default function GamePage() {
                       }
                     />
                   )}
-                  {store.phase === 'preparation' && !showWarehouse && (
+                  {store.phase === 'preparation' && (
                     <AcShopPanel
                       items={store.shopItems ?? []}
                       gold={store.gold}
@@ -1692,39 +1885,6 @@ export default function GamePage() {
                       onSellFromHand={(handIdx) => handleSellWithAnim(handIdx, false)}
                       onSellFromWarehouse={(whIdx) => handleSellWithAnim(whIdx, true)}
                     />
-                  )}
-                  {(store.phase === 'shop' || store.phase === 'preparation') && showWarehouse && (
-                    <div
-                      className={`ac-section ac-warehouse-strip ${warehouseDragOver ? 'is-drag-over' : ''}`}
-                      onDragOver={handleWarehouseDragOver}
-                      onDragLeave={handleWarehouseDragLeave}
-                      onDrop={handleWarehouseDrop}
-                    >
-                      <div className="ac-section__title">
-                        📦 仓库 ({store.warehouseCards.length}/5)
-                        <span style={{ flex: 1 }} />
-                        <span className="ac-btn ac-btn--small" style={{ opacity: 0, pointerEvents: 'none' }}> </span>
-                      </div>
-                      <div className="ac-shop__items">
-                        {store.warehouseCards.map((card, i) => (
-                          <div key={`ws-${card.id}-${i}`} className="ac-shop__item">
-                            <div className="ac-shop__card" onClick={() => store.moveToHand(i)}>
-                              <AcCardSlot
-                                card={card}
-                                onDragStart={(e) => handleWarehouseCardDragStart(i, e)}
-                              />
-                            </div>
-                            <span className="ac-shop__price">&nbsp;</span>
-                          </div>
-                        ))}
-                        {Array.from({ length: 5 - store.warehouseCards.length }).map((_, i) => (
-                          <div key={`we-${i}`} className="ac-shop__item">
-                            <div className="ac-shop__card ac-shop__card--empty" />
-                            <span className="ac-shop__price">&nbsp;</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
                   )}
 
                 </div>
@@ -1743,13 +1903,6 @@ export default function GamePage() {
                     onWarehouseDrop={(whIdx, pos) => store.moveFromWarehouseToPosition(whIdx, pos)}
                   />
 
-                  {/* 选中卡牌后的操作栏 */}
-                  {store.selectedHandIdx !== null && (
-                    <div className="ac-card-actions">
-                      <button className="ac-btn" onClick={moveToWarehouse}>↓ 放下牌</button>
-                      <button className="ac-btn" onClick={safeHandleMerge}>✨ 合成</button>
-                    </div>
-                  )}
                   </div>
                 </div>
               </div>

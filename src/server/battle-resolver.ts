@@ -575,7 +575,7 @@ function triggerCard(
   // 当前方的流派状态（攻击方用己方加成）
   const syn = source === 'player' ? playerSynergies : opponentSynergies;
 
-  // 💥 聚能重击: 首轮伤害加成
+  // 💥 聚能重击: 首轮效果加成（治疗/护盾/DoT/攻击首次触发统一放大）
   if (!cs.hasTriggered) {
     if (isSynergyActive(syn, 'heavy-strike', 3)) {
       ev *= 3.0; // +200%（三倍），与 def 对齐

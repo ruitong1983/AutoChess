@@ -62,7 +62,8 @@
     letter-spacing: 0.06em;
     animation: pixel-result-flash 0.6s var(--pixel-step-4) 0.2s both;
 
-    .is-win & { color: var(--color-success); }
+    // 浅色毛玻璃底上用深翡翠保证可读（--color-success 薄荷在浅底对比不足）
+    .is-win & { color: var(--color-success-deep); }
     .is-lose & { color: var(--color-error); }
   }
 
@@ -81,8 +82,8 @@
     width: 100%;
     padding: clamp(16px, 1.2vw, 22px);
     border-radius: 16px;
-    background: rgba(0, 0, 0, 0.2);
-    backdrop-filter: blur(var(--glass-blur-light, 12px));
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--glass-blur-light));
     -webkit-backdrop-filter: blur(var(--glass-blur-light, 12px));
     animation: settlement-enter 0.35s var(--spring) 80ms both;
   }
@@ -101,7 +102,7 @@
 
   &__stat-label {
     font-size: clamp(0.75rem, 0.8vw, 0.9rem);
-    color: rgba(255, 255, 255, 0.6);
+    color: var(--color-text-dim);
     font-weight: 500;
   }
 
@@ -109,11 +110,11 @@
     font-family: var(--font-pixel-mono);
     font-size: clamp(0.9rem, 1vw, 1.1rem);
     font-weight: 400;
-    color: #fff;
+    color: var(--color-text);
     letter-spacing: 0.02em;
 
     &.is-damage { color: var(--color-error); }
-    &.is-heal   { color: var(--color-success); }
+    &.is-heal   { color: var(--color-success-deep); } /* 浅底深翡翠，保证可读 */
     &.is-shield { color: var(--color-battle-shield); }
   }
 
@@ -164,8 +165,8 @@
     animation: settlement-enter 0.35s var(--spring) 40ms both;
 
     &.is-up {
-      color: var(--color-success);
-      background: rgba(52, 211, 153, 0.1);
+      color: var(--color-success-deep); /* 浅底深翡翠，保证可读 */
+      background: rgba(52, 211, 153, 0.12);
     }
 
     &.is-down {

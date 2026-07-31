@@ -5,11 +5,14 @@
  * 这些函数驱动了战斗视觉反馈的星级差异化逻辑。
  */
 import { describe, it, expect } from 'vitest';
+import type { AcCard } from '../../types/card.js';
+import { AcSuit, AcRank } from '../../types/card.js';
 import {
   getWindUpThreshold,
   getPulseScale,
   getProjectileScale,
   getBatchKey,
+  getAnimatedCardImageUrl,
 } from './AcBattleAnimator.js';
 
 // ─── AcRank 常量（匹配 card.ts 中的定义）────────────
@@ -97,5 +100,42 @@ describe('getBatchKey', () => {
     expect(getBatchKey(0, 'player', 'attack')).toBe('player|0|attack');
     expect(getBatchKey(3, 'opponent', 'heal')).toBe('opponent|3|heal');
     expect(getBatchKey(8, 'player', 'shield')).toBe('player|8|shield');
+  });
+});
+
+// ─── getAnimatedCardImageUrl：战斗回放卡牌素材链 ─────────
+// 回放界面必须与全游戏统一使用"像素卡"素材（AcCardSlot 同一素材链）：
+//   pixel_ranked → pixel_unranked → hd_unranked → 文本
+// 回归点：星级卡在战斗回放里曾加载 HD 素材（选错素材族），
+// 修复后像素星级变体必须被优先选中。
+
+const STAR_CARD: AcCard = { id: 'c1', suit: AcSuit.SPADE, number: 10, rank: AcRank.SILVER };
+
+describe('getAnimatedCardImageUrl', () => {
+  it('uses pixel ranked card for a star-ranked card at fallback level 0', () => {
+    expect(getAnimatedCardImageUrl(STAR_CARD, 0))
+      .toBe('/assets/images/cards_extracted_ranked/10_spades_r2.png');
+  });
+
+  it('uses pixel unranked card at fallback level 1', () => {
+    expect(getAnimatedCardImageUrl(STAR_CARD, 1))
+      .toBe('/assets/images/cards_extracted/10_spades.png');
+  });
+
+  it('uses HD unranked card only as last-resort at fallback level 2', () => {
+    expect(getAnimatedCardImageUrl(STAR_CARD, 2))
+      .toBe('/assets/images/cards/10_spades.png');
+  });
+
+  it('maps J/Q/K/A numbers and plural suit names', () => {
+    const jackHeart: AcCard = { id: 'c2', suit: AcSuit.HEART, number: 11, rank: AcRank.GOLD };
+    expect(getAnimatedCardImageUrl(jackHeart, 0))
+      .toBe('/assets/images/cards_extracted_ranked/J_hearts_r4.png');
+  });
+
+  it('keeps the _r1 pixel variant for Iron (★) ranked cards', () => {
+    const iron: AcCard = { id: 'c3', suit: AcSuit.CLUB, number: 7, rank: AcRank.IRON };
+    expect(getAnimatedCardImageUrl(iron, 0))
+      .toBe('/assets/images/cards_extracted_ranked/7_clubs_r1.png');
   });
 });
