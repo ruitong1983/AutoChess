@@ -409,26 +409,24 @@ git commit -m "fix(synergy): ⑦♻️AceBreak CDR上限80%（原死Ace）；T2�
 
 - [ ] **Step 1: 新增失败测试**
 
-`src/server/battle-resolver.test.ts` 追加：
+`src/server/battle-resolver.test.ts` 追加（**v2 修正版**：原版用 ♠10★★★★ + 3张♦★★★★ 数学上不可通过 —— 对手 t=12 即被攻击(160，无盾双倍)+DoT(80) 击杀，两侧都只有 2 跳，Ace 侧永远无法 >15。改用 ♠14★★★★（CD=14 首攻 t=14）+ `e.time <= 27` 时间窗隔离首段 DoT（二次攻击 t=28 前），对手 9×♦2★★★★ 持续护盾保证存活到 t=27。有 Ace：Infinity → 13 跳；无 Ace：8s → 8 跳）：
 
 ```ts
 describe('流派集成 — 黑死病 💀 AceBreak DoT永不消退', () => {
-  it('AceBreak 时黑死病 DoT 永续（跳伤远超 8s）', () => {
-    // ♠10(★★★★) 攻击挂 DoT(dps=80)；对手 3张♦★★★★ 护盾充足，存活够久
-    // 有 Ace：Infinity → 跳到 dps 耗尽（>15 次跳伤）
-    // 无 Ace：8s → ≤8 次跳伤
-    const p: (AcCard | null)[] = [s(10, AcRank.RAINBOW), null, null, null, null, null, null, null, null];
+  it('AceBreak 时黑死病 DoT 永续（单段DoT跳伤 > 8s 上限）', () => {
+    const p: (AcCard | null)[] = [s(14, AcRank.RAINBOW), null, null, null, null, null, null, null, null];
     const o: (AcCard | null)[] = [
-      d(14, AcRank.RAINBOW), d(13, AcRank.RAINBOW), d(12, AcRank.RAINBOW),
-      null, null, null, null, null, null,
+      d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW),
+      d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW),
+      d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW), d(2, AcRank.RAINBOW),
     ];
     const withAce: SynergyState[] = [makeSynergy('black-death', 2, 4, true)];
     const withoutAce: SynergyState[] = [makeSynergy('black-death', 2, 4)];
     const r1 = resolveBattle(p, o, withAce);
     const r2 = resolveBattle(p, o, withoutAce);
-    const ticks1 = r1.events.filter(e => e.effectType === AcEffectType.DOT_TICK && e.source === 'player').length;
-    const ticks2 = r2.events.filter(e => e.effectType === AcEffectType.DOT_TICK && e.source === 'player').length;
-    assert.ok(ticks1 > 15, `Ace ticks ${ticks1} should exceed 15`);
+    const ticks1 = r1.events.filter(e => e.effectType === AcEffectType.DOT_TICK && e.source === 'player' && e.time <= 27).length;
+    const ticks2 = r2.events.filter(e => e.effectType === AcEffectType.DOT_TICK && e.source === 'player' && e.time <= 27).length;
+    assert.ok(ticks1 >= 11, `Ace ticks ${ticks1} should be >= 11`);
     assert.ok(ticks2 <= 8, `no-Ace ticks ${ticks2} should be <= 8`);
   });
 });
@@ -437,7 +435,7 @@ describe('流派集成 — 黑死病 💀 AceBreak DoT永不消退', () => {
 - [ ] **Step 2: 运行确认失败**
 
 Run: `npx tsx --test src/server/battle-resolver.test.ts`
-Expected: FAIL — `Ace ticks 8 should exceed 15`（修复前 AceBreak 无消费点，duration 恒 8）
+Expected: FAIL — `Ace ticks 8 should be >= 11`（修复前 AceBreak 无消费点，duration 恒 8）
 
 - [ ] **Step 3: 实现**
 
