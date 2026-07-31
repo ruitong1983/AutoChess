@@ -545,15 +545,17 @@ git commit -m "fix(synergy): ⑩💥T3 首轮伤害×3.0 对齐面板+200%（原
 
 - [ ] **Step 1: 新增失败测试**
 
-`src/server/battle-resolver.test.ts` 追加：
+`src/server/battle-resolver.test.ts` 追加（**v2 修正版**：原版玩家用 d(10,GOLD) 会因 T1/T2 同时激活得到开场盾 68 + 加成盾 59 = 127，s(14) 只削 72 破不了盾，眩晕永不触发。改用空棋盘，仅靠 T2 开场盾 68 被 72 击破）：
 
 ```ts
 describe('流派集成 — 不破金盾 ♦ AceBreak 眩晕', () => {
   it('AceBreak 击破护盾时眩晕攻击者（延迟其下次触发）', () => {
-    // 玩家 ♦10(★★★) 产生 40 盾；对手 ♠14(★★★★)+♠2 攻击破盾（t=14）
+    // 玩家无牌，仅靠金盾 T2 开场护盾(40+4*7=68)；♠2 每2s削1盾，t=14 时剩 62
+    // 对手 ♠14(★★★★) 击破护盾(t=14, 削72盾) → 反伤 + (有Ace)眩晕攻击者1.5s
+    // 数组顺序关键：♠14 在 ♠2 之前，破盾瞬间在 ♠2 被检查前眩晕
     // 无 Ace：♠2 在 t=14 正常触发
     // 有 Ace：破盾瞬间眩晕攻击者1.5s → ♠2 的 t=14 触发被跳过，延迟到 t=15.6
-    const p: (AcCard | null)[] = [d(10, AcRank.GOLD), null, null, null, null, null, null, null, null];
+    const p: (AcCard | null)[] = [null, null, null, null, null, null, null, null, null];
     const o: (AcCard | null)[] = [s(14, AcRank.RAINBOW), s(2), null, null, null, null, null, null, null];
     const withAce: SynergyState[] = [makeSynergy('diamond-bulwark', 3, 4, true)];
     const withoutAce: SynergyState[] = [makeSynergy('diamond-bulwark', 3, 4)];
