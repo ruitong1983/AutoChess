@@ -24,9 +24,9 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'heart-eternal', name: '永恒之心', icon: '♥',
     condition: { type: 'suit', suit: S.HEART, required: [2, 4, 6] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: (_s) => `治疗量 20% → 额外伤害` },
-      { tier: 2, required: 4, effectLabel: (_s) => `治疗量 35% → 额外伤害` },
-      { tier: 3, required: 6, effectLabel: (_s) => `治疗量 50% → 额外伤害` },
+      { tier: 1, required: 2, effectLabel: (s) => `治疗量+${(s * 6).toFixed(0)}%；20%治疗量→额外伤害` },
+      { tier: 2, required: 4, effectLabel: (s) => `治疗量+${(s * 6).toFixed(0)}%；35%治疗量→额外伤害；溢出治疗→护盾` },
+      { tier: 3, required: 6, effectLabel: (s) => `治疗量+${(s * 6).toFixed(0)}%；50%治疗量→额外伤害；每4s回复` },
     ],
     aceBreak: { suit: S.HEART, description: '治疗可暴击(1.5-3倍)' },
     tags: ['🏥回复', '🛡️持久', '大后期'],
@@ -84,7 +84,7 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'thorn-poison', name: '荆棘毒阵', icon: '☠️',
     condition: { type: 'two_suit', suits: [S.DIAMOND, S.CLUB], required: [2, 3, 4] },
     tiers: [
-      { tier: 1, required: 2, effectLabel: () => '受击挂1层DoT' },
+      { tier: 1, required: 2, effectLabel: () => '持盾时受击挂1层DoT' },
       { tier: 2, required: 3, effectLabel: (s) => `反伤DoT +${s}%` },
       { tier: 3, required: 4, effectLabel: () => '护盾击破时挂3层DoT' },
     ],

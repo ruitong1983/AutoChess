@@ -271,3 +271,27 @@ describe('calculateSynergies', () => {
     assert.equal(eternal, undefined);
   });
 });
+
+describe('calculateSynergies — def 标签同步', () => {
+  it('heart-eternal T1 标签含治疗量加成', () => {
+    const hand: (AcCard | null)[] = [
+      makeCard(AcSuit.HEART, 2), makeCard(AcSuit.HEART, 5),
+      null, null, null, null, null, null, null,
+    ];
+    const result = calculateSynergies(hand);
+    const eternal = result.find(s => s.id === 'heart-eternal')!;
+    // 2星 × 6% = 12%
+    assert.ok(eternal.tiers[0].effectLabel.includes('治疗量+12%'));
+  });
+
+  it('thorn-poison T1 标签含持盾条件', () => {
+    const hand: (AcCard | null)[] = [
+      makeCard(AcSuit.DIAMOND, 2), makeCard(AcSuit.DIAMOND, 3),
+      makeCard(AcSuit.CLUB, 2), makeCard(AcSuit.CLUB, 3),
+      null, null, null, null, null,
+    ];
+    const result = calculateSynergies(hand);
+    const tp = result.find(s => s.id === 'thorn-poison')!;
+    assert.ok(tp.tiers[0].effectLabel.includes('持盾时'));
+  });
+});
