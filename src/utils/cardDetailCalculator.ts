@@ -151,15 +151,20 @@ export function computeCardDetail(
   }
 
   const bonus = effectValue - baseValue;
-  const effectBreakdown = bonus > 0
-    ? `基础${baseValue} +流派${bonus}`
-    : `基础${baseValue}`;
+  // ♣ DoT: 引擎每秒跳伤为效果值 × 0.5（2026-07-31 总伤下调），展示同步
+  const isDot = effectType === AcEffectType.DOT;
+  const displayValue = isDot ? Math.max(1, Math.round(effectValue * 0.5)) : effectValue;
+  const displayBase = isDot ? Math.max(1, Math.round(baseValue * 0.5)) : baseValue;
+  const displayBonus = isDot ? Math.round(bonus * 0.5) : bonus;
+  const effectBreakdown = displayBonus > 0
+    ? `基础${displayBase} +流派${displayBonus}`
+    : `基础${displayBase}`;
 
   return {
     card,
     cardIndex,
     effectType,
-    effectValue,
+    effectValue: displayValue,
     baseValue,
     effectBreakdown,
     cd,
