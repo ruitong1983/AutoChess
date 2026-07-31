@@ -171,6 +171,16 @@ describe('流派集成 — 暗影刺杀 ♠', () => {
     const spadeAtks = result.events.filter(e => e.cardId === 'spade-6' && e.effectType === AcEffectType.ATTACK);
     assert.ok(spadeAtks.length > 15, `attack count ${spadeAtks.length} should exceed 15`);
   });
+
+  it('T2 概率 roll 不触发时保持基础攻击频率', () => {
+    // rng 恒 1 → 重置 roll 永不命中 → ♠6 CD=6s 基础频率（60s 内约 9-10 次）
+    const p: (AcCard | null)[] = [s(6), null, null, null, null, null, null, null, null];
+    const o: (AcCard | null)[] = [d(10), null, null, null, null, null, null, null, null];
+    const synergies: SynergyState[] = [makeSynergy('spade-assassin', 2, 6)];
+    const result = resolveBattle(p, o, synergies, undefined, undefined, procRng(1));
+    const spadeAtks = result.events.filter(e => e.cardId === 'spade-6' && e.effectType === AcEffectType.ATTACK);
+    assert.ok(spadeAtks.length <= 12, `no-proc attacks ${spadeAtks.length} should be <= 12`);
+  });
 });
 
 describe('流派集成 — 永恒之心 ♥', () => {
@@ -426,7 +436,7 @@ describe('流派集成 — 黑死病 💀 AceBreak DoT永不消退', () => {
 describe('流派集成 — 聚能重击 💥 T3 首轮伤害', () => {
   it('T3 首轮伤害 ×3.0（+200%）', () => {
     // ♠10(★★★) base=40；T3 首轮 ×3.0 = 120
-    // 当前代码 ×2.0 = 80 → 断言 120 会失败
+    // 原代码 ×2.0 = 80 → 断言 120 会失败
     const p: (AcCard | null)[] = [s(10, AcRank.GOLD), null, null, null, null, null, null, null, null];
     const o: (AcCard | null)[] = [d(10), null, null, null, null, null, null, null, null];
     const synergies: SynergyState[] = [makeSynergy('heavy-strike', 3, 4)];
@@ -450,6 +460,23 @@ describe('流派集成 — 不破金盾 ♦ AceBreak 眩晕', () => {
     const withoutAce: SynergyState[] = [makeSynergy('diamond-bulwark', 3, 4)];
     const r1 = resolveBattle(p, o, withAce);
     const r2 = resolveBattle(p, o, withoutAce);
+    const s2 = (r: typeof r1) => r.events.filter(e => e.cardId === 'spade-2' && e.effectType === AcEffectType.ATTACK);
+    const e1 = s2(r1);
+    const e2 = s2(r2);
+    assert.ok(e2.some(e => e.time === 14), 'no-Ace should trigger spade-2 at t=14');
+    assert.ok(!e1.some(e => e.time === 14), 'Ace stun should skip spade-2 at t=14');
+    assert.ok(e1.some(e => e.time >= 15.5 && e.time <= 15.8), 'spade-2 delayed to ~15.6');
+  });
+
+  it('对手侧: AceBreak 击破护盾时眩晕攻击者（玩家）', () => {
+    // 对手无牌，仅靠金盾 T2 开场护盾(68)；玩家 ♠14(★★★★) 于 t=14 击破对手盾
+    // (有对手Ace)眩晕玩家1.5s → 玩家 ♠2 的 t=14 触发被跳过，延迟到 t=15.6
+    const p: (AcCard | null)[] = [s(14, AcRank.RAINBOW), s(2), null, null, null, null, null, null, null];
+    const o: (AcCard | null)[] = [null, null, null, null, null, null, null, null, null];
+    const oppWithAce: SynergyState[] = [makeSynergy('diamond-bulwark', 3, 4, true)];
+    const oppWithoutAce: SynergyState[] = [makeSynergy('diamond-bulwark', 3, 4)];
+    const r1 = resolveBattle(p, o, [], undefined, oppWithAce);
+    const r2 = resolveBattle(p, o, [], undefined, oppWithoutAce);
     const s2 = (r: typeof r1) => r.events.filter(e => e.cardId === 'spade-2' && e.effectType === AcEffectType.ATTACK);
     const e1 = s2(r1);
     const e2 = s2(r2);
