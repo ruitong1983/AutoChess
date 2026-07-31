@@ -172,13 +172,12 @@ export function computeCardDetail(
     ? `基础${displayBase} +流派${displayBonus}`
     : `基础${displayBase}`;
 
-  // 💥 聚能重击: 首轮触发放大（10-14 号牌，T1 ×1.5 / T2 ×2.0 / T3 ×3.0，对齐引擎 triggerCard）
+  // 💥 聚能重击: 首轮触发放大（引擎 triggerCard 对激活重击流的所有牌生效，不分牌面数值；
+  // T1 ×1.5 / T2 ×2.0 / T3 ×3.0，标注跟随引擎如实展示）
   let heavyStrikeMultiplier: number | undefined;
-  if (card.number >= 10 && card.number <= 14) {
-    const hs = activeSynergies.find(s => s.id === 'heavy-strike');
-    if (hs && hs.activeTier >= 1) {
-      heavyStrikeMultiplier = hs.activeTier >= 3 ? 3 : hs.activeTier >= 2 ? 2 : 1.5;
-    }
+  const hs = activeSynergies.find(s => s.id === 'heavy-strike');
+  if (hs && hs.activeTier >= 1) {
+    heavyStrikeMultiplier = hs.activeTier >= 3 ? 3 : hs.activeTier >= 2 ? 2 : 1.5;
   }
 
   return {

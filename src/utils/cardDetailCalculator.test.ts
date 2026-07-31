@@ -78,11 +78,19 @@ describe('computeCardDetail — 聚能重击首击标注', () => {
     expect(computeCardDetail(cards, 0, [])!.heavyStrikeMultiplier).toBeUndefined();
   });
 
-  it('低数值牌(♥7) + 重击T1 → 无标注', () => {
+  it('低数值牌(♥7) + 重击T1 → 同样标注 ×1.5（引擎对所有牌首击生效）', () => {
     const cards: (AcCard | null)[] = [
       { id: 'h7', suit: AcSuit.HEART, number: 7, rank: AcRank.GOLD },
       null, null, null, null, null, null, null, null,
     ];
-    expect(computeCardDetail(cards, 0, hsSynergy(1, 2))!.heavyStrikeMultiplier).toBeUndefined();
+    expect(computeCardDetail(cards, 0, hsSynergy(1, 2))!.heavyStrikeMultiplier).toBe(1.5);
+  });
+
+  it('♠A(14) + 重击T3 → 边界牌同样 ×3', () => {
+    const cards: (AcCard | null)[] = [
+      { id: 'sa', suit: AcSuit.SPADE, number: 14, rank: AcRank.RAINBOW },
+      null, null, null, null, null, null, null, null,
+    ];
+    expect(computeCardDetail(cards, 0, hsSynergy(3, 6))!.heavyStrikeMultiplier).toBe(3);
   });
 });
