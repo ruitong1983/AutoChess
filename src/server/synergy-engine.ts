@@ -97,10 +97,10 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     condition: { type: 'two_suit', suits: [S.HEART, S.DIAMOND], required: [2, 3, 4] },
     tiers: [
       { tier: 1, required: 2, effectLabel: (_s) => 'HoT 65%→盾，每10盾 CD-1%(上限20%)' },
-      { tier: 2, required: 3, effectLabel: (_s) => '每跳额外+2盾，每10盾 CD-1%(上限40%)' },
+      { tier: 2, required: 3, effectLabel: (s) => `转化率+${(s * 2).toFixed(0)}%；每10盾 CD-1%(上限40%)` },
       { tier: 3, required: 4, effectLabel: (_s) => '每100吸收回12HP，每10盾 CD-1%(上限60%)' },
     ],
-    aceBreak: { suit: S.DIAMOND, description: '永久盾→循环成立' },
+    aceBreak: { suit: S.DIAMOND, description: 'CDR上限提升至80%' },
     tags: ['♻️永动机', 'Day8+发力'],
   },
   // ⑧ ♠♣ 黑死病

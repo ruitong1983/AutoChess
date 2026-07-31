@@ -377,3 +377,23 @@ describe('流派集成 — 孤注一掷 🎯', () => {
     assert.equal(result.winner, 'opponent', 'opponent with Ace center should still win');
   });
 });
+
+describe('流派集成 — 圣盾永动 ♻️ AceBreak CDR上限', () => {
+  it('AceBreak 使 CDR 上限提升（更多触发次数）', () => {
+    // 5张 ♦★★★★ → 开场即大额护盾，CDR 快速到上限
+    // AceBreak(cap 80) vs 无(cap 60)：Ace 侧卡牌触发显著更多
+    const p: (AcCard | null)[] = [
+      d(6, AcRank.RAINBOW), d(7, AcRank.RAINBOW), d(8, AcRank.RAINBOW),
+      d(9, AcRank.RAINBOW), d(10, AcRank.RAINBOW),
+      null, null, null, null,
+    ];
+    const o: (AcCard | null)[] = [s(2), null, null, null, null, null, null, null, null];
+    const withAce: SynergyState[] = [makeSynergy('sacred-cycle', 3, 40, true)];
+    const withoutAce: SynergyState[] = [makeSynergy('sacred-cycle', 3, 40)];
+    const r1 = resolveBattle(p, o, withAce);
+    const r2 = resolveBattle(p, o, withoutAce);
+    const shield1 = r1.events.filter(e => e.effectType === AcEffectType.SHIELD && e.source === 'player').length;
+    const shield2 = r2.events.filter(e => e.effectType === AcEffectType.SHIELD && e.source === 'player').length;
+    assert.ok(shield1 > shield2, `AceBreak shield triggers ${shield1} should exceed no-ace ${shield2}`);
+  });
+});

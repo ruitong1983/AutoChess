@@ -1080,7 +1080,8 @@ function applySacredCDR(
   if (newUnits <= prevUnits) return;
   const deltaUnits = newUnits - prevUnits;
   let cap: number;
-  if (isSynergyActive(synergies, 'sacred-cycle', 3)) cap = 60;
+  if (hasAceBreak(synergies, 'sacred-cycle')) cap = 80;
+  else if (isSynergyActive(synergies, 'sacred-cycle', 3)) cap = 60;
   else if (isSynergyActive(synergies, 'sacred-cycle', 2)) cap = 40;
   else cap = 20;
   const cappedDelta = Math.min(deltaUnits, cap - Math.min(cap, prevUnits));
