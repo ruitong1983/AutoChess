@@ -36,7 +36,7 @@ function groupBySynergyAndDay(rows: AcSnapshotRow[]): Map<string, Map<number, Ac
 
   for (const row of rows) {
     // player_id 格式: synergy-{template.id}-{winDay}-{botIndex}
-    // template.id 可能含连字符 (heart-eternal) 也可能不含 (resonance)
+    // template.id 均含连字符 (如 heart-eternal, all-in)
     // 所以最后 2 节总是 winDay 和 botIndex
     const parts = row.player_id.split('-');
     if (parts.length < 4) continue; // 最少: synergy-id-winDay-botIndex
@@ -79,7 +79,6 @@ const SYNERGY_NAMES: Record<string, { name: string; icon: string }> = {
   'black-death': { name: '黑死病', icon: '💀' },
   'swift-rush': { name: '疾风快攻', icon: '⚡' },
   'heavy-strike': { name: '聚能重击', icon: '💥' },
-  'resonance': { name: '同频共振', icon: '🧲' },
   'all-in': { name: '孤注一掷', icon: '🎯' },
 };
 

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 修复流派系统 12 处 P0 死机制/误导/数值虚标，保持 12 套流派骨架、断点与条件不变。
+**Goal:** 修复流派系统 12 处 P0 死机制/误导/数值虚标（⑪🧲同频共振 已移除，现存 11 套）。
 
 **Architecture:** 战斗行为改动集中在 `src/server/battle-resolver.ts`（纯函数模拟器），流派面板文案改动集中在 `src/server/synergy-engine.ts`（`SYNERGY_DEFINITIONS` 的 `effectLabel` / `aceBreak.description`）。每处行为改动先用 `node:test` 写失败测试（复用现有 `makeSynergy` / `card` 辅助函数），再实现，最后跑平衡评估脚本 `scripts/evaluate-synergy-strength.ts` 复核强度基线。
 
@@ -15,7 +15,7 @@
 - 引擎必须保持**纯函数、零外部依赖**（不可在 battle-resolver 引入副作用/IO）。
 - 所有随机操作必须走注入的 `rng: Rng`（测试可注入确定性 rng）。
 - 类型安全：禁止 `any`；枚举 switch 必须 `default: assertNever(value)`。
-- 保持 12 套流派的 **id、condition、tiers.required、数量断点完全不变**，只允许改 `effectLabel` 文本、`aceBreak.description` 文本、以及战斗引擎中对应效果的**数值/触发逻辑**。
+- 保持 11 套流派的 **id、condition、tiers.required、数量断点完全不变**（⑪🧲同频共振 已移除），只允许改 `effectLabel` 文本、`aceBreak.description` 文本、以及战斗引擎中对应效果的**数值/触发逻辑**。
 - 中文文案沿用现有术语（治疗/护盾/攻击/DoT/CD/星/链）。
 - 每次提交只含当前任务的改动。
 
@@ -210,7 +210,7 @@ git commit -m "fix(synergy): ④♣T2 DoT持续+3s 替代无效的0.2%/星；Ace
 
 ---
 
-### Task 3: ⑪🧲 同频共振 T1 — 恢复触发强度加成
+### Task 3: ⑪🧲 同频共振 T1 — 恢复触发强度加成 ⛔ 已作废（v4：⑪ 整体移除）
 
 **Files:**
 - Modify: `src/server/battle-resolver.ts`（`CardState` 加字段、玩家/对手 init 标记、`triggerCard` 加成）

@@ -6,7 +6,8 @@ import assert from 'node:assert';
 import { AcSuit, AcRank } from '../types/card.js';
 import type { AcCard } from '../types/card.js';
 import { evaluateWindows } from './hand-evaluator.js';
-import { resolveBattle, calculateGolem } from './battle-resolver.js';
+import { resolveBattle, resolveMatchBattle, calculateGolem } from './battle-resolver.js';
+import { calculateSynergies } from './synergy-engine.js';
 import { AcEffectType } from '../types/card.js';
 import type { SynergyState } from '../types/synergy.js';
 import type { Rng } from './rng.js';
@@ -249,39 +250,6 @@ describe('流派集成 — 瘟疫之源 ♣ T2 DoT持续', () => {
   });
 });
 
-describe('流派集成 — 同频共振 🧲', () => {
-  it('T1 共享CD使相邻同数字牌同时触发', () => {
-    // 相邻两张同数牌（2♠, 2♥）→ 共享CD
-    const p: (AcCard | null)[] = [
-      s(2), h(2), null, null, null, null, null, null, null,
-    ];
-    const o: (AcCard | null)[] = [d(10), null, null, null, null, null, null, null, null];
-    const synergies: SynergyState[] = [makeSynergy('resonance', 1, 2)];
-    const result = resolveBattle(p, o, synergies);
-    // 两张牌平均CD = Math.round((2+2)/2) = 2s
-    // 战斗正常结束
-    assert.notEqual(result.winner, 'draw');
-    assert.ok(result.events.length >= 2);
-  });
-});
-
-describe('流派集成 — 同频共振 🧲 T1 触发强度', () => {
-  it('T1 链上牌触发强度 +2%/星', () => {
-    // 相邻两张 ♠5(★★★) → 链，总星数=8 → 强度 ×(1+8×0.02)=×1.16
-    // ♠5★★★ base=20 → ev = round(20×1.16) = 23
-    const p: (AcCard | null)[] = [
-      s(5, AcRank.GOLD), s(5, AcRank.GOLD), null, null, null, null, null, null, null,
-    ];
-    const o: (AcCard | null)[] = [d(10), null, null, null, null, null, null, null, null];
-    const synergies: SynergyState[] = [makeSynergy('resonance', 1, 8)];
-    const result = resolveBattle(p, o, synergies);
-    const atkEvents = result.events.filter(e => e.effectType === AcEffectType.ATTACK);
-    assert.ok(atkEvents.length > 0);
-    // 无加成：20；加成后：round(20×1.16)=23
-    assert.strictEqual(atkEvents[0].effectValue, 23);
-  });
-});
-
 // ─── 英雄被动 ──────────────────────────────────────────
 
 describe('英雄被动', () => {
@@ -497,5 +465,41 @@ describe('流派集成 — 嗜血狂战 ♠♥ 防守吸血', () => {
     const defendHeal = result.events.filter(e => e.cardId === 'synergy-bloodthirst-defend' && e.effectType === AcEffectType.HEAL);
     assert.ok(defendHeal.length > 0, 'should have defend heal events');
     assert.strictEqual(defendHeal[0].effectValue, 2);
+  });
+});
+
+// ─── resolveMatchBattle 真实游戏路径 ──────────────────────
+
+describe('resolveMatchBattle — 真实游戏路径（服务端计算双方流派）', () => {
+  it('all-in 充能生效：Ace 30s 内攻击次数多于无流派基线', () => {
+    // A(★★★) 在 pos4 + 6 张低值充能牌 → all-in T3（周围牌触发为 Ace 充能 -1s CD）
+    const p: (AcCard | null)[] = [
+      s(2), h(2), d(3), s(3),
+      s(14, AcRank.GOLD),
+      h(3), c(3), h(4), c(4),
+    ];
+    const syn = calculateSynergies(p);
+    assert.equal(syn.find(s => s.id === 'all-in')?.activeTier, 3, '前置：all-in 应激活 T3');
+    // 坦克对手（4× ♦★★★★）让战斗持续足够久
+    const o: (AcCard | null)[] = [
+      d(14, AcRank.RAINBOW), d(13, AcRank.RAINBOW), d(12, AcRank.RAINBOW),
+      d(11, AcRank.RAINBOW), null, null, null, null, null,
+    ];
+    const r = resolveMatchBattle(p, o, undefined, procRng(0.5));
+    const baseline = resolveBattle(p, o, undefined, undefined, undefined, procRng(0.5));
+    const aceAttacksIn30 = (battle: typeof r) => battle.events
+      .filter(e => e.source === 'player' && e.cardId === 'spade-14' && e.effectType === AcEffectType.ATTACK && e.time <= 30).length;
+    const withSyn = aceAttacksIn30(r);
+    const withoutSyn = aceAttacksIn30(baseline);
+    assert.ok(withSyn > withoutSyn,
+      `Ace 30s 内攻击次数应随流派提高: 带流派 ${withSyn} vs 无流派 ${withoutSyn}`);
+
+    // 对手侧：4× ♦★★★★ → diamond-bulwark T2 开场盾应生效
+    // （证明 resolveMatchBattle 同样传入 opponentSynergies，而非只传玩家侧）
+    const oppShieldWith = r.states[0]?.opponentShield ?? 0;
+    const oppShieldBaseline = baseline.states[0]?.opponentShield ?? 0;
+    assert.ok(oppShieldWith > 0,
+      `对手开场盾应 >0（diamond-bulwark 对手侧生效）: ${oppShieldWith}`);
+    assert.equal(oppShieldBaseline, 0, '基线（无流派）对手开场盾应为 0');
   });
 });

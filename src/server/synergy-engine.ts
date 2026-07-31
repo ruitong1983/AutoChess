@@ -7,6 +7,13 @@ import { AcSuit as S, AcRank } from '../types/card.js';
 import type { SynergyDef, SynergyCondition, SynergyState, SynergyTierState } from '../types/synergy.js';
 import type { AcCard } from '../types/card.js';
 
+// ─── 穷尽性检查 ────────────────────────────────
+
+/** 穷尽性检查：switch 全部分支覆盖后未达分支时抛错（配合 default 使用） */
+function assertNever(value: never): never {
+  throw new Error(`未处理的条件分支: ${JSON.stringify(value)}`);
+}
+
 // ─── 星级转数值 ────────────────────────────────
 
 export function rankToNumber(rank: number): number {
@@ -16,7 +23,7 @@ export function rankToNumber(rank: number): number {
   return 1;
 }
 
-// ─── 10 套流派定义 ─────────────────────────────
+// ─── 11 套流派定义 ─────────────────────────────
 
 export const SYNERGY_DEFINITIONS: SynergyDef[] = [
   // ① ♥ 永恒之心
@@ -137,17 +144,6 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     ],
     tags: ['💥一波流'],
   },
-  // ⑪ 🧲 同频共振
-  {
-    id: 'resonance', name: '同频共振', icon: '🧲',
-    condition: { type: 'resonance_chain', required: [1, 2, 3] },
-    tiers: [
-      { tier: 1, required: 1, effectLabel: (s) => `链上牌触发强度 +${s * 2}%` },
-      { tier: 2, required: 2, effectLabel: () => '50%概率触发另一链' },
-      { tier: 3, required: 3, effectLabel: () => '全部链同时触发' },
-    ],
-    tags: ['🧲共振'],
-  },
   // ⑫ 🎯 孤注一掷 — All-In 充能体系
   {
     id: 'all-in', name: '孤注一掷', icon: '🎯',
@@ -160,50 +156,6 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     tags: ['🎯聚焦', '🃏养C位'],
   },
 ];
-
-// ─── 同频共振辅助 ─────────────────────────────────
-
-interface ResonanceChain {
-  indices: number[];
-  number: number;
-}
-
-/** 查找相邻同数字链 */
-export function findResonanceChains(cards: (AcCard | null)[]): ResonanceChain[] {
-  const chains: ResonanceChain[] = [];
-  let currentChain: number[] | null = null;
-  let currentNumber = 0;
-
-  for (let i = 0; i < 8; i++) {
-    const a = cards[i];
-    const b = cards[i + 1];
-    if (a && b && a.number === b.number) {
-      if (currentChain && a.number === currentNumber) {
-        // 扩展到已有链
-        if (!currentChain.includes(i)) currentChain.push(i);
-        if (!currentChain.includes(i + 1)) currentChain.push(i + 1);
-      } else {
-        // 新链
-        if (currentChain && currentChain.length >= 2) {
-          chains.push({ indices: [...currentChain].sort(), number: currentNumber });
-        }
-        currentChain = [i, i + 1];
-        currentNumber = a.number;
-      }
-    } else {
-      if (currentChain && currentChain.length >= 2) {
-        chains.push({ indices: [...currentChain].sort(), number: currentNumber });
-      }
-      currentChain = null;
-      currentNumber = 0;
-    }
-  }
-  if (currentChain && currentChain.length >= 2) {
-    chains.push({ indices: [...currentChain].sort(), number: currentNumber });
-  }
-
-  return chains;
-}
 
 // ─── 孤注一掷辅助 ─────────────────────────────────
 
@@ -243,8 +195,8 @@ export function describeCondition(cond: SynergyCondition): string {
     case 'suit': return `场上${cond.suit}牌数量`;
     case 'two_suit': return `场上${cond.suits[0]}和${cond.suits[1]}各至少X张`;
     case 'number_range': return `场上数值${cond.range[0]}-${cond.range[1]}的牌数量`;
-    case 'resonance_chain': return `相邻同数字链数量`;
     case 'center_card': return `场上唯一A`;
+    default: assertNever(cond);
   }
 }
 
@@ -269,22 +221,17 @@ export function calculateSynergies(handCards: (AcCard | null)[]): SynergyState[]
       case 'number_range':
         matchingCards = cards.filter(c => c.number >= cond.range[0] && c.number <= cond.range[1]);
         break;
-      case 'resonance_chain':
-        matchingCards = cards; // all cards potentially in chains
-        break;
       case 'center_card':
         // 使用 handCards[4] 直接取中心格，而非从 compacted cards 按索引过滤
         // 因为当中心格前有空位时，compacted 数组索引 4 不是真正的中心格
         matchingCards = handCards[4] ? [handCards[4] as AcCard] : [];
         break;
+      default: assertNever(cond);
     }
 
     // 计算每次符合条件的牌的数量
     let perSuitCount: number | [number, number];
-    let chainCount = 0;
     let allInTier = 0;
-    // 缓存共振链结果（避免多次调用 findResonanceChains）
-    let resonanceChains: ResonanceChain[] | null = null;
 
     switch (cond.type) {
       case 'two_suit':
@@ -294,11 +241,6 @@ export function calculateSynergies(handCards: (AcCard | null)[]): SynergyState[]
           perSuitCount = [count0, count1];
         }
         break;
-      case 'resonance_chain':
-        resonanceChains = findResonanceChains(handCards);
-        chainCount = resonanceChains.length;
-        perSuitCount = chainCount;
-        break;
       case 'center_card':
         allInTier = checkAllInCondition(handCards);
         perSuitCount = allInTier;
@@ -307,24 +249,14 @@ export function calculateSynergies(handCards: (AcCard | null)[]): SynergyState[]
         perSuitCount = matchingCards.length;
     }
 
-    if ((cond.type === 'resonance_chain' && chainCount === 0) ||
-        (cond.type === 'center_card' && allInTier === 0) ||
-        (cond.type !== 'resonance_chain' && cond.type !== 'center_card' && matchingCards.length === 0)) {
+    if ((cond.type === 'center_card' && allInTier === 0) ||
+        (cond.type !== 'center_card' && matchingCards.length === 0)) {
       continue;
     }
 
     // 计算总星数（仅条件范围内）
     let totalStars: number;
-    if (cond.type === 'resonance_chain') {
-      // 链上牌的总星数（使用已缓存的 resonanceChains）
-      const chains = resonanceChains ?? findResonanceChains(handCards);
-      const chainIndices = new Set(chains.flatMap(ch => ch.indices));
-      totalStars = 0;
-      for (const idx of chainIndices) {
-        const c = handCards[idx];
-        if (c) totalStars += rankToNumber(c.rank);
-      }
-    } else if (cond.type === 'center_card') {
+    if (cond.type === 'center_card') {
       const aceOnBoard = cards.find(c => c.number === 14);
       totalStars = aceOnBoard ? rankToNumber(aceOnBoard.rank) : 0;
     } else {
@@ -342,8 +274,6 @@ export function calculateSynergies(handCards: (AcCard | null)[]): SynergyState[]
       if (cond.type === 'two_suit') {
         const [c0, c1] = perSuitCount as [number, number];
         current = Math.min(c0, c1);
-      } else if (cond.type === 'resonance_chain') {
-        current = chainCount;
       } else if (cond.type === 'center_card') {
         current = allInTier;
       } else {
@@ -377,7 +307,6 @@ export function calculateSynergies(handCards: (AcCard | null)[]): SynergyState[]
     const highestRequired = def.tiers[def.tiers.length - 1].required;
     const totalCount: number = cond.type === 'two_suit'
       ? Math.max(...(perSuitCount as [number, number]))
-      : cond.type === 'resonance_chain' ? chainCount
       : cond.type === 'center_card' ? allInTier
       : matchingCards.length;
     const completionRate = totalCount / highestRequired;

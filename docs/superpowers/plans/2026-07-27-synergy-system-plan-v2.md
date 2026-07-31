@@ -4,6 +4,9 @@
 >
 > **Base:** feat/shop-rank-alignment 分支
 > **Target:** master branch, 创建 feat/synergy-v2 新分支
+>
+> **⚠️ 变更记录（2026-07-31 · v3）：** 本计划中的「牌型挂钩 / HandRankHook」部分已**实现后移除**——`evaluateHandRankBonuses()`、`activeHandRankBonuses`、`hasHandRankBonus`、`handRankHooks` 已全部删除，流派只保留层阶基础效果。本计划保留作为历史参考。
+> **⚠️ 变更记录（2026-07-31 · v4）：** ⑪🧲同频共振（Step 4.1-4.3 共振实现）已整体移除，现存 11 套流派。本计划保留作为历史参考。
 
 **Goal:** Integrate hand rank evaluation into synergy system as "HandRankHooks", remove overflow system, add 2 new position-based synergies, update UI.
 

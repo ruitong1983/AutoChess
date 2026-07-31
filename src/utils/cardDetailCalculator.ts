@@ -5,9 +5,9 @@
  * 计算该牌的流派贡献、位置信息、最终效果值。
  */
 import type { AcCard } from '../types/card.js';
-import { getEffectType, AcEffectType } from '../types/card.js';
+import { AcSuit, getEffectType, AcEffectType } from '../types/card.js';
 import type { SynergyState } from '../types/synergy.js';
-import { findResonanceChains, checkAllInCondition } from '../server/synergy-engine.js';
+import { checkAllInCondition } from '../server/synergy-engine.js';
 
 // ─── 公开类型 ──────────────────────────────────────────
 
@@ -22,14 +22,11 @@ export interface CardSynergyContribution {
   activeTier: number;
   totalStars: number;
   contributes: boolean;
-  activeHooks: string[];
 }
 
 /** 棋盘位置信息 */
 export interface CardPositionInfo {
   index: number;
-  /** 是否在共振链中 */
-  resonanceChain: { chainId: number; indices: number[]; number: number } | null;
   /** 孤注一掷等级 */
   allInTier: number;
   isAllInCenter: boolean;
@@ -69,35 +66,40 @@ export function computeCardDetail(
   const cd = card.number;
 
   // 预计算位置信息（缓存，避免在循环中重复调用）
-  const chains = findResonanceChains(cards);
-  const chainMatch = chains.find(ch => ch.indices.includes(cardIndex));
   const allInTier = checkAllInCondition(cards);
-  const isAllInCenter = cardIndex === 4 && allInTier > 0;
+  const isAllInCenter = card.number === 14 && allInTier > 0;
 
   // 流派贡献
   const synergyContributions: CardSynergyContribution[] = [];
 
   for (const s of activeSynergies) {
-    // 检查此牌是否计入该流派（结构化匹配 SynergyState 的 conditionLabel）
+    // 检查此牌是否计入该流派（使用 ID 结构化匹配，不依赖中文文本）
     let contributes = false;
     const suit = card.suit;
     const number = card.number;
 
-    if (s.id === 'resonance') {
-      contributes = chainMatch !== null;
-    } else if (s.id === 'all-in') {
+    if (s.id === 'all-in') {
       contributes = isAllInCenter;
-    } else if (s.conditionLabel.includes('各至少')) {
-      // 双色流派：检查花色是否匹配
-      contributes = s.conditionLabel.includes(suit);
-    } else if (s.conditionLabel.includes('数值')) {
-      // 数值流派：从 synergy id 反推范围（也可从 tiers 推断）
-      if (s.id === 'swift-rush') contributes = number >= 2 && number <= 6;
-      else if (s.id === 'heavy-strike') contributes = number >= 10 && number <= 14;
-    } else if (s.id === 'heart-eternal' || s.id === 'spade-assassin' ||
-               s.id === 'diamond-bulwark' || s.id === 'plague-source') {
-      // 纯色流派：conditionLabel 含花色 emoji
-      contributes = s.conditionLabel.includes(suit);
+    } else if (s.id === 'swift-rush') {
+      contributes = number >= 2 && number <= 6;
+    } else if (s.id === 'heavy-strike') {
+      contributes = number >= 10 && number <= 14;
+    } else if (s.id === 'bloodthirst') {
+      contributes = suit === AcSuit.SPADE || suit === AcSuit.HEART;
+    } else if (s.id === 'thorn-poison') {
+      contributes = suit === AcSuit.DIAMOND || suit === AcSuit.CLUB;
+    } else if (s.id === 'sacred-cycle') {
+      contributes = suit === AcSuit.HEART || suit === AcSuit.DIAMOND;
+    } else if (s.id === 'black-death') {
+      contributes = suit === AcSuit.SPADE || suit === AcSuit.CLUB;
+    } else if (s.id === 'heart-eternal') {
+      contributes = suit === AcSuit.HEART;
+    } else if (s.id === 'spade-assassin') {
+      contributes = suit === AcSuit.SPADE;
+    } else if (s.id === 'diamond-bulwark') {
+      contributes = suit === AcSuit.DIAMOND;
+    } else if (s.id === 'plague-source') {
+      contributes = suit === AcSuit.CLUB;
     }
 
     if (contributes) {
@@ -112,21 +114,15 @@ export function computeCardDetail(
         activeTier: s.activeTier,
         totalStars: s.totalStars,
         contributes: true,
-        activeHooks: s.activeHandRankBonuses
-          .filter(h => h.isActive)
-          .map(h => h.description),
       });
     }
   }
 
   // 位置信息
   let positionInfo: CardPositionInfo | null = null;
-  if (chainMatch || isAllInCenter) {
+  if (isAllInCenter) {
     positionInfo = {
       index: cardIndex,
-      resonanceChain: chainMatch
-        ? { chainId: chainMatch.number, indices: chainMatch.indices, number: chainMatch.number }
-        : null,
       allInTier,
       isAllInCenter,
     };

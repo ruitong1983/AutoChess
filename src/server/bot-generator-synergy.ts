@@ -82,7 +82,7 @@ function getMaxSlots(day: number): number {
   return 5;
 }
 
-// ─── 12 流派模板定义 ───────────────────────────────────
+// ─── 11 流派模板定义 ───────────────────────────────────
 //
 // 每个模板定义 9 张主力牌 + 3 张候补牌。
 // finalRanks 是 [day10, day11, day12, day13, day14, day15] 对应的终态星级。
@@ -320,48 +320,11 @@ const SYNERGY_TEMPLATES: SynergyTemplate[] = [
   },
 
   // ══════════════════════════════════════════════════════
-  // ⑪ 🧲 同频共振 — 相邻同数链
+  // ⑫ 🎯 孤注一掷 — 场上有且只有一张A在中心格
   // ══════════════════════════════════════════════════════
-  // 核心是相邻位置放相同数字，按位置排列不走排序。
-  // 第 1 链: pos0-1 都是 5; 第 2 链: pos3-4 都是 8;
-  // 第 3 链: pos6-7 都是 11; 其余位置补填。
-  // ══════════════════════════════════════════════════════
-  {
-    id: 'resonance', name: '同频共振', icon: '🧲',
-    heroId: 'shopkeep',
-    cards: [
-      // pos0 chain 1 start: 5
-      { suit: AcSuit.HEART, number: 5,   finalRanks: [2, 2, 4, 4, 4, 8], enterDay: 1, isCore: true },
-      // pos1 chain 1 end: 5
-      { suit: AcSuit.SPADE, number: 5,   finalRanks: [2, 4, 4, 8, 8, 8], enterDay: 1, isCore: true },
-      // pos2 filler
-      { suit: AcSuit.HEART, number: 3,   finalRanks: [1, 2, 2, 4, 4, 4], enterDay: 1, isCore: false },
-      // pos3 chain 2 start: 8
-      { suit: AcSuit.DIAMOND, number: 8, finalRanks: [2, 4, 4, 8, 8, 8], enterDay: 2, isCore: true },
-      // pos4 chain 2 end: 8
-      { suit: AcSuit.CLUB, number: 8,    finalRanks: [1, 2, 4, 4, 8, 8], enterDay: 2, isCore: true },
-      // pos5 filler
-      { suit: AcSuit.SPADE, number: 2,   finalRanks: [1, 1, 2, 2, 4, 4], enterDay: 1, isCore: false },
-      // pos6 chain 3 start: 11
-      { suit: AcSuit.HEART, number: 11,  finalRanks: [2, 2, 4, 4, 8, 8], enterDay: 3, isCore: true },
-      // pos7 chain 3 end: 11
-      { suit: AcSuit.DIAMOND, number: 11, finalRanks: [1, 2, 2, 4, 4, 8], enterDay: 3, isCore: true },
-      // pos8 filler
-      { suit: AcSuit.CLUB, number: 7,    finalRanks: [1, 1, 1, 2, 2, 4], enterDay: 1, isCore: false },
-    ],
-    warehouseCards: [
-      { suit: AcSuit.DIAMOND, number: 4, finalRanks: [1, 1, 1, 2, 2, 2], enterDay: 1, isCore: false },
-      { suit: AcSuit.CLUB, number: 9,    finalRanks: [1, 1, 1, 1, 2, 2], enterDay: 1, isCore: false },
-    ],
-  },
-
-  // ══════════════════════════════════════════════════════
-  // ⑫ 🎯 孤注一掷 — 养 C 位（中心牌为王）
-  // ══════════════════════════════════════════════════════
-  // 中心牌 (pos4) 是 Ace, 周围放低数值牌。
-  // 王牌凸显: T3 需要 center >= max_other*2 AND > sum_others/2
-  // 我们让 center=14, 周围 8 张 ≤ 4，确保 T3。
-  // 较弱的配阵用 center=11/12/13, 周围稍微抬一点。
+  // 设计：场上唯一A在中心格(pos4)，周围低数值牌给A充能。
+  // Ace 起始 ★★ (T1) → ★★★ (T2) → ★★★★ (T3)，随星级提升充能范围扩大。
+  // 周围牌 2-5 低值高频，位于A两侧充能范围。
   // ══════════════════════════════════════════════════════
   {
     id: 'all-in', name: '孤注一掷', icon: '🎯',
@@ -406,7 +369,6 @@ const SYNERGY_BOT_NAMES: Record<string, string[]> = {
   'black-death': ['黑死喵', '死神降临', '瘟疫骑士', '黑死帝', '亡语使者', '绝望之影'],
   'swift-rush': ['疾风喵', '闪电侠', '迅捷斥候', '风一样', '急速狂飙', '光速小子'],
   'heavy-strike': ['重击喵', '一拳超人', '毁灭者', '泰山压顶', '核弹投手', '终结者'],
-  'resonance': ['共振喵', '同频战士', '音波大师', '和弦大师', '共鸣体', '节奏大师'],
   'all-in': ['孤注喵', '梭哈达人', '王牌聚焦', '中心点', '赌神喵', 'C位出道'],
 };
 

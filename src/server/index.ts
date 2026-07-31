@@ -10,7 +10,7 @@ import { fileURLToPath } from 'url';
 import { initSnapshotService, SnapshotService } from './snapshot-service.js';
 import authRouter from './auth.js';
 import { findMatch, findEloMatch } from './match-maker.js';
-import { resolveBattle } from './battle-resolver.js';
+import { resolveMatchBattle } from './battle-resolver.js';
 import { evaluateWindows } from './hand-evaluator.js';
 import { generateShop, getTodayOptions, generateShopByType, extractCard, fuseCards, recolorCard, repointCard, generateChoiceSlots, executeEvent } from './shop-generator.js';
 import { appendLog, logRouter } from './log-service.js';
@@ -63,10 +63,10 @@ app.post('/api/auto-chess/battle', (req, res) => {
     const battleRng = gameSeed !== undefined
       ? new SeededRandom(deriveSeed(gameSeed, CONTEXT_CODES.BATTLE, 0))
       : undefined;
-    const battleResult = resolveBattle(playerCards, opponentCards, undefined, {
+    const battleResult = resolveMatchBattle(playerCards, opponentCards, {
       playerHeroId: playerHeroId as HeroId,
       opponentHeroId: opponentHeroId as HeroId,
-    }, undefined, battleRng);
+    }, battleRng);
     const playerWindows = evaluateWindows(playerCards);
     const opponentWindows = evaluateWindows(opponentCards);
     res.json({

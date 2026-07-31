@@ -134,38 +134,6 @@ describe('calculateSynergies', () => {
     assert.equal('activeHandRankBonuses' in eternal, false, '牌型挂钩字段应已移除');
   });
 
-  it('resonance (同频共振) detects 1 chain from adjacent same-number cards', () => {
-    // pos3 and pos4 have same number → 1 chain
-    const hand: (AcCard | null)[] = [
-      makeCard(AcSuit.HEART, 2),
-      makeCard(AcSuit.SPADE, 5),
-      makeCard(AcSuit.DIAMOND, 7),
-      makeCard(AcSuit.CLUB, 3),
-      makeCard(AcSuit.HEART, 3),  // same number as pos3
-      null, null, null, null,
-    ];
-    const result = calculateSynergies(hand);
-    const resonance = result.find(s => s.id === 'resonance');
-    assert.ok(resonance, 'resonance should be active');
-    assert.equal(resonance!.activeTier, 1);
-  });
-
-  it('resonance detects 2 chains from two pairs of adjacent same-number', () => {
-    const hand: (AcCard | null)[] = [
-      makeCard(AcSuit.HEART, 2),
-      makeCard(AcSuit.SPADE, 2),  // chain 1: pos0-pos1
-      makeCard(AcSuit.DIAMOND, 7),
-      makeCard(AcSuit.CLUB, 5),
-      makeCard(AcSuit.HEART, 5),  // chain 2: pos3-pos4
-      makeCard(AcSuit.SPADE, 8),
-      null, null, null,
-    ];
-    const result = calculateSynergies(hand);
-    const resonance = result.find(s => s.id === 'resonance');
-    assert.ok(resonance, 'resonance should be active');
-    assert.equal(resonance!.activeTier, 2);
-  });
-
   it('all-in detects T1 with ★ Ace anywhere on board', () => {
     // Ace at pos0 (not center), ★ works now!
     const hand: (AcCard | null)[] = [

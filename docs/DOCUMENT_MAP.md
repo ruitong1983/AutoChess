@@ -2,7 +2,7 @@
 
 > **用途：** 每次代码变更后，对照此表检查受影响文档是否需要同步更新。
 > **原则：** 改代码前先查此表，改完代码后逐项同步。
-> **建立日期：** 2026-07-22 | **最后更新：** 2026-07-27（同步 v2 流派系统 + 测试/工具更新）
+> **建立日期：** 2026-07-22 | **最后更新：** 2026-07-31（⑪同频共振移除→11 套流派；真实战斗双流派生效修复）
 
 ---
 
@@ -21,13 +21,13 @@
 | 影响文档 | 说明 | 同步要点 |
 |---------|------|---------|
 | **`docs/design.md §一 卡牌系统`** | AcSuit/AcNumber/AcRank/AcCard/AcEffectType | 花色/数值/星级/效果类型变更时**必须同步** |
-| **`docs/design.md §二 流派系统（v2）`** | 流派条件类型（suit/two_suit/number_range/center_card） | 花色/数值类型变更时同步 |
+| **`docs/design.md §二 流派系统（v3）`** | 流派条件类型（suit/two_suit/number_range/center_card） | 花色/数值类型变更时同步 |
 
 ### `src/types/synergy.ts`
 
 | 影响文档 | 说明 | 同步要点 |
 |---------|------|---------|
-| **`docs/design.md §八 流派系统（v2）`** | SynergyDef/SynergyState/HandRankHook/12 流派定义 | 流派条件/层级/挂钩/AceBreak 变更时**必须同步** |
+| **`docs/design.md §八 流派系统（v2）`** | SynergyDef/SynergyState/11 流派定义 | 流派条件/层级/AceBreak 变更时**必须同步** |
 | `docs/superpowers/specs/*-synergy-system-design-v2.md` | v2 流派系统 SSOT | 流派效果公式/条件变更时**必须同步** |
 
 ### `src/types/golem.ts`
@@ -81,7 +81,7 @@
 
 | 影响文档 | 说明 | 同步要点 |
 |---------|------|---------|
-| **`docs/design.md §八 流派系统（v2）`** | calculateSynergies()/12 流派定义/牌型挂钩评估 | 流派条件/层级阈值/挂钩效果变更时**必须同步** |
+| **`docs/design.md §八 流派系统（v2）`** | calculateSynergies()/11 流派定义 | 流派条件/层级阈值变更时**必须同步** |
 | `docs/superpowers/specs/*-synergy-system-design-v2.md` | v2 流派系统 SSOT | 流派计算公式/AceBreak 逻辑变更时同步 |
 | `docs/superpowers/plans/*-synergy-system-plan-v2.md` | v2 实施计划 | 实施完成后更新计划状态 |
 
@@ -90,8 +90,9 @@
 | 影响文档 | 说明 | 同步要点 |
 |---------|------|---------|
 | **`docs/design.md §三 战斗系统`** | resolveBattle()/CD 循环/效果触发/DoT/护盾 | 战斗规则/衰减系数/结算流程变更时**必须同步** |
-| **`docs/design.md §八 流派系统（v2）`** | 12 流派在 triggerCard 中的挂钩实现/AceBreak | 流派效果/挂钩/AceBreak 实现变更时**必须同步** |
+| **`docs/design.md §八 流派系统（v2）`** | 11 流派在 triggerCard 中的基础效果实现/AceBreak | 流派效果/AceBreak 实现变更时**必须同步** |
 | `docs/superpowers/specs/*-battle-animation-design.md` | 战斗视觉规格 | 战斗时间线/事件结构影响动画规格时同步 |
+| **`docs/design.md §八 对战结算`** | resolveMatchBattle() 匹配战斗入口（服务端计算双方流派） | 对战流派生效逻辑变更时**必须同步** |
 
 ### `src/server/shop-generator.ts`
 
@@ -180,7 +181,7 @@
 
 | 影响文档 | 说明 | 同步要点 |
 |---------|------|---------|
-| `docs/design.md §一 卡牌系统` — §1.7 手牌容量 | 仓库 5 张上限 | 仓库容量/交互变更时同步 |
+| `docs/design.md §一 卡牌系统` — §1.7 手牌容量 | 仓库 3 张上限 | 仓库容量/交互变更时同步 |
 
 ### `ac-preview/AcHandPreview.tsx`
 

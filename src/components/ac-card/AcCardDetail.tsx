@@ -4,7 +4,7 @@
  * 右键卡牌时弹出，展示：
  * - 卡牌身份（花色 / 数值 / 星级 / 费用 / CD）
  * - 流派贡献（该牌计入哪些流派、进度、激活层阶）
- * - 位置信息（共振链、C位加成）
+ * - 位置信息（孤注一掷 C位加成）
  * - 效果值断
  */
 import { useEffect, useRef } from 'react';
@@ -110,13 +110,6 @@ export function AcCardDetail({ detail, x, y, onClose }: AcCardDetailProps) {
                 <span className="ac-card-detail__synergy-progress">
                   {s.current}/{s.required} ⭐{s.totalStars}
                 </span>
-                {s.activeHooks.length > 0 && (
-                  <span className="ac-card-detail__synergy-hooks">
-                    {s.activeHooks.map((h, i) => (
-                      <span key={i} className="ac-card-detail__hook-tag">✓ {h}</span>
-                    ))}
-                  </span>
-                )}
               </div>
             ))}
           </div>
@@ -128,11 +121,6 @@ export function AcCardDetail({ detail, x, y, onClose }: AcCardDetailProps) {
         <div className="ac-card-detail__section">
           <div className="ac-card-detail__section-title">📍 棋盘 [{cardIndex}]</div>
           <div className="ac-card-detail__position">
-            {positionInfo.resonanceChain && (
-              <div className="ac-card-detail__position-item">
-                🧲 同频共振链 [{positionInfo.resonanceChain.indices.join('][')}]
-              </div>
-            )}
             {positionInfo.isAllInCenter && (
               <div className="ac-card-detail__position-item">
                 🎯 孤注一掷 T{positionInfo.allInTier}

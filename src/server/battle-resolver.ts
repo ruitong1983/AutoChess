@@ -11,7 +11,7 @@ import type { AcCard, HeroId } from '../types/card.js';
 import { AcSuit, getEffectType, AcEffectType } from '../types/card.js';
 import type { BattleResult, BattleEvent, HeroBattleState, StateSnapshot, DotStack, HotStack } from '../types/golem.js';
 import type { SynergyState } from '../types/synergy.js';
-import { findResonanceChains, getAllInPerSide } from './synergy-engine.js';
+import { getAllInPerSide, calculateSynergies } from './synergy-engine.js';
 import { SeededRandom, type Rng } from './rng.js';
 
 // ─── 常量 ────────────────────────────────────────────
@@ -69,14 +69,29 @@ interface CardState {
   hasTriggered?: boolean; // 用于 💥重击 首轮判定
   /** AceBreak 强制满穿标记 */
   hasAcePierce?: boolean;
-  /** ⑪🧲 同频共振: 是否在共振链上（T1 触发强度加成） */
-  inResonanceChain?: boolean;
 }
 
 /** 英雄猫猫被动上下文 */
 export interface BattleHeroContext {
   playerHeroId?: HeroId;
   opponentHeroId?: HeroId;
+}
+
+/**
+ * 匹配战斗入口：服务端计算双方流派并结算（真实游戏路径）
+ *
+ * 游戏内 `/api/auto-chess/battle` 走此入口，确保玩家与对手的流派加成
+ * 都传入战斗引擎（此前硬编码 undefined 导致所有流派在游戏中零生效）。
+ */
+export function resolveMatchBattle(
+  playerCards: (AcCard | null)[],
+  opponentCards: (AcCard | null)[],
+  heroContext?: BattleHeroContext,
+  rng?: Rng,
+): BattleResult {
+  const playerSynergies = calculateSynergies(playerCards);
+  const opponentSynergies = calculateSynergies(opponentCards);
+  return resolveBattle(playerCards, opponentCards, playerSynergies, heroContext, opponentSynergies, rng);
 }
 
 /**
@@ -153,30 +168,6 @@ export function resolveBattle(
     });
   }
 
-  // 同频共振 T1: 链上牌共享CD
-  if (isSynergyActive(playerSynergies, 'resonance', 1)) {
-    const chains = findResonanceChains(playerCards);
-    for (const chain of chains) {
-      const chainCards: CardState[] = [];
-      for (const idx of chain.indices) {
-        const card = playerCards[idx];
-        if (!card) continue;
-        const cs = playerCardsState.find(c => c.card.id === card.id);
-        if (cs) {
-          cs.inResonanceChain = true; // 标记链上牌
-          chainCards.push(cs);
-        }
-      }
-      if (chainCards.length >= 2) {
-        const total = chainCards.reduce((s, cs) => s + cs.nextTriggerTime, 0);
-        const avgCd = Math.round(total / chainCards.length);
-        for (const cs of chainCards) {
-          cs.nextTriggerTime = avgCd;
-        }
-      }
-    }
-  }
-
   // 2. 初始化对手卡牌状态（含流派加成 — 使用 opponentSynergies）
   const opponentCardsState: CardState[] = [];
   for (let i = 0; i < opponentCards.length; i++) {
@@ -229,30 +220,6 @@ export function resolveBattle(
       effectType: getEffectType(c.suit),
       baseEffectValue: baseVal,
     });
-  }
-
-  // 同频共振 T1: 链上牌共享CD (对手)
-  if (isSynergyActive(opponentSynergies, 'resonance', 1)) {
-    const chains = findResonanceChains(opponentCards);
-    for (const chain of chains) {
-      const chainCards: CardState[] = [];
-      for (const idx of chain.indices) {
-        const card = opponentCards[idx];
-        if (!card) continue;
-        const cs = opponentCardsState.find(c => c.card.id === card.id);
-        if (cs) {
-          cs.inResonanceChain = true; // 标记链上牌
-          chainCards.push(cs);
-        }
-      }
-      if (chainCards.length >= 2) {
-        const total = chainCards.reduce((s, cs) => s + cs.nextTriggerTime, 0);
-        const avgCd = Math.round(total / chainCards.length);
-        for (const cs of chainCards) {
-          cs.nextTriggerTime = avgCd;
-        }
-      }
-    }
   }
 
   // 4. 初始化英雄状态
@@ -488,47 +455,6 @@ export function resolveBattle(
           }
         }
 
-        // ⑪ 同频共振 T2: 50%概率触发另一链
-        if (isSynergyActive(playerSynergies, 'resonance', 2)) {
-          const chains = findResonanceChains(playerCards);
-          if (chains.length >= 2) {
-            const currentChain = chains.find(ch => ch.indices.includes(
-              playerCards.findIndex(c => c?.id === cs.card.id)
-            ));
-            if (currentChain) {
-              const crossChains = chains.filter(ch => ch !== currentChain);
-              for (const crossChain of crossChains) {
-                if (_rng.random() < 0.50) {
-                  for (const idx of crossChain.indices) {
-                    const crossCard = playerCards[idx];
-                    if (!crossCard) continue;
-                    const crossCs = playerCardsState.find(s => s.card.id === crossCard.id);
-                    if (crossCs) crossCs.nextTriggerTime = time;
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        // ⑪ 同频共振 T3: 全部链同时触发
-        if (isSynergyActive(playerSynergies, 'resonance', 3)) {
-          const chains = findResonanceChains(playerCards);
-          if (chains.length >= 1) {
-            const allChainIndices = new Set(chains.flatMap(ch => ch.indices));
-            const currentIdx = playerCards.findIndex(c => c?.id === cs.card.id);
-            if (currentIdx !== -1 && allChainIndices.has(currentIdx)) {
-              for (const idx of allChainIndices) {
-                if (idx === currentIdx) continue;
-                const chainCard = playerCards[idx];
-                if (!chainCard) continue;
-                const chainCs = playerCardsState.find(s => s.card.id === chainCard.id);
-                if (chainCs) chainCs.nextTriggerTime = time;
-              }
-            }
-          }
-        }
-
         pushState(time);
         if (checkDefeat(player, opponent, time, events)) {
           states.push(snap(time));
@@ -650,12 +576,6 @@ function triggerCard(
   let ev = cs.baseEffectValue;
   // 当前方的流派状态（攻击方用己方加成）
   const syn = source === 'player' ? playerSynergies : opponentSynergies;
-
-  // ⑪ 🧲 同频共振 T1: 链上牌触发强度 +2%/星
-  if (cs.inResonanceChain && isSynergyActive(syn, 'resonance', 1)) {
-    const stars = synergyStars(syn, 'resonance');
-    ev = Math.round(ev * (1 + stars * 0.02));
-  }
 
   // 💥 聚能重击: 首轮伤害加成
   if (!cs.hasTriggered) {
