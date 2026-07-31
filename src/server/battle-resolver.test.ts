@@ -255,6 +255,23 @@ describe('流派集成 — 同频共振 🧲', () => {
   });
 });
 
+describe('流派集成 — 同频共振 🧲 T1 触发强度', () => {
+  it('T1 链上牌触发强度 +2%/星', () => {
+    // 相邻两张 ♠5(★★★) → 链，总星数=8 → 强度 ×(1+8×0.02)=×1.16
+    // ♠5★★★ base=20 → ev = round(20×1.16) = 23
+    const p: (AcCard | null)[] = [
+      s(5, AcRank.GOLD), s(5, AcRank.GOLD), null, null, null, null, null, null, null,
+    ];
+    const o: (AcCard | null)[] = [d(10), null, null, null, null, null, null, null, null];
+    const synergies: SynergyState[] = [makeSynergy('resonance', 1, 8)];
+    const result = resolveBattle(p, o, synergies);
+    const atkEvents = result.events.filter(e => e.effectType === AcEffectType.ATTACK);
+    assert.ok(atkEvents.length > 0);
+    // 无加成：20；加成后：round(20×1.16)=23
+    assert.strictEqual(atkEvents[0].effectValue, 23);
+  });
+});
+
 // ─── 英雄被动 ──────────────────────────────────────────
 
 describe('英雄被动', () => {

@@ -142,7 +142,7 @@ export const SYNERGY_DEFINITIONS: SynergyDef[] = [
     id: 'resonance', name: '同频共振', icon: '🧲',
     condition: { type: 'resonance_chain', required: [1, 2, 3] },
     tiers: [
-      { tier: 1, required: 1, effectLabel: () => '链上牌共享CD' },
+      { tier: 1, required: 1, effectLabel: (s) => `链上牌触发强度 +${s * 2}%` },
       { tier: 2, required: 2, effectLabel: () => '50%概率触发另一链' },
       { tier: 3, required: 3, effectLabel: () => '全部链同时触发' },
     ],

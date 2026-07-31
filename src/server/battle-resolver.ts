@@ -69,6 +69,8 @@ interface CardState {
   hasTriggered?: boolean; // 用于 💥重击 首轮判定
   /** AceBreak 强制满穿标记 */
   hasAcePierce?: boolean;
+  /** ⑪🧲 同频共振: 是否在共振链上（T1 触发强度加成） */
+  inResonanceChain?: boolean;
 }
 
 /** 英雄猫猫被动上下文 */
@@ -160,7 +162,10 @@ export function resolveBattle(
         const card = playerCards[idx];
         if (!card) continue;
         const cs = playerCardsState.find(c => c.card.id === card.id);
-        if (cs) chainCards.push(cs);
+        if (cs) {
+          cs.inResonanceChain = true; // 标记链上牌
+          chainCards.push(cs);
+        }
       }
       if (chainCards.length >= 2) {
         const total = chainCards.reduce((s, cs) => s + cs.nextTriggerTime, 0);
@@ -235,7 +240,10 @@ export function resolveBattle(
         const card = opponentCards[idx];
         if (!card) continue;
         const cs = opponentCardsState.find(c => c.card.id === card.id);
-        if (cs) chainCards.push(cs);
+        if (cs) {
+          cs.inResonanceChain = true; // 标记链上牌
+          chainCards.push(cs);
+        }
       }
       if (chainCards.length >= 2) {
         const total = chainCards.reduce((s, cs) => s + cs.nextTriggerTime, 0);
@@ -642,6 +650,12 @@ function triggerCard(
   let ev = cs.baseEffectValue;
   // 当前方的流派状态（攻击方用己方加成）
   const syn = source === 'player' ? playerSynergies : opponentSynergies;
+
+  // ⑪ 🧲 同频共振 T1: 链上牌触发强度 +2%/星
+  if (cs.inResonanceChain && isSynergyActive(syn, 'resonance', 1)) {
+    const stars = synergyStars(syn, 'resonance');
+    ev = Math.round(ev * (1 + stars * 0.02));
+  }
 
   // 💥 聚能重击: 首轮伤害加成
   if (!cs.hasTriggered) {
