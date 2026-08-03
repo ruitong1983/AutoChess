@@ -16,7 +16,7 @@
 import { execSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -136,6 +136,7 @@ const report = {
     error: r.error ?? null,
   })),
 };
+mkdirSync(resolve(ROOT, 'dist'), { recursive: true });
 writeFileSync(resolve(ROOT, 'dist', 'verify-report.json'), JSON.stringify(report, null, 2));
 
 console.log(`\n   报告: dist/verify-report.json`);

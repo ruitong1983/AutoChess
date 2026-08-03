@@ -4,7 +4,7 @@
  * 购买卡牌时从商店位置飞向棋盘/仓库落点。
  * 使用 GSAP 抛物线弧 + 落点弹性 bounce + 金币飘字。
  */
-import { useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import gsap from 'gsap';
 import { calcArcY, calcArcScale } from '../utils/animation.js';
 
@@ -71,6 +71,14 @@ export function useCardFlyAnimation() {
       document.body.appendChild(containerRef.current);
     }
     return containerRef.current;
+  }, []);
+
+  // 组件卸载时移除浮动层容器，避免 DOM 泄漏
+  useEffect(() => () => {
+    if (containerRef.current) {
+      containerRef.current.remove();
+      containerRef.current = null;
+    }
   }, []);
 
   const flyCard = useCallback((

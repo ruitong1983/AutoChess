@@ -125,3 +125,109 @@ export async function waitForPhase(page: Page, phase: string, timeout = 15000) {
     { timeout },
   );
 }
+
+/** 选择英雄（新游戏强制流程）：等待选英雄界面并点击第一个英雄 */
+export async function selectHero(page: Page) {
+  await page.waitForSelector('.ac-hero-select', { timeout: 15000 });
+  // 3 个英雄卡，取第一个（Playwright strict 模式需要 .first()）
+  await page.locator('.ac-hero-select__card').first().click();
+}
+
+/**
+ * 选择一家「普通商店」（卖卡，非 萃取/融合/换色/换点 服务店）。
+ * 服务店没有商品可买，10 天流程优先普通店才能积累战斗力。
+ * 等待 shop-choice 选项加载 → 点选 → 进入 shop 阶段。
+ */
+export async function pickRegularShop(page: Page, timeout = 20000) {
+  await page.waitForSelector('.ac-shop__option-card--shop', { timeout });
+  const shops = page.locator('.ac-shop__option-card--shop');
+  const count = await shops.count();
+  for (let i = 0; i < count; i++) {
+    const name = await shops.nth(i).locator('.ac-shop__option-name').textContent();
+    if (name && !/萃取|融合|换色|换点/.test(name)) {
+      await shops.nth(i).click();
+      await waitForPhase(page, 'shop', 10000);
+      return;
+    }
+  }
+  // 极端情况：两个选项都是服务店 → 点第一个兜底
+  await shops.first().click();
+  await waitForPhase(page, 'shop', 10000);
+}
+
+/**
+ * 新游戏进入商店阶段（适配 英雄选择 + 多店型 流程）。
+ *
+ * 新用户（无存档/无英雄）进入 /game 后会：
+ *   1. 停在 AcHeroSelect（选英雄）
+ *   2. 早晨过渡动画结束后加载 3 混排选择（2 商店 + 1 事件）
+ *   3. 玩家选商店后才进入 shop 阶段
+ *
+ * 旧测试直接等 shop 阶段会超时，此函数走完整前置流程。
+ */
+export async function startGameToShop(page: Page, timeout = 20000) {
+  await selectHero(page);
+  // 选完英雄 → 早晨动画（3.5s）→ 事件/店选择加载完成（优先普通店）
+  await pickRegularShop(page, timeout);
+}
+
+// ─── 10 天核心流程辅助 ────────────────────────────────
+
+/** 购买商店里全部可买商品（每次商店 3 件，空槽自动跳过） */
+export async function buyAllShopCards(page: Page) {
+  for (let i = 0; i < 3; i++) {
+    const card = page.locator('.ac-shop__item').nth(i).locator('.ac-shop__card:not(.ac-shop__card--empty)');
+    if (await card.count()) {
+      await card.click();
+      await page.waitForTimeout(400); // 自动合成动画 + 防抖
+    }
+  }
+}
+
+/** 点击「离开」离店 → 等待 上午/下午/夜晚 过渡 overlay 消失 */
+export async function leaveShopAndWait(page: Page) {
+  await page.locator('button', { hasText: '离开' }).click();
+  await page.waitForSelector('.ac-phase-overlay', { state: 'detached', timeout: 15000 });
+}
+
+/** 把仓库里的牌全部部署上棋盘（移不动的 no-op，安全） */
+export async function deployWarehouse(page: Page) {
+  const count = await page.locator('.ac-warehouse-zone__items .ac-card').count();
+  for (let i = 0; i < count; i++) {
+    await page.locator('.ac-warehouse-zone__items .ac-card').nth(0).click({ force: true });
+    await page.waitForTimeout(150);
+  }
+}
+
+/**
+ * 匹配对手 → 等待「结算面板」或「玩家出局」出现（回放实时播放 ≤60s）。
+ *
+ * 注意：玩家 HP 归零出局时（gameover）不会渲染结算面板（battlePhase 直接回 idle），
+ * 所以不能只等 settle —— 否则出局时会空等 90s。这里等两者其一，出局交给调用方判错。
+ */
+export async function matchAndSettle(page: Page) {
+  const matchBtn = page.locator('button', { hasText: '匹配对手' });
+  await matchBtn.waitFor({ state: 'visible', timeout: 5000 });
+  // 匹配按钮有 match-breathe 无限脉动动画 → force 点击
+  await matchBtn.click({ force: true });
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('.ac-battle-settlement');
+      const fn = (window as unknown as Record<string, unknown>).__debug_game_state as (() => Record<string, unknown>) | undefined;
+      return !!el || (fn && fn().phase === 'gameover');
+    },
+    { timeout: 90_000 },
+  );
+}
+
+/** 等待 currentDay 到达目标天 */
+export async function waitForDay(page: Page, day: number, timeout = 20000) {
+  await page.waitForFunction(
+    (d: number) => {
+      const fn = (window as unknown as Record<string, unknown>).__debug_game_state as (() => Record<string, unknown>) | undefined;
+      return fn && fn().currentDay === d;
+    },
+    day,
+    { timeout },
+  );
+}

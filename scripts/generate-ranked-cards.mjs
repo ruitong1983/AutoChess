@@ -9,7 +9,7 @@
  */
 
 import sharp from 'sharp';
-import { readdirSync, existsSync, mkdirSync, copyFileSync } from 'fs';
+import { readdirSync, existsSync, mkdirSync } from 'fs';
 import { join, extname } from 'path';
 
 // ─── 配置 ──────────────────────────────────────────────
@@ -58,6 +58,10 @@ const RANKS = [
   { value: 4, name: 'gold', label: '★★★' },
   { value: 8, name: 'rainbow', label: '★★★★' },
 ];
+
+// PNG 压缩选项：palette 量化到 256 色 + zlib 最大压缩
+// 132×172 小图量化后 RGB MAE≈1/255（视觉无损），体积约 -67%
+const PNG_OPTS = { compressionLevel: 9, palette: true, quality: 90 };
 
 // ─── SVG 边框 / 叠层生成器 ─────────────────────────────
 
@@ -227,7 +231,8 @@ async function generateRankVariant(srcPath, outPath, rank, cfg) {
   } = cfg;
 
   // 增量生成：已存在的文件跳过（仅输出目录无变化时）
-  if (existsSync(outPath)) {
+  // 传 --force 强制全部重新生成（修改压缩参数后需要）
+  if (existsSync(outPath) && !process.argv.includes('--force')) {
     return;
   }
 
@@ -237,16 +242,16 @@ async function generateRankVariant(srcPath, outPath, rank, cfg) {
     const svg = SVG_FN[rank](w, h);
     await sharp(srcPath)
       .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
-      .png()
+      .png(PNG_OPTS)
       .toFile(outPath);
     const rankLabel = RANKS.find(r => r.value === rank)?.label ?? '';
     console.log(`  ${rankLabel.padEnd(4)} → ${outPath}`);
     return;
   }
 
-  // ★ HD Iron: 直接复制原图（无边框）
+  // ★ HD Iron: 原图直接作为无边框变体（量化压缩输出，与其它星级同规格）
   if (rank === 1) {
-    copyFileSync(srcPath, outPath);
+    await sharp(srcPath).png(PNG_OPTS).toFile(outPath);
     console.log(`  ★ Iron          → ${outPath}`);
     return;
   }
@@ -272,7 +277,7 @@ async function generateRankVariant(srcPath, outPath, rank, cfg) {
     }
   }
 
-  await pipeline.png().toFile(outPath);
+  await pipeline.png(PNG_OPTS).toFile(outPath);
   const rankLabel = RANKS.find(r => r.value === rank)?.label ?? '';
   console.log(`  ${rankLabel.padEnd(4)} → ${outPath}`);
 }

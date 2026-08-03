@@ -5,6 +5,7 @@
  * 所有 fetch 调用集中于此，组件只调服务层函数。
  */
 import { AC_API_PATHS, AUTH_API_PATHS } from '../types/index.js';
+import { useAuthStore } from '../stores/useAuthStore.js';
 import type { ShopItem } from '../types/store.js';
 import type { AcSnapshot } from '../types/snapshot.js';
 import type { BattleResult } from '../types/golem.js';
@@ -31,9 +32,15 @@ async function request<T>(
   options?: RequestInit,
 ): Promise<T> {
   try {
+    // 自动携带登录令牌（受保护路由需要）；认证/公开路由传空头也无害
+    const token = useAuthStore.getState().token;
     const res = await fetch(path, {
-      headers: { 'Content-Type': 'application/json' },
       ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options?.headers ?? {}),
+      },
     });
 
     if (!res.ok) {
@@ -292,6 +299,7 @@ export function updateElo(data: UpdateEloRequest): Promise<UpdateEloResponse> {
 /** 整局结算 ELO 变更请求 */
 export interface CompleteGameRequest {
   playerId: string;
+  gameId: string;
   result: 'win' | 'loss';
   daysSurvived: number;
   totalWins: number;

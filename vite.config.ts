@@ -21,7 +21,7 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist/client',
-    sourcemap: true,
+    sourcemap: process.env.NODE_ENV === 'development' || !!process.env.CI,
     rollupOptions: {
       output: {
         manualChunks: {

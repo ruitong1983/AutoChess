@@ -9,12 +9,26 @@ import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
 import { AcUserDB } from './db/ac-db.js';
 import type { AcUserRow } from './db/ac-db.js';
+import { serverErrorMessage } from './errors.js';
 
 // ─── 配置 ─────────────────────────────────────────────
 
-const JWT_SECRET = process.env.JWT_SECRET || 'auto-chess-secret-change-in-production';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const JWT_SECRET = process.env.JWT_SECRET;
+
+if (!JWT_SECRET) {
+  if (IS_PRODUCTION) {
+    console.error('❌ [auth] JWT_SECRET 环境变量未设置，生产环境拒绝启动（必须配置强随机密钥）');
+    process.exit(1);
+  }
+  console.warn('⚠️ [auth] JWT_SECRET 未设置，使用开发默认密钥（仅限本地开发，请勿用于生产）');
+}
+
+/** 实际用于签名的密钥：生产必须有环境变量，开发回退到固定默认值 */
+const JWT_SECRET_KEY: string = JWT_SECRET ?? 'dev-only-insecure-secret';
+
 const JWT_EXPIRES_IN = '7d';
-const BCRYPT_ROUNDS = 10;
+const BCRYPT_ROUNDS = 12;
 
 // ─── 类型 ─────────────────────────────────────────────
 
@@ -45,7 +59,7 @@ export function authenticateToken(req: import('express').Request, res: import('e
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as JwtPayload;
+    const decoded = jwt.verify(token, JWT_SECRET_KEY) as JwtPayload;
     req.user = decoded;
     next();
   } catch {
@@ -88,14 +102,14 @@ router.post('/api/auth/register', (req, res) => {
     AcUserDB.create({ id: userId, username: trimmedUsername, passwordHash });
 
     // 签发 JWT
-    const token = jwt.sign({ userId, username: trimmedUsername } satisfies JwtPayload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+    const token = jwt.sign({ userId, username: trimmedUsername } satisfies JwtPayload, JWT_SECRET_KEY, { expiresIn: JWT_EXPIRES_IN });
 
     res.status(201).json({
       token,
       user: { id: userId, username: trimmedUsername, createdAt: Math.floor(Date.now() / 1000) },
     });
   } catch (e: unknown) {
-    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+    res.status(500).json({ error: serverErrorMessage(e) });
   }
 });
 
@@ -121,14 +135,14 @@ router.post('/api/auth/login', (req, res) => {
       return;
     }
 
-    const token = jwt.sign({ userId: user.id, username: user.username } satisfies JwtPayload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+    const token = jwt.sign({ userId: user.id, username: user.username } satisfies JwtPayload, JWT_SECRET_KEY, { expiresIn: JWT_EXPIRES_IN });
 
     res.json({
       token,
       user: { id: user.id, username: user.username, createdAt: user.created_at },
     });
   } catch (e: unknown) {
-    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+    res.status(500).json({ error: serverErrorMessage(e) });
   }
 });
 
@@ -143,7 +157,7 @@ router.get('/api/auth/me', authenticateToken, (req, res) => {
     }
     res.json({ id: user.id, username: user.username, createdAt: user.created_at });
   } catch (e: unknown) {
-    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+    res.status(500).json({ error: serverErrorMessage(e) });
   }
 });
 

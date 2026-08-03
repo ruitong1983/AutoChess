@@ -30,7 +30,9 @@ function isStraight(numbers: number[]): boolean {
   return false;
 }
 
-function countByNumber(cards: AcCard[]): Array<{ number: number; count: number; indices: number[] }> {
+type NumberCount = { number: number; count: number; indices: number[] };
+
+function countByNumber(cards: AcCard[]): NumberCount[] {
   const map = new Map<number, number[]>();
   for (let i = 0; i < cards.length; i++) {
     const arr = map.get(cards[i].number) ?? [];
@@ -44,22 +46,22 @@ function countByNumber(cards: AcCard[]): Array<{ number: number; count: number; 
 
 // ─── 关键牌索引辅助 ──────────────────────────────────
 
-function getPairIndices(cards: AcCard[]): number[] {
-  return countByNumber(cards).find(g => g.count === 2)?.indices ?? [];
+function getPairIndices(counts: NumberCount[]): number[] {
+  return counts.find(g => g.count === 2)?.indices ?? [];
 }
 
-function getTwoPairIndices(cards: AcCard[]): number[] {
-  return countByNumber(cards)
+function getTwoPairIndices(counts: NumberCount[]): number[] {
+  return counts
     .filter(g => g.count === 2)
     .flatMap(g => g.indices);
 }
 
-function getThreeOfAKindIndices(cards: AcCard[]): number[] {
-  return countByNumber(cards).find(g => g.count === 3)?.indices ?? [];
+function getThreeOfAKindIndices(counts: NumberCount[]): number[] {
+  return counts.find(g => g.count === 3)?.indices ?? [];
 }
 
-function getFourOfAKindIndices(cards: AcCard[]): number[] {
-  return countByNumber(cards).find(g => g.count === 4)?.indices ?? [];
+function getFourOfAKindIndices(counts: NumberCount[]): number[] {
+  return counts.find(g => g.count === 4)?.indices ?? [];
 }
 
 // ─── 溢出规则已移除（v2） ────────────────────────────
@@ -76,12 +78,11 @@ function isStraightFlush(cards: AcCard[]): boolean {
   return isSameSuit(cards) && isStraight(cards.map(c => c.number));
 }
 
-function isFourOfAKind(cards: AcCard[]): boolean {
-  return countByNumber(cards)[0].count === 4;
+function isFourOfAKind(counts: NumberCount[]): boolean {
+  return counts[0].count === 4;
 }
 
-function isFullHouse(cards: AcCard[]): boolean {
-  const counts = countByNumber(cards);
+function isFullHouse(counts: NumberCount[]): boolean {
   return counts[0].count === 3 && counts[1].count === 2;
 }
 
@@ -93,17 +94,16 @@ function isStraightFn(cards: AcCard[]): boolean {
   return isStraight(cards.map(c => c.number));
 }
 
-function isThreeOfAKind(cards: AcCard[]): boolean {
-  return countByNumber(cards)[0].count === 3;
+function isThreeOfAKind(counts: NumberCount[]): boolean {
+  return counts[0].count === 3;
 }
 
-function isTwoPair(cards: AcCard[]): boolean {
-  const counts = countByNumber(cards);
+function isTwoPair(counts: NumberCount[]): boolean {
   return counts[0].count === 2 && counts[1].count === 2;
 }
 
-function isOnePair(cards: AcCard[]): boolean {
-  return countByNumber(cards)[0].count === 2;
+function isOnePair(counts: NumberCount[]): boolean {
+  return counts[0].count === 2;
 }
 
 // ─── 公开 API ────────────────────────────────────────
@@ -116,6 +116,9 @@ export function evaluateHand(cards: AcCard[]): HandResult {
   if (cards.length !== 5) {
     throw new Error(`evaluateHand requires exactly 5 cards, got ${cards.length}`);
   }
+
+  // 只构建一次点数统计，供后续牌型判定复用
+  const counts = countByNumber(cards);
 
   if (isRoyalFlush(cards)) {
     return {
@@ -131,14 +134,14 @@ export function evaluateHand(cards: AcCard[]): HandResult {
       keyCardIndices: [0, 1, 2, 3, 4],
     };
   }
-  if (isFourOfAKind(cards)) {
+  if (isFourOfAKind(counts)) {
     return {
       handType: AcHandType.FOUR_OF_A_KIND,
       multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.FOUR_OF_A_KIND],
-      keyCardIndices: getFourOfAKindIndices(cards),
+      keyCardIndices: getFourOfAKindIndices(counts),
     };
   }
-  if (isFullHouse(cards)) {
+  if (isFullHouse(counts)) {
     return {
       handType: AcHandType.FULL_HOUSE,
       multiplier: HAND_TYPE_MULTIPLIERS[AcHandType.FULL_HOUSE],
@@ -161,28 +164,28 @@ export function evaluateHand(cards: AcCard[]): HandResult {
       keyCardIndices: [0, 1, 2, 3, 4],
     };
   }
-  if (isThreeOfAKind(cards)) {
+  if (isThreeOfAKind(counts)) {
     const handType = AcHandType.THREE_OF_A_KIND;
     return {
       handType,
       multiplier: HAND_TYPE_MULTIPLIERS[handType],
-      keyCardIndices: getThreeOfAKindIndices(cards),
+      keyCardIndices: getThreeOfAKindIndices(counts),
     };
   }
-  if (isTwoPair(cards)) {
+  if (isTwoPair(counts)) {
     const handType = AcHandType.TWO_PAIR;
     return {
       handType,
       multiplier: HAND_TYPE_MULTIPLIERS[handType],
-      keyCardIndices: getTwoPairIndices(cards),
+      keyCardIndices: getTwoPairIndices(counts),
     };
   }
-  if (isOnePair(cards)) {
+  if (isOnePair(counts)) {
     const handType = AcHandType.ONE_PAIR;
     return {
       handType,
       multiplier: HAND_TYPE_MULTIPLIERS[handType],
-      keyCardIndices: getPairIndices(cards),
+      keyCardIndices: getPairIndices(counts),
     };
   }
 

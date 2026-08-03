@@ -48,7 +48,33 @@ import { HEROES } from '../config/heroes.js';
 import '../styles/game.scss';
 
 export default function GamePage() {
-  const store = useAutoChessStore();
+  // 精准订阅：每个字段独立 selector，避免任意 store 变更都触发整棵页面树重渲染
+  const phase = useAutoChessStore(s => s.phase);
+  const eventsRemaining = useAutoChessStore(s => s.eventsRemaining);
+  const heroId = useAutoChessStore(s => s.heroId);
+  const hasSave = useAutoChessStore(s => s.hasSave);
+  const handCards = useAutoChessStore(s => s.handCards);
+  const opponent = useAutoChessStore(s => s.opponent);
+  const shopType = useAutoChessStore(s => s.shopType);
+  const selectedHandIdx = useAutoChessStore(s => s.selectedHandIdx);
+  const battleWinner = useAutoChessStore(s => s.battleWinner);
+  const isVictory = useAutoChessStore(s => s.isVictory);
+  const currentDay = useAutoChessStore(s => s.currentDay);
+  const toast = useAutoChessStore(s => s.toast);
+  const battlePlayerHp = useAutoChessStore(s => s.battlePlayerHp);
+  const battleOpponentHp = useAutoChessStore(s => s.battleOpponentHp);
+  const totalWins = useAutoChessStore(s => s.totalWins);
+  const playerRank = useAutoChessStore(s => s.playerRank);
+  const gold = useAutoChessStore(s => s.gold);
+  const playerHp = useAutoChessStore(s => s.playerHp);
+  const activeSynergies = useAutoChessStore(s => s.activeSynergies);
+  const warehouseCards = useAutoChessStore(s => s.warehouseCards);
+  const shopItems = useAutoChessStore(s => s.shopItems);
+  const shopOptions = useAutoChessStore(s => s.shopOptions);
+  const eventChoice = useAutoChessStore(s => s.eventChoice);
+  const error = useAutoChessStore(s => s.error);
+  const loading = useAutoChessStore(s => s.loading);
+  const hasRefreshedToday = useAutoChessStore(s => s.hasRefreshedToday);
   const getState = useAutoChessStore.getState;
   const authUser = useAuthStore(s => s.user);
   const playerName = authUser?.username ?? '玩家';
@@ -173,14 +199,14 @@ export default function GamePage() {
     if (!gameEl) return;
 
     let theme = 'morning'; // default
-    if (store.phase === 'preparation' || battlePhase !== 'idle') {
+    if (phase === 'preparation' || battlePhase !== 'idle') {
       theme = 'night';
-    } else if (store.phase === 'shop-choice' || store.phase === 'shop') {
-      if (store.eventsRemaining === 1) theme = 'afternoon';
+    } else if (phase === 'shop-choice' || phase === 'shop') {
+      if (eventsRemaining === 1) theme = 'afternoon';
       else theme = 'morning';
     }
     gameEl.setAttribute('data-theme', theme);
-  }, [store.phase, store.eventsRemaining, battlePhase]);
+  }, [phase, eventsRemaining, battlePhase]);
 
   // ─── 初始化 ─────────────────────────────────────
 
@@ -694,7 +720,7 @@ export default function GamePage() {
       // 金币飘字
       spawnGoldFloat(window.innerWidth / 2, window.innerHeight / 2 - 60, 0, 'earn');
     });
-  }, [store, getState, getCardImageUrl]);
+  }, [getState, getCardImageUrl]);
 
   // 阶段切换时清理飞行卡牌
   useEffect(() => {
@@ -1264,13 +1290,12 @@ export default function GamePage() {
   }, []);
 
   // 英雄选择完成后触发 Day 1 早晨过渡动画
-  const heroId = store.heroId;
   useEffect(() => {
-    if (heroId && !store.hasSave && !initOverlayShownRef.current) {
+    if (heroId && !hasSave && !initOverlayShownRef.current) {
       initOverlayShownRef.current = true;
       setPhaseOverlay({ phase: 'morning', day: 1 });
     }
-  }, [heroId, store.hasSave]);
+  }, [heroId, hasSave]);
 
   // 阶段流检测：shop 阶段但无商品时触发 fetch
   useEffect(() => {
@@ -1278,7 +1303,7 @@ export default function GamePage() {
     if (s.phase === 'shop' && s.shopType !== null && s.shopItems === null) {
       handleSelectShop(s.shopType);
     }
-  }, [store.phase, store.shopType]);
+  }, [phase, shopType]);
 
   const handleStartBattle = useCallback(async () => {
     if (isTransitioningRef.current) return;
@@ -1360,6 +1385,7 @@ export default function GamePage() {
           // 整局通关结算 ELO（异步，不影响战斗回放流程）
           completeGame({
             playerId: pid,
+            gameId: String(getState().gameSeed),
             result: 'win',
             daysSurvived: getState().currentDay,
             totalWins: getState().totalWins,
@@ -1374,6 +1400,7 @@ export default function GamePage() {
           // 整局出局结算 ELO（异步）
           completeGame({
             playerId: pid,
+            gameId: String(getState().gameSeed),
             result: 'loss',
             daysSurvived: getState().currentDay,
             totalWins: getState().totalWins,
@@ -1420,12 +1447,12 @@ export default function GamePage() {
 
   /** 📊 计算双方逐卡统计（用于卡背展示） */
   const playerNonEmptyCards = useMemo(
-    () => store.handCards.filter((c): c is AcCard => c !== null),
-    [store.handCards],
+    () => handCards.filter((c): c is AcCard => c !== null),
+    [handCards],
   );
   const oppNonEmptyCards = useMemo(
-    () => store.opponent ? store.opponent.handCards.filter((c): c is AcCard => c !== null) : [],
-    [store.opponent],
+    () => opponent ? opponent.handCards.filter((c): c is AcCard => c !== null) : [],
+    [opponent],
   );
   const playerCardStats = useMemo(
     () => battleEvents ? computePerCardStats(battleEvents, playerNonEmptyCards, 'player') : [],
@@ -1589,13 +1616,13 @@ export default function GamePage() {
   // ─── 键盘快捷键 ───────────────────────────────────
 
   useKeyboardShortcuts({
-    onRefresh: !phaseOverlay && store.phase === 'shop' && battlePhase === 'idle' ? safeHandleRefresh : undefined,
-    onMatchOrBattle: !phaseOverlay && store.phase === 'preparation' && battlePhase === 'idle' ? safeHandleStartBattle : undefined,
-    onMerge: !phaseOverlay && store.selectedHandIdx !== null ? safeHandleMerge : undefined,
-    onMoveToWarehouse: !phaseOverlay && store.selectedHandIdx !== null ? moveToWarehouse : undefined,
-    onNextDay: !phaseOverlay && store.battleWinner && !store.isVictory && battlePhase !== 'replaying' ? safeHandleNextDay : undefined,
+    onRefresh: !phaseOverlay && phase === 'shop' && battlePhase === 'idle' ? safeHandleRefresh : undefined,
+    onMatchOrBattle: !phaseOverlay && phase === 'preparation' && battlePhase === 'idle' ? safeHandleStartBattle : undefined,
+    onMerge: !phaseOverlay && selectedHandIdx !== null ? safeHandleMerge : undefined,
+    onMoveToWarehouse: !phaseOverlay && selectedHandIdx !== null ? moveToWarehouse : undefined,
+    onNextDay: !phaseOverlay && battleWinner && !isVictory && battlePhase !== 'replaying' ? safeHandleNextDay : undefined,
     onSelectCard: !phaseOverlay ? (idx) => {
-      if (idx >= 0 && idx < getMaxSlots(store.currentDay) && store.handCards[idx] !== null) handleCardClick(idx);
+      if (idx >= 0 && idx < getMaxSlots(currentDay) && handCards[idx] !== null) handleCardClick(idx);
     } : undefined,
     onEscape: !phaseOverlay ? () => {
       getState().setSelectedHandIdx(null);
@@ -1605,15 +1632,15 @@ export default function GamePage() {
 
   // ─── Toast 自动消失 ────────────────────────────
   useEffect(() => {
-    if (!store.toast) return;
+    if (!toast) return;
     const id = setTimeout(() => getState().setToast(null), 2500);
     return () => clearTimeout(id);
-  }, [store.toast]);
+  }, [toast]);
 
   // ─── 渲染 ─────────────────────────────────────────
 
   // 新游戏且未选英雄 → 选英雄界面
-  if (!store.hasSave && !store.heroId) {
+  if (!hasSave && !heroId) {
     return <AcHeroSelect />;
   }
 
@@ -1621,7 +1648,7 @@ export default function GamePage() {
     <>
       <AcGameLayout
         leftPanel={
-          battlePhase === 'settle' && store.battleWinner ? (
+          battlePhase === 'settle' && battleWinner ? (
             <div className="ac-left__settle">
               {/* 🔍 战斗明细 / 🔄 回放 按钮 */}
               <div className="ac-left__settle-actions">
@@ -1641,15 +1668,15 @@ export default function GamePage() {
                 </button>
               </div>
               <AcBattleSettlement
-                winner={(store.battleWinner ?? 'player') as 'player' | 'opponent'}
+                winner={(battleWinner ?? 'player') as 'player' | 'opponent'}
                 events={battleEvents ?? []}
                 totalTime={totalBattleTime}
-                playerCards={store.handCards}
-                opponentCards={store.opponent?.handCards}
-                day={store.currentDay}
-                totalWins={store.totalWins}
-                isVictory={store.isVictory}
-                eloChange={store.playerRank}
+                playerCards={handCards}
+                opponentCards={opponent?.handCards}
+                day={currentDay}
+                totalWins={totalWins}
+                isVictory={isVictory}
+                eloChange={playerRank}
                 onNextDay={safeHandleNextDay}
                 onRestart={() => getState().resetGame()}
               />
@@ -1658,44 +1685,44 @@ export default function GamePage() {
             <div className="ac-left__inner">
               <div className="ac-left__topbar">
                 <AcTopBar
-                  day={store.currentDay}
-                  hp={store.playerHp}
-                  gold={store.gold}
-                  totalWins={store.totalWins}
-                  playerRank={store.playerRank ? {
-                    elo: store.playerRank.newElo,
-                    tier: store.playerRank.tier,
-                    level: store.playerRank.level,
+                  day={currentDay}
+                  hp={playerHp}
+                  gold={gold}
+                  totalWins={totalWins}
+                  playerRank={playerRank ? {
+                    elo: playerRank.newElo,
+                    tier: playerRank.tier,
+                    level: playerRank.level,
                   } : null}
                   onOpenLeaderboard={() => setShowLeaderboard(true)}
                 />
               </div>
 
               {/* 英雄头像区（与战斗回放面板位置一致） */}
-              {store.heroId && (
+              {heroId && (
                 <div className="ac-left__hero">
                   <img
                     className="ac-left__hero-icon"
-                    src={HEROES[store.heroId].imageUrl}
-                    alt={HEROES[store.heroId].name}
+                    src={HEROES[heroId].imageUrl}
+                    alt={HEROES[heroId].name}
                     draggable={false}
                     onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
                   />
                   <div className="ac-left__hero-info">
-                    <span className="ac-left__hero-name">{HEROES[store.heroId].name}</span>
-                    <span className="ac-left__hero-title">{HEROES[store.heroId].title}</span>
+                    <span className="ac-left__hero-name">{HEROES[heroId].name}</span>
+                    <span className="ac-left__hero-title">{HEROES[heroId].title}</span>
                   </div>
                 </div>
               )}
 
               {/* 流派面板 */}
               {battlePhase !== 'settle' && (
-                <AcSynergyPanel synergies={store.activeSynergies} />
+                <AcSynergyPanel synergies={activeSynergies} />
               )}
 
               <div className="ac-left__spacer" />
               <AcWarehousePanel
-                cards={store.warehouseCards}
+                cards={warehouseCards}
                 onCardClick={handleWarehouseCardClick}
                 onShopDrop={handleWarehouseShopDrop}
                 onHandDrop={handleWarehouseHandDrop}
@@ -1706,42 +1733,42 @@ export default function GamePage() {
         centerPanel={
           <>
             {/* ── VS 加载画面 ────────────────────────── */}
-            {battlePhase === 'loading' && store.opponent ? (
+            {battlePhase === 'loading' && opponent ? (
               <div className="ac-phase-wrap" key="phase-loading">
               <AcBattleLoading
                 playerName={playerName}
-                opponent={store.opponent}
-                playerHeroId={store.heroId}
+                opponent={opponent}
+                playerHeroId={heroId}
               />
               </div>
-            ) : battlePhase === 'replaying' && store.opponent ? (
+            ) : battlePhase === 'replaying' && opponent ? (
               /* ── 战斗回放动画 ────────────────────── */
               <div className="ac-phase-wrap" key={`phase-replaying-${replayKey}`}>
               <AcBattleAnimator
-                opponent={store.opponent}
-                playerCards={store.handCards}
+                opponent={opponent}
+                playerCards={handCards}
                 events={battleEvents!}
                 states={battleStates}
                 totalTime={totalBattleTime}
                 maxHp={300}
                 playerName={playerName}
-                playerHeroId={store.heroId}
+                playerHeroId={heroId}
                 onComplete={handleReplayComplete}
               />
               </div>
-            ) : battlePhase === 'settle' && store.opponent ? (
+            ) : battlePhase === 'settle' && opponent ? (
               /* ── 结算 — 展示对局阵容 ────────────── */
               <div className="ac-phase-wrap" key="phase-settle">
               <AcBattleField
-                opponent={store.opponent}
-                playerCards={store.handCards}
+                opponent={opponent}
+                playerCards={handCards}
                 selectedIdx={null}
                 onCardClick={() => {}}
-                playerHp={store.battlePlayerHp}
-                opponentHp={store.battleOpponentHp}
+                playerHp={battlePlayerHp}
+                opponentHp={battleOpponentHp}
                 maxHp={300}
                 playerName={playerName}
-                playerHeroId={store.heroId}
+                playerHeroId={heroId}
                 showCardBacks={showCardBacks}
                 playerCardStats={playerCardStats}
                 opponentCardStats={oppCardStats}
@@ -1820,15 +1847,15 @@ export default function GamePage() {
                     </div>
                     );
                   })()}
-                  {!eventResult && store.phase === 'shop-choice' && (
+                  {!eventResult && phase === 'shop-choice' && (
                     <AcShopPanel
                       items={[]}
-                      gold={store.gold}
+                      gold={gold}
                       shopType={null}
-                      shopOptions={store.shopOptions}
-                      eventChoice={store.eventChoice}
-                      shopError={store.error}
-                      eventsRemaining={store.eventsRemaining}
+                      shopOptions={shopOptions}
+                      eventChoice={eventChoice}
+                      shopError={error}
+                      eventsRemaining={eventsRemaining}
                       onSelectShop={handleSelectShop}
                       onSelectEvent={handleSelectEvent}
                       onBuy={() => {}}
@@ -1837,14 +1864,14 @@ export default function GamePage() {
                       onRetryOptions={handleRetryShopOptions}
                     />
                   )}
-                  {store.phase === 'shop' && (
+                  {phase === 'shop' && (
                     <AcShopPanel
-                      items={store.shopItems ?? []}
-                      gold={store.gold}
-                      shopType={store.shopType}
+                      items={shopItems ?? []}
+                      gold={gold}
+                      shopType={shopType}
                       shopOptions={null}
-                      eventsRemaining={store.eventsRemaining}
-                      hasRefreshedToday={store.hasRefreshedToday}
+                      eventsRemaining={eventsRemaining}
+                      hasRefreshedToday={hasRefreshedToday}
                       onSelectShop={handleSelectShop}
                       onBuy={(i) => handleBuyCard(i)}
                       onRefresh={safeHandleRefresh}
@@ -1852,8 +1879,8 @@ export default function GamePage() {
                       onSellFromHand={(handIdx) => handleSellWithAnim(handIdx, false)}
                       onSellFromWarehouse={(whIdx) => handleSellWithAnim(whIdx, true)}
                       // 萃取/融合/换色/换点
-                      handCards={store.handCards}
-                      warehouseCards={store.warehouseCards}
+                      handCards={handCards}
+                      warehouseCards={warehouseCards}
                       onExtract={handleExtract}
                       onFuse={handleFuse}
                       onRecolor={handleRecolor}
@@ -1861,22 +1888,22 @@ export default function GamePage() {
                       isTransforming={isTransforming}
                       resultCards={extractResult ?? fuseResult ?? recolorResult ?? repointResult ?? undefined}
                       onTakeResult={
-                        store.shopType === 'extract' ? handleTakeExtractResult
-                        : store.shopType === 'fuse' ? handleTakeFuseResult
-                        : store.shopType === 'recolor' ? handleTakeRecolorResult
-                        : store.shopType === 'repoint' ? handleTakeRepointResult
+                        shopType === 'extract' ? handleTakeExtractResult
+                        : shopType === 'fuse' ? handleTakeFuseResult
+                        : shopType === 'recolor' ? handleTakeRecolorResult
+                        : shopType === 'repoint' ? handleTakeRepointResult
                         : undefined
                       }
                     />
                   )}
-                  {store.phase === 'preparation' && (
+                  {phase === 'preparation' && (
                     <AcShopPanel
-                      items={store.shopItems ?? []}
-                      gold={store.gold}
-                      shopType={store.shopType}
+                      items={shopItems ?? []}
+                      gold={gold}
+                      shopType={shopType}
                       shopOptions={null}
-                      eventsRemaining={store.eventsRemaining}
-                      hasRefreshedToday={store.hasRefreshedToday}
+                      eventsRemaining={eventsRemaining}
+                      hasRefreshedToday={hasRefreshedToday}
                       onSelectShop={handleSelectShop}
                       onBuy={(i) => handleBuyCard(i)}
                       onRefresh={undefined}
@@ -1891,16 +1918,16 @@ export default function GamePage() {
 
                 <div className="ac-center__board-area">
                   <AcHandBoard
-                    cards={store.handCards}
-                    selectedIdx={store.selectedHandIdx}
-                    maxSlots={getMaxSlots(store.currentDay)}
+                    cards={handCards}
+                    selectedIdx={selectedHandIdx}
+                    maxSlots={getMaxSlots(currentDay)}
                     onCardClick={handleCardClick}
                     onCardDetail={handleCardDetail}
                     onCardDragStart={handleDragStart}
                     onCardDragOver={handleDragOver}
                     onCardDrop={handleDrop}
-                    onShopDrop={(shopIdx, pos) => store.buyCardToPosition(shopIdx, pos)}
-                    onWarehouseDrop={(whIdx, pos) => store.moveFromWarehouseToPosition(whIdx, pos)}
+                    onShopDrop={(shopIdx, pos) => getState().buyCardToPosition(shopIdx, pos)}
+                    onWarehouseDrop={(whIdx, pos) => getState().moveFromWarehouseToPosition(whIdx, pos)}
                   />
 
                   </div>
@@ -1961,19 +1988,19 @@ export default function GamePage() {
       )}
 
       {/* 错误 Toast 提示 */}
-      {store.error && (
-        <div className="ac-toast" onClick={() => getState().setError(null)}>{store.error}</div>
+      {error && (
+        <div className="ac-toast" onClick={() => getState().setError(null)}>{error}</div>
       )}
 
       {/* 成功 Toast 通知 */}
-      {store.toast && (
+      {toast && (
         <div className="ac-toast is-success" onClick={() => getState().setToast(null)}>
-          {store.toast}
+          {toast}
         </div>
       )}
 
       {/* Loading */}
-      {store.loading && (
+      {loading && (
         <div className="ac-loading">⏳</div>
       )}
 

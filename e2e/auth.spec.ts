@@ -4,7 +4,7 @@
  * 覆盖：注册、登录、登出、表单校验、受保护路由跳转。
  */
 import { test, expect } from '@playwright/test';
-import { testUser, registerViaUI, loginViaUI } from './helpers';
+import { testUser, registerViaUI, loginViaUI, startGameToShop } from './helpers';
 
 // ─── 注册 ─────────────────────────────────────────────
 
@@ -14,7 +14,8 @@ test.describe('注册流程', () => {
     await registerViaUI(page, user.username, user.password);
     // 登录成功后应在游戏页
     await expect(page).toHaveURL(/\/game/);
-    // 游戏页面应加载商店面板
+    // 新游戏流程：选英雄 → 选商店 → 进入 shop 阶段，商店面板加载
+    await startGameToShop(page);
     await expect(page.locator('.ac-shop')).toBeVisible({ timeout: 10000 });
   });
 

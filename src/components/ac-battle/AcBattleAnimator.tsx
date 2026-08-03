@@ -749,8 +749,6 @@ export function AcBattleAnimator({
   const pendingHitStopRef = useRef(0);
   /** 🎯 终结技慢放状态 */
   const slowMoRef = useRef<{ remaining: number; factor: number } | null>(null);
-  /** 🎯 强制渲染 tick（hit-stop 时仍触发渲染） */
-  const [tick, setTick] = useState(0);
 
   // ─── 🆕 头像区浮动数字集合（替代旧卡牌浮字 + HP 条跳伤）───
   const [heroFloats, setHeroFloats] = useState<HeroFloat[]>([]);
@@ -862,6 +860,8 @@ export function AcBattleAnimator({
   // ─── 🎯 终结技状态 ──────────────────────────
   const [killShotActive, setKillShotActive] = useState(false);
   const [killShotWinner, setKillShotWinner] = useState<'player' | 'opponent'>('player');
+  /** 终结技序号：每次触发 +1，用作横幅 key 重播动画（替代原每帧 tick 强制渲染） */
+  const [killShotSeq, setKillShotSeq] = useState(0);
 
   // ─── 居中补齐 9 槽 ────────────────────────────
   const oppMaxSlots = getMaxSlots(opponent.day);
@@ -1081,7 +1081,6 @@ export function AcBattleAnimator({
       const adjustedElapsed = rawElapsed - pauseTotalRef.current;
       const simTime = Math.min(Math.max(0, adjustedElapsed) / 1000, totalTime);
       setCurrentTime(simTime);
-      setTick(t => t + 1); // 强制渲染（用于 hit-stop 时的覆盖层动画）
 
       if (simTime < totalTime) {
         animRef.current = requestAnimationFrame(animate);
@@ -1099,7 +1098,7 @@ export function AcBattleAnimator({
         gsap.killTweensOf(battleContainerRef.current.querySelectorAll('*'));
       }
     };
-    // 排除 tick — tick 只用于强制渲染，不是依赖
+    // 动画循环通过 refs 读取最新值，无需全部列入依赖
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [totalTime, onComplete]);
 
@@ -1565,6 +1564,7 @@ export function AcBattleAnimator({
 
                     setKillShotActive(true);
                     setKillShotWinner(sourceSide);
+                    setKillShotSeq(seq => seq + 1);
 
                     // 慢动作
                     slowMoRef.current = { remaining: KILL_SLOWMO_DURATION, factor: KILL_SLOWMO_FACTOR };
@@ -1658,7 +1658,7 @@ export function AcBattleAnimator({
       {/* 🎯 终结技横幅 */}
       {killShotActive && (
         <div className="ac-kill-shot-banner">
-          <div className="ac-kill-shot-banner__text" key={tick}>
+          <div className="ac-kill-shot-banner__text" key={killShotSeq}>
             {killShotWinner === 'player' ? '⚡ 致命一击!' : '💀 被击杀!'}
           </div>
         </div>

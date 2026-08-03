@@ -56,15 +56,31 @@ export interface AcPlayerEloRow {
 
 const DB_PATH = process.env.DB_PATH || path.join(process.cwd(), 'data', 'auto-chess.db');
 
+let _db: DatabaseType | null = null;
+
 function getDb(): DatabaseType {
-  const dbDir = path.dirname(DB_PATH);
-  if (!fs.existsSync(dbDir)) {
-    fs.mkdirSync(dbDir, { recursive: true });
+  if (!_db) {
+    const dbDir = path.dirname(DB_PATH);
+    if (!fs.existsSync(dbDir)) {
+      fs.mkdirSync(dbDir, { recursive: true });
+    }
+    _db = new Database(DB_PATH);
+    _db.pragma('journal_mode = WAL');
+    _db.pragma('foreign_keys = ON');
   }
-  const db = new Database(DB_PATH);
-  db.pragma('journal_mode = WAL');
-  db.pragma('foreign_keys = ON');
-  return db;
+  return _db;
+}
+
+/**
+ * 显式关闭并重置进程级共享连接（测试/脚本收尾用）。
+ * 服务进程常驻运行时无需调用——连接在首次 getDb() 时惰性创建并全程复用，
+ * 避免每个 DB 操作都新建/关闭连接（better-sqlite3 同步 API，open/close 会阻塞事件循环）。
+ */
+export function closeDb(): void {
+  if (_db) {
+    _db.close();
+    _db = null;
+  }
 }
 
 // ─── 建表 ───────────────────────────────────────────
@@ -84,6 +100,7 @@ export function initAcTables(): void {
         created_at  INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
       );
       CREATE INDEX IF NOT EXISTS idx_ac_snapshots_day ON ac_snapshots(day, is_bot);
+      CREATE INDEX IF NOT EXISTS idx_ac_snapshots_player_day ON ac_snapshots(player_id, day);
 
       CREATE TABLE IF NOT EXISTS ac_users (
         id            TEXT PRIMARY KEY,
@@ -122,6 +139,18 @@ export function initAcTables(): void {
         updated_at  INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
       );
       CREATE INDEX IF NOT EXISTS idx_ac_player_elo_elo ON ac_player_elo(elo DESC);
+      CREATE INDEX IF NOT EXISTS idx_ac_player_elo_player_id ON ac_player_elo(player_id);
+
+      CREATE TABLE IF NOT EXISTS ac_elo_settlements (
+        game_id    TEXT PRIMARY KEY,
+        player_id  TEXT NOT NULL,
+        result     TEXT NOT NULL,
+        elo_delta  INTEGER NOT NULL DEFAULT 0,
+        old_elo    INTEGER NOT NULL DEFAULT 0,
+        new_elo    INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER))
+      );
+      CREATE INDEX IF NOT EXISTS idx_ac_elo_settlements_player ON ac_elo_settlements(player_id, created_at);
     `);
 
     // 迁移 v2: 新增 hero_id 列（如果不存在）
@@ -131,7 +160,7 @@ export function initAcTables(): void {
       // 列已存在，忽略
     }
   } finally {
-    db.close();
+    // 共享连接由 closeDb() 统一管理，不再逐调用关闭
   }
 }
 
@@ -162,7 +191,7 @@ export const AcSnapshotDB = {
         snapshot.heroId ?? null,
       );
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -178,7 +207,7 @@ export const AcSnapshotDB = {
         'SELECT * FROM ac_snapshots WHERE day = ? AND is_bot = 0 ORDER BY created_at DESC'
       ).all(day) as AcSnapshotRow[];
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -189,7 +218,7 @@ export const AcSnapshotDB = {
         'SELECT * FROM ac_snapshots WHERE day = ? AND is_bot = 1'
       ).all(day) as AcSnapshotRow[];
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -200,7 +229,7 @@ export const AcSnapshotDB = {
         'SELECT * FROM ac_snapshots WHERE day = ? ORDER BY is_bot ASC, created_at DESC'
       ).all(day) as AcSnapshotRow[];
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -211,7 +240,7 @@ export const AcSnapshotDB = {
         'SELECT * FROM ac_snapshots WHERE player_id = ? AND day = ?'
       ).get(playerId, day) as AcSnapshotRow | undefined;
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -220,7 +249,7 @@ export const AcSnapshotDB = {
     try {
       db.prepare('DELETE FROM ac_snapshots WHERE player_id = ?').run(playerId);
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -230,7 +259,7 @@ export const AcSnapshotDB = {
     try {
       db.prepare('DELETE FROM ac_snapshots WHERE is_bot = 1').run();
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -256,7 +285,7 @@ export const AcSnapshotDB = {
       });
       tx(snapshots);
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 };
@@ -283,7 +312,7 @@ export const AcBotPlayerDB = {
           seed = excluded.seed
       `).run(player.id, player.botName, player.seed);
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -292,7 +321,7 @@ export const AcBotPlayerDB = {
     try {
       return db.prepare('SELECT * FROM ac_bot_players ORDER BY created_at ASC').all() as AcBotPlayerRow[];
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -301,7 +330,7 @@ export const AcBotPlayerDB = {
     try {
       db.prepare('DELETE FROM ac_bot_players').run();
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 };
@@ -330,7 +359,7 @@ export const AcSaveDB = {
         JSON.stringify(save.handCards), JSON.stringify(save.warehouseCards),
       );
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -339,7 +368,7 @@ export const AcSaveDB = {
     try {
       return db.prepare('SELECT * FROM ac_saves WHERE player_id = ?').get(playerId) as AcSaveRow | undefined;
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -348,7 +377,7 @@ export const AcSaveDB = {
     try {
       db.prepare('DELETE FROM ac_saves WHERE player_id = ?').run(playerId);
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 };
@@ -377,7 +406,7 @@ export const AcPlayerEloDB = {
           updated_at = (cast(strftime('%s','now') as integer))
       `).run(row.playerId, row.elo, row.wins, row.losses, row.draws, row.streak, row.peakElo);
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -387,7 +416,7 @@ export const AcPlayerEloDB = {
     try {
       return db.prepare('SELECT * FROM ac_player_elo WHERE player_id = ?').get(playerId) as AcPlayerEloRow | undefined;
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -404,7 +433,7 @@ export const AcPlayerEloDB = {
         'SELECT * FROM ac_player_elo WHERE elo >= ? AND elo <= ? ORDER BY elo ASC'
       ).all(minElo, maxElo) as AcPlayerEloRow[];
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -420,7 +449,7 @@ export const AcPlayerEloDB = {
         LIMIT ?
       `).all(limit) as (AcPlayerEloRow & { username: string | null })[];
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -433,7 +462,7 @@ export const AcPlayerEloDB = {
       ).get(playerId) as { rank: number } | undefined;
       return row ? row.rank + 1 : null;
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -444,7 +473,7 @@ export const AcPlayerEloDB = {
       const row = db.prepare('SELECT COUNT(*) as count FROM ac_player_elo').get() as { count: number };
       return row.count;
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 };
@@ -459,7 +488,7 @@ export const AcUserDB = {
         'INSERT INTO ac_users (id, username, password_hash) VALUES (?, ?, ?)'
       ).run(user.id, user.username, user.passwordHash);
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -470,7 +499,7 @@ export const AcUserDB = {
         'SELECT * FROM ac_users WHERE username = ?'
       ).get(username) as AcUserRow | undefined;
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 
@@ -481,7 +510,61 @@ export const AcUserDB = {
         'SELECT * FROM ac_users WHERE id = ?'
       ).get(id) as AcUserRow | undefined;
     } finally {
-      db.close();
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
+    }
+  },
+};
+
+// ─── ELO 结算登记（幂等） ─────────────────────────────
+
+export interface AcEloSettlementRow {
+  game_id: string;
+  player_id: string;
+  result: string;
+  elo_delta: number;
+  old_elo: number;
+  new_elo: number;
+  created_at: number;
+}
+
+export const AcEloSettlementDB = {
+  /** 幂等登记：同 gameId 已存在时返回 applied=false（原子防重） */
+  record(row: {
+    gameId: string; playerId: string; result: string;
+    eloDelta: number; oldElo: number; newElo: number;
+  }): { applied: boolean } {
+    const db = getDb();
+    try {
+      const r = db.prepare(`
+        INSERT INTO ac_elo_settlements (game_id, player_id, result, elo_delta, old_elo, new_elo)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(game_id) DO NOTHING
+      `).run(row.gameId, row.playerId, row.result, row.eloDelta, row.oldElo, row.newElo);
+      return { applied: r.changes === 1 };
+    } finally {
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
+    }
+  },
+
+  get(gameId: string): AcEloSettlementRow | undefined {
+    const db = getDb();
+    try {
+      return db.prepare('SELECT * FROM ac_elo_settlements WHERE game_id = ?').get(gameId) as AcEloSettlementRow | undefined;
+    } finally {
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
+    }
+  },
+
+  /** 玩家最近一次结算时间（毫秒时间戳，无记录返回 0） */
+  lastSettledAt(playerId: string): number {
+    const db = getDb();
+    try {
+      const row = db.prepare(
+        'SELECT created_at FROM ac_elo_settlements WHERE player_id = ? ORDER BY created_at DESC LIMIT 1'
+      ).get(playerId) as { created_at: number } | undefined;
+      return row ? row.created_at * 1000 : 0;
+    } finally {
+      // 共享连接由 closeDb() 统一管理，不再逐调用关闭
     }
   },
 };
