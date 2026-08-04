@@ -7,7 +7,9 @@
 import { test, expect } from '@playwright/test';
 import {
   testUser, apiRegister, loginWithToken,
-  getGameState, waitForPhase,
+  getGameState, startGameToShop,
+  pickRegularShop, buyAllShopCards, leaveShopAndWait,
+  deployWarehouse, matchAndSettle, waitForDay,
 } from './helpers';
 
 // ─── 全局 Setup ──────────────────────────────────────
@@ -24,119 +26,87 @@ test.beforeAll(async ({ baseURL }) => {
 // ─── 游戏流程 ────────────────────────────────────────
 
 test.describe('游戏核心流程', () => {
-  test('完整一轮：商店→匹配→战斗→下一天', async ({ page }) => {
+  test('完整 10 天流程：商店→匹配→战斗→结算（胜/负/出局均为合法结局）', async ({ page }) => {
+    // 每场战斗回放实时播放（上限 60s），流程最长可达 10+ 分钟
+    test.setTimeout(18 * 60_000);
+
     // 注入 token 直接进入游戏
     await loginWithToken(page, token, { id: '1', username: creds.username });
     await page.goto('/game');
 
-    // 等待页面加载 → 应处于 shop 阶段
+    // 新游戏流程：选英雄(samurai) → 选普通店 → 进入 day1 上午 shop 阶段
+    await startGameToShop(page);
     await expect(page.locator('.ac-shop')).toBeVisible({ timeout: 10000 });
-    await waitForPhase(page, 'shop', 10000);
 
-    // ─── 阶段 1：商店 ───────────────────────────────
-    // 检查初始状态
+    // ─── Day 1 初始断言 ─────────────────────────────
     let state = await getGameState(page);
     expect(state.currentDay).toBe(1);
     expect(state.gold).toBe(30);
     expect(state.phase).toBe('shop');
+    // 多店型系统：每次商店 3 件商品
+    await expect(page.locator('.ac-shop__item .ac-shop__card')).toHaveCount(3, { timeout: 5000 });
 
-    // 商店应该有 5 个商品
-    const shopItems = page.locator('.ac-shop__item .ac-shop__card');
-    let itemCount = await shopItems.count();
-    expect(itemCount).toBe(5);
+    // ─── 10 天流程主循环 ────────────────────────────
+    // 目标：验证「每天 商店→备战→匹配→战斗→结算/出局」闭环不中断。
+    // 胜负不由测试控制：玩家可能 通关 / 存活过第 10 天 / 中途出局，
+    // 三种都是合法流程终点，只要闭环每一步正确执行即可。
+    let battles = 0;     // 完整跑完的对局数
+    let ended = false;   // 是否已到终局（通关 / 出局 / 过第 10 天）
 
-    // 购买第 1 张牌（点击卡片）
-    await shopItems.first().click();
-    await page.waitForTimeout(500);
-
-    // 查看状态：gold 应减少，手牌应增加
-    state = await getGameState(page);
-    const goldAfterBuy = state.gold;
-    expect(goldAfterBuy).toBeLessThan(30);
-
-    // ─── 阶段 1b：刷新商店 ──────────────────────────
-    const refreshBtn = page.locator('button', { hasText: '刷新' });
-    if (await refreshBtn.isVisible()) {
-      const gs = await getGameState(page);
-      if ((gs.gold) >= 2) {
-        await refreshBtn.click();
-        await page.waitForTimeout(500);
-      }
-    }
-
-    // 继续购买凑满 9 张手牌
-    for (let attempt = 0; attempt < 15; attempt++) {
-      const gs = await getGameState(page);
-      const handCount = (gs.handCards as unknown[]).filter(Boolean).length;
-      if (handCount >= 9) break;
-
-      const buyCards = page.locator('.ac-shop__item .ac-shop__card');
-      const count = await buyCards.count();
-      if (count === 0 || (gs.gold) < 1) break;
-
-      await buyCards.first().click();
-      await page.waitForTimeout(300);
-    }
-
-    // ─── 阶段 2：部署（尝试点击卡牌选中一次） ─────
-    state = await getGameState(page);
-    const handCards = state.handCards as unknown[];
-    const handCount = handCards.filter(Boolean).length;
-
-    if (handCount >= 2) {
-      // 找前两个非空卡槽点击交换
-      const filledSlots = handCards
-        .map((c: any, i: number) => ({ card: c, idx: i }))
-        .filter((x: any) => x.card);
-      if (filledSlots.length >= 2) {
-        await page.click(`[data-index="${filledSlots[0].idx}"]`);
-        await page.waitForTimeout(200);
-        await page.click(`[data-index="${filledSlots[1].idx}"]`);
-        await page.waitForTimeout(200);
-      }
-    }
-
-    // ─── 阶段 3：匹配对手 ──────────────────────────
-    // 检查是否满 9 张，显示匹配按钮
-    const matchBtn = page.locator('button', { hasText: '匹配对手' });
-    if (await matchBtn.isVisible({ timeout: 3000 })) {
-      await matchBtn.click();
-      await page.waitForTimeout(1000);
-
-      // 匹配后可能进入 battle 阶段
-      const phaseAfterMatch = (await getGameState(page)).phase;
-      if (phaseAfterMatch === 'battle') {
-        // ─── 阶段 4：战斗 ──────────────────────────
-        // 检查对手信息
-        await expect(page.locator('.ac-opponent-info')).toBeVisible({ timeout: 5000 });
-
-        // 点击开战
-        const battleBtn = page.locator('button', { hasText: '开战' });
-        await expect(battleBtn).toBeVisible({ timeout: 3000 });
-        await battleBtn.click();
-
-        // ─── 阶段 5：结果 ──────────────────────────
-        await waitForPhase(page, 'result', 15000);
-        await expect(page.locator('.ac-battle-result')).toBeVisible({ timeout: 5000 });
-
-        // ─── 阶段 6：下一天 ────────────────────────
-        const nextDayBtn = page.locator('.ac-battle-result__btn');
-        if (await nextDayBtn.isVisible({ timeout: 3000 })) {
-          await nextDayBtn.click();
-          await page.waitForTimeout(500);
-
-          state = await getGameState(page);
-          expect(state.currentDay).toBe(2);
-          expect(state.phase).toBe('shop');
+    for (let day = 1; day <= 10 && !ended; day++) {
+      await test.step(`第 ${day} 天`, async () => {
+        // ── 上午商店（day1 已在 shop 阶段；day2+ 处于 shop-choice，先选店）──
+        if (day > 1) {
+          await pickRegularShop(page);
         }
-      }
+        await buyAllShopCards(page);
+        // 合并消耗牌 / 新天解锁槽位都会腾出空位 → 仓库牌补位上棋盘
+        await deployWarehouse(page);
+
+        // ── 下午商店 ─────────────────────────────────
+        await leaveShopAndWait(page);   // → 下午 shop-choice
+        await pickRegularShop(page);
+        await buyAllShopCards(page);
+        await deployWarehouse(page);
+
+        // ── 备战：部署仓库 → 匹配战斗 ────────────────
+        await leaveShopAndWait(page);   // → preparation（夜晚）
+        await deployWarehouse(page);
+        await matchAndSettle(page);
+        battles++;
+
+        // ── 结果判定（三种合法结局）──────────────────
+        state = await getGameState(page);
+
+        // ① 出局：HP 归零，游戏正确进入 gameover（流程合法，不算失败）
+        if (state.phase === 'gameover') {
+          ended = true;
+          return;
+        }
+
+        // ② 通关：10 连胜
+        if (state.totalWins === 10) {
+          await expect(page.locator('.ac-battle-settlement')).toContainText('🏆');
+          ended = true;
+          return;
+        }
+
+        // ③ 正常结算 → 进入下一天
+        await page.locator('.ac-battle-settlement__btn').click({ force: true });
+        await waitForDay(page, day + 1);
+      });
     }
+
+    // ─── 流程验证断言 ────────────────────────────────
+    // 核心闭环至少完整跑通 1 场（商店→备战→匹配→结算/出局）；
+    // 期间任何阶段切换/按钮/结算若中断，上面的 helper 等待会抛错 → 测试失败
+    expect(battles).toBeGreaterThanOrEqual(1);
   });
 
   test('刷新商店消耗金币', async ({ page }) => {
     await loginWithToken(page, token, { id: '1', username: creds.username });
     await page.goto('/game');
-    await waitForPhase(page, 'shop', 10000);
+    await startGameToShop(page);
 
     const refreshBtn = page.locator('button', { hasText: '刷新' });
     await expect(refreshBtn).toBeVisible({ timeout: 5000 });
@@ -158,7 +128,7 @@ test.describe('游戏核心流程', () => {
     await page.goto('/game');
 
     // 先买两张牌
-    await waitForPhase(page, 'shop', 10000);
+    await startGameToShop(page);
     for (let i = 0; i < 2; i++) {
       const buyCard = page.locator('.ac-shop__item .ac-shop__card').first();
       if (await buyCard.isVisible({ timeout: 3000 })) {
@@ -209,7 +179,7 @@ test.describe('存档功能', () => {
 
     await loginWithToken(page, saveRes.token, saveRes.user);
     await page.goto('/game');
-    await waitForPhase(page, 'shop', 10000);
+    await startGameToShop(page);
 
     // 点保存按钮
     const saveBtn = page.locator('button', { hasText: '存档' });

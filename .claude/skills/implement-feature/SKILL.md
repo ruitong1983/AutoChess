@@ -335,6 +335,8 @@ npm run test:components
 - [ ] **Apple HIG**：新面板用毛玻璃（`--glass-bg` + `backdrop-filter`）
 - [ ] **Apple HIG**：动画用 `var(--spring)`，不用 `ease`/`ease-in-out`
 - [ ] **Apple HIG**：阴影用 `var(--elevation-N)`，不手写 box-shadow
+- [ ] **DESIGN.md token 合规**：所有颜色/字号/间距值取自 DESIGN.md token 表，非 AI 猜测
+- [ ] **DESIGN.md 三同步**：改 token 时已确认 DESIGN.md ↔ global.scss ↔ design-preview.html 一致
 - [ ] **图片优先**：卡牌使用 `public/assets/images/cards/*.png` 素材
 - [ ] 无 `any` / `@ts-ignore`
 - [ ] 枚举 switch 有 `assertNever` 穷举守卫

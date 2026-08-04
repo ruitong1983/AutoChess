@@ -1,0 +1,209 @@
+/* ─── 卡牌详情弹出面板（v2: 流派+位置版） ───────── */
+
+.ac-card-detail {
+  position: fixed;
+  z-index: 100;
+  width: 300px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur-heavy));
+  -webkit-backdrop-filter: blur(var(--glass-blur-heavy));
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: var(--elevation-4);
+  animation: springIn 0.3s var(--spring);
+  user-select: none;
+}
+
+/* ─── 标题行 ─────────────────────────────────────── */
+
+.ac-card-detail__header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.ac-card-detail__identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ac-card-detail__suit {
+  font-size: clamp(18px, 1.2vw, 24px);
+  line-height: 1;
+  &.suit-heart { color: var(--color-heart); }
+  &.suit-diamond { color: var(--color-diamond); }
+  &.suit-spade { color: var(--color-spade); }
+  &.suit-club { color: var(--color-club); }
+}
+
+.ac-card-detail__number {
+  font-size: clamp(16px, 1.1vw, 22px);
+  font-weight: 700;
+}
+
+.ac-card-detail__rank {
+  font-size: clamp(12px, 0.75vw, 14px);
+  color: var(--color-text-dim);
+}
+
+.ac-card-detail__stars {
+  font-size: clamp(12px, 0.75vw, 14px);
+  color: var(--color-gold);
+}
+
+.ac-card-detail__final {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0 2px;
+}
+
+.ac-card-detail__effect-value {
+  font-size: clamp(20px, 1.4vw, 28px);
+  font-weight: 900;
+  padding: 4px 12px;
+  border-radius: 8px;
+  letter-spacing: 0.02em;
+
+  &.effect-heal { color: var(--color-battle-heal); background: rgba(52, 211, 153, 0.12); }
+  &.effect-shield { color: var(--color-battle-shield); background: rgba(96, 165, 250, 0.12); }
+  &.effect-attack { color: var(--color-primary); background: rgba(255, 122, 138, 0.12); }
+  &.effect-dot { color: var(--color-battle-dot); background: rgba(167, 139, 250, 0.12); }
+}
+
+.ac-card-detail__cd {
+  font-size: clamp(16px, 1.1vw, 22px);
+  font-weight: 800;
+  color: var(--color-text-dim);
+  font-family: monospace;
+}
+
+/* ─── 区块 ────────────────────────────────────────── */
+
+.ac-card-detail__section {
+  margin-bottom: 10px;
+  &:last-child { margin-bottom: 0; }
+}
+
+.ac-card-detail__section-title {
+  font-size: clamp(12px, 0.7vw, 14px);
+  font-weight: 600;
+  color: var(--color-text-dim);
+  margin-bottom: 6px;
+  letter-spacing: 0.02em;
+}
+
+.ac-card-detail__empty {
+  font-size: var(--font-mini);
+  color: var(--color-text-dim);
+  opacity: 0.5;
+  padding: 4px 0;
+}
+
+/* ─── 流派贡献 ────────────────────────────────────── */
+
+.ac-card-detail__synergies {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ac-card-detail__synergy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.ac-card-detail__synergy-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ac-card-detail__synergy-icon {
+  font-size: clamp(14px, 0.8vw, 18px);
+}
+
+.ac-card-detail__synergy-name {
+  font-size: var(--font-small);
+  font-weight: 600;
+  flex: 1;
+}
+
+.ac-card-detail__synergy-tier {
+  font-size: var(--font-mini);
+  color: var(--color-gold);
+}
+
+.ac-card-detail__synergy-progress {
+  font-size: var(--font-mini);
+  color: var(--color-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── 位置信息 ────────────────────────────────────── */
+
+.ac-card-detail__position {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ac-card-detail__position-item {
+  font-size: var(--font-small);
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(255, 122, 138, 0.06);
+  color: var(--color-text);
+}
+
+/* ─── 效果摘要 ────────────────────────────────────── */
+
+.ac-card-detail__summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+
+.ac-card-detail__summary-text {
+  font-size: var(--font-small);
+  color: var(--color-text-dim);
+  font-weight: 500;
+}
+
+.ac-card-detail__summary-result {
+  font-size: clamp(18px, 1.2vw, 24px);
+  font-weight: 900;
+
+  &.effect-heal { color: var(--color-battle-heal); }
+  &.effect-shield { color: var(--color-battle-shield); }
+  &.effect-attack { color: var(--color-primary); }
+  &.effect-dot { color: var(--color-battle-dot); }
+}
+
+/* ─── 聚能重击首击标注 ───────────────────────────── */
+
+.ac-card-detail__first-hit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: var(--font-small);
+  font-weight: 700;
+  color: var(--color-gold);
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px dashed rgba(251, 191, 36, 0.35);
+}

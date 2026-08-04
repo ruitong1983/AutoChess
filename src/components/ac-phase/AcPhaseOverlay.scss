@@ -1,0 +1,409 @@
+/* ─── 阶段过渡覆盖层（日历翻页风）───────────────── */
+
+
+// ════════════════════════════════════════════
+//  🌅 早晨 — 日历翻开（3.5s 总时长）
+// ════════════════════════════════════════════
+
+/* 翻页：页面从右向左翻卷 */
+@keyframes morning-page-turn {
+  0%   { transform: translateX(0) scaleX(1); }
+  40%  { transform: translateX(-15%) scaleX(0.95); }
+  100% { transform: translateX(-100%) scaleX(0.9); opacity: 0; }
+}
+
+/* 金色光芒从中心扩散 */
+@keyframes morning-glow {
+  0%   { opacity: 0; transform: scale(0.5); }
+  30%  { opacity: 0.6; transform: scale(1.5); }
+  60%  { opacity: 0.2; transform: scale(2); }
+  100% { opacity: 0; transform: scale(2.5); }
+}
+
+/* Day 文字步进浮现 */
+@keyframes morning-day-text {
+  0%   { transform: scale(0.6); opacity: 0; filter: blur(4px); }
+  50%  { transform: scale(1.15); opacity: 1; filter: blur(0); }
+  100% { transform: scale(1); opacity: 1; filter: blur(0); }
+}
+
+/* 数字弹入 */
+@keyframes morning-num-enter {
+  0%   { transform: translateX(40px) scale(0.3) rotate(-10deg); opacity: 0; }
+  60%  { transform: translateX(-5px) scale(1.2) rotate(3deg); opacity: 1; }
+  100% { transform: translateX(0) scale(1) rotate(0deg); opacity: 1; }
+}
+
+/* 装饰线展开 */
+@keyframes morning-line-expand {
+  0%   { transform: scaleX(0); opacity: 0; }
+  50%  { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+
+/* 稳住阶段的呼吸辉光 */
+@keyframes morning-steady-glow {
+  0%, 100% { opacity: 0.8; }
+  50%      { opacity: 1; }
+}
+
+// ════════════════════════════════════════════
+//  🌇 下午 — 午后时光（1.5s 总时长）
+// ════════════════════════════════════════════
+
+/* 暖橙斜扫光 */
+@keyframes afternoon-sweep {
+  0%   { transform: translateX(-100%) translateY(-50%) rotate(-15deg); opacity: 0; }
+  20%  { opacity: 0.5; }
+  60%  { opacity: 0.2; }
+  100% { transform: translateX(150%) translateY(50%) rotate(-15deg); opacity: 0; }
+}
+
+/* 标题弹入 */
+@keyframes afternoon-title-in {
+  0%   { transform: translateY(30px) scale(0.8); opacity: 0; }
+  60%  { transform: translateY(-5px) scale(1.05); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+/* 斜阳射线 */
+@keyframes afternoon-ray {
+  0%   { transform: scaleX(0); opacity: 0; }
+  40%  { transform: scaleX(1); opacity: 0.6; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+// ════════════════════════════════════════════
+//  🌙 夜晚 — 备战之夜（1.8s 总时长）
+// ════════════════════════════════════════════
+
+/* 暮色覆盖 */
+@keyframes night-dusk {
+  0%   { opacity: 0; }
+  40%  { opacity: 0.35; }
+  100% { opacity: 0.25; }
+}
+
+/* 月亮淡入 + 辉光 */
+@keyframes night-moon-in {
+  0%   { transform: scale(0) rotate(-30deg); opacity: 0; }
+  60%  { transform: scale(1.1) rotate(5deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+/* 月亮辉光脉冲 */
+@keyframes night-moon-glow {
+  0%, 100% { filter: drop-shadow(0 0 8px rgba(192, 192, 192, 0.4)); }
+  50%      { filter: drop-shadow(0 0 20px rgba(192, 192, 192, 0.8)); }
+}
+
+/* 星点闪烁 */
+@keyframes night-star-twinkle {
+  0%, 100% { opacity: 0.2; transform: scale(0.8); }
+  50%      { opacity: 1; transform: scale(1.2); }
+}
+
+/* 标题弹入 */
+@keyframes night-title-in {
+  0%   { transform: translateY(20px) scale(0.85); opacity: 0; filter: blur(3px); }
+  60%  { transform: translateY(-3px) scale(1.03); opacity: 1; filter: blur(0); }
+  100% { transform: translateY(0) scale(1); opacity: 1; filter: blur(0); }
+}
+
+/* 底部提示弹入 */
+@keyframes night-hint-in {
+  0%   { transform: translateY(15px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+// ════════════════════════════════════════════
+//  通用 — fade-out
+// ════════════════════════════════════════════
+@keyframes overlay-fade-out {
+  0%   { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.96); }
+}
+
+// ════════════════════════════════════════════
+//  主容器
+// ════════════════════════════════════════════
+
+.ac-phase-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;  // 阻止底层交互
+  overflow: hidden;
+
+  // ── 覆盖层背景 ──
+  &__bg {
+    position: absolute;
+    inset: 0;
+    background: var(--color-bg);
+  }
+
+  // ── fade-out 统一 ──
+  &.is-exiting {
+    animation: overlay-fade-out 0.3s var(--spring) forwards;
+    pointer-events: none;
+  }
+}
+
+// ════════════════════════════════════════════
+//  🌅 早晨
+// ════════════════════════════════════════════
+
+.ac-phase-overlay--morning {
+  .ac-phase-overlay__bg {
+    background: var(--color-bg);
+  }
+
+  /* 翻页层 */
+  &__page {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255, 245, 240, 0.95), rgba(255, 235, 225, 0.9));
+    transform-origin: right center;
+    animation: morning-page-turn 0.8s var(--spring) 0s forwards;
+  }
+
+  /* 金色光芒 */
+  &__glow {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 60vw;
+    height: 60vw;
+    margin: -30vw 0 0 -30vw;
+    background: radial-gradient(circle, rgba(251, 191, 36, 0.25), transparent 60%);
+    animation: morning-glow 1.5s var(--spring) 0.6s forwards;
+    pointer-events: none;
+  }
+
+  /* 中央标题区 */
+  &__center {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    text-align: center;
+  }
+
+  /* "Day" 文字 */
+  &__day-label {
+    font-family: var(--font-pixel-heading);
+    font-size: clamp(1.8rem, 4vw, 3.5rem);
+    color: var(--color-gold);
+    text-shadow: 0 0 30px rgba(251, 191, 36, 0.3);
+    letter-spacing: 0.3em;
+    animation: morning-day-text 0.6s var(--pixel-step-3) 1.0s both;
+  }
+
+  /* 数字 */
+  &__day-num {
+    font-family: var(--font-pixel-heading);
+    font-size: clamp(3.5rem, 8vw, 7rem);
+    color: var(--color-gold-light);
+    text-shadow:
+      0 0 40px rgba(251, 191, 36, 0.5),
+      0 0 80px rgba(251, 191, 36, 0.2);
+    animation: morning-num-enter 0.6s var(--spring) 1.6s both;
+    line-height: 1;
+  }
+
+  /* 装饰线 */
+  &__line {
+    width: 60vw;
+    max-width: 400px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--color-gold), transparent);
+    animation: morning-line-expand 0.4s var(--spring) 2.2s both;
+
+    &--top { margin-bottom: 8px; }
+    &--bottom { margin-top: 8px; }
+  }
+
+  /* 副标题 */
+  &__sub {
+    font-size: var(--font-lg);
+    color: var(--color-text);
+    letter-spacing: 0.1em;
+    opacity: 0.8;
+    animation: morning-day-text 0.4s var(--spring) 2.6s both;
+  }
+
+  /* 稳住阶段呼吸 */
+  &.is-steady {
+    .ac-phase-overlay--morning__day-num {
+      animation: morning-steady-glow 1s var(--spring) 2;
+    }
+  }
+}
+
+// ════════════════════════════════════════════
+//  🌇 下午
+// ════════════════════════════════════════════
+
+.ac-phase-overlay--afternoon {
+  .ac-phase-overlay__bg {
+    background: var(--color-bg);
+  }
+
+  /* 暖橙斜扫光 */
+  &__sweep {
+    position: absolute;
+    top: 0;
+    left: -10%;
+    width: 70%;
+    height: 150%;
+    background: linear-gradient(
+      135deg,
+      transparent 0%,
+      rgba(249, 115, 22, 0.12) 30%,
+      rgba(249, 115, 22, 0.18) 50%,
+      rgba(249, 115, 22, 0.12) 70%,
+      transparent 100%
+    );
+    animation: afternoon-sweep 0.5s var(--spring) 0.05s forwards;
+    pointer-events: none;
+  }
+
+  /* 中央区域 */
+  &__center {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__icon {
+    font-size: clamp(2.5rem, 5vw, 4.5rem);
+    animation: afternoon-title-in 0.5s var(--spring) 0.15s both;
+  }
+
+  &__title {
+    font-family: var(--font-pixel-heading);
+    font-size: clamp(1.5rem, 3vw, 3rem);
+    color: #f97316;
+    text-shadow: 0 0 25px rgba(249, 115, 22, 0.3);
+    letter-spacing: 0.15em;
+    animation: afternoon-title-in 0.5s var(--spring) 0.2s both;
+  }
+
+  /* 斜阳射线 */
+  &__ray {
+    position: absolute;
+    top: 20%;
+    right: -10%;
+    width: 80%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(249, 115, 22, 0.3), transparent);
+    transform: rotate(-20deg);
+    animation: afternoon-ray 0.6s var(--spring) 0.5s both;
+
+    &--2 {
+      top: 70%;
+      width: 60%;
+      animation-delay: 0.6s;
+    }
+  }
+}
+
+// ════════════════════════════════════════════
+//  🌙 夜晚
+// ════════════════════════════════════════════
+
+.ac-phase-overlay--night {
+  .ac-phase-overlay__bg {
+    background: var(--color-bg);
+  }
+
+  /* 暮色覆盖层 */
+  &__dusk {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      180deg,
+      rgba(167, 139, 250, 0.15) 0%,
+      rgba(167, 139, 250, 0.08) 40%,
+      transparent 100%
+    );
+    animation: night-dusk 0.6s var(--spring) 0s forwards;
+    pointer-events: none;
+  }
+
+  /* 月亮（左上角） */
+  &__moon {
+    position: absolute;
+    top: 12%;
+    left: 15%;
+    font-size: clamp(2rem, 4vw, 3.5rem);
+    animation:
+      night-moon-in 0.5s var(--spring) 0.3s both,
+      night-moon-glow 2s var(--spring) 0.8s infinite;
+  }
+
+  /* 星点容器 */
+  &__stars {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* 单个星点 */
+  &__star {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #a78bfa;
+    animation: night-star-twinkle 1.8s var(--spring) infinite;
+
+    // 8 个预设位置，各延迟不同
+    &:nth-child(1) { top: 20%; left: 30%; animation-delay: 0.0s; }
+    &:nth-child(2) { top: 15%; left: 60%; animation-delay: 0.3s; }
+    &:nth-child(3) { top: 35%; left: 75%; animation-delay: 0.6s; }
+    &:nth-child(4) { top: 55%; left: 20%; animation-delay: 0.2s; }
+    &:nth-child(5) { top: 70%; left: 65%; animation-delay: 0.8s; }
+    &:nth-child(6) { top: 45%; left: 45%; animation-delay: 1.0s; }
+    &:nth-child(7) { top: 80%; left: 35%; animation-delay: 0.5s; }
+    &:nth-child(8) { top: 25%; left: 85%; animation-delay: 1.2s; }
+  }
+
+  &__center {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__icon {
+    font-size: clamp(2rem, 4vw, 3.5rem);
+    animation: night-title-in 0.5s var(--spring) 0.3s both;
+  }
+
+  &__title {
+    font-family: var(--font-pixel-heading);
+    font-size: clamp(1.3rem, 2.8vw, 2.8rem);
+    color: #a78bfa;
+    text-shadow: 0 0 25px rgba(167, 139, 250, 0.3);
+    letter-spacing: 0.1em;
+    animation: night-title-in 0.5s var(--spring) 0.4s both;
+  }
+
+  &__hint {
+    font-size: var(--font-body);
+    color: var(--color-text-dim);
+    letter-spacing: 0.08em;
+    animation: night-hint-in 0.4s var(--spring) 0.9s both;
+  }
+}

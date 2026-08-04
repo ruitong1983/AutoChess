@@ -1,0 +1,63 @@
+/* ─── 全局工具类（ACSS — Atomic CSS 轻量级）───── */
+
+// === 文字工具 ===
+.text-gold { color: var(--color-gold); }
+.text-dim { color: var(--color-text-dim); }
+.text-heart { color: var(--color-heart); }
+.text-center { text-align: center; }
+
+.text-tabular { font-variant-numeric: tabular-nums; }
+.text-balance { text-wrap: balance; }
+.text-pretty { text-wrap: pretty; }
+
+// === 字号（映射 --font-* 变量） ===
+.font-mini { font-size: var(--font-mini); }
+.font-small { font-size: var(--font-small); }
+.font-body { font-size: var(--font-body); }
+.font-button { font-size: var(--font-button); }
+.font-md { font-size: var(--font-md); }
+.font-lg { font-size: var(--font-lg); }
+.font-xl { font-size: var(--font-xl); }
+
+// === Flex 工具 ===
+.flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.flex-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.flex-col {
+  display: flex;
+  flex-direction: column;
+}
+
+// === 间距工具 ===
+.gap-tiny { gap: var(--gap-tiny); }
+.gap-small { gap: var(--gap-small); }
+.gap-medium { gap: var(--gap-medium); }
+.gap-large { gap: var(--gap-large); }
+
+// === 出现动画 ===
+.appear-spring {
+  animation: springIn 0.35s var(--spring);
+}
+
+// === 拖拽悬停（Pixel Candy — 粉色辉光） ===
+.drag-hover {
+  outline: 2px solid rgba(255, 122, 138, 0.3);
+  outline-offset: -2px;
+  background: rgba(255, 122, 138, 0.06);
+}
+
+// === 排版工具 ===
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

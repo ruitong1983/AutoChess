@@ -1,53 +1,616 @@
 /* ─── 商店面板（Apple 毛玻璃风格）────────────────── */
 
+@use '../../styles/mixins' as *;
+
 .ac-shop {
-  transition: outline 0.25s var(--spring), background 0.25s var(--spring);
+  padding: clamp(8px, 0.6vw, 14px);
+  @include spring-transition((outline, background));
+  position: relative;
 
   &.is-drag-over {
-    outline: 2px solid rgba(255, 215, 0, 0.3);
-    outline-offset: -2px;
-    background: rgba(255, 215, 0, 0.06);
+    @include drag-hover-glow;
   }
 }
 
 .ac-shop__gold {
-  font-size: clamp(13px, 0.9vw, 16px);
+  font-family: var(--font-pixel-mono);
+  font-size: clamp(15px, 1.1vw, 19px);
   color: var(--color-gold);
 }
 
+/* ─── 标题栏 ────────────────────────────────────── */
+
+.ac-shop__title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: clamp(8px, 0.6vw, 12px);
+}
+
+.ac-shop__title-text {
+  @include section-title;
+}
+
+// 购物模式下，标题行加金色强调
+.ac-shop__title-row {
+  .ac-shop__title-text {
+    color: var(--color-text);
+  }
+}
+
+// 选店模式标题
+.ac-shop--choose .ac-shop__title-text {
+  color: var(--color-gold);
+  font-size: var(--font-lg);
+}
+
+.ac-shop__hint {
+  font-size: clamp(10px, 0.5vw, 12px);
+  color: var(--color-text-dim);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.ac-shop__spacer {
+  flex: 1;
+}
+
+.ac-shop__event-count {
+  font-size: 0.7em;
+  font-weight: 400;
+  color: var(--color-text-dim);
+  margin-left: 6px;
+}
+
+/* ─── 翻牌动画关键帧 ────────────────────────────── */
+
+@keyframes card-flip-in {
+  0%   { transform: rotateY(-90deg) scale(0.85); opacity: 0; }
+  60%  { transform: rotateY(12deg) scale(1.02); opacity: 1; }
+  100% { transform: rotateY(0deg) scale(1); opacity: 1; }
+}
+
+@keyframes card-flip-out {
+  0%   { transform: rotateY(0deg) scale(1); opacity: 1; }
+  100% { transform: rotateY(90deg) scale(0.8); opacity: 0; }
+}
+
+/* ─── 刷新扫光动画（商店重掷）─────────────────── */
+
+@keyframes gold-sweep {
+  0%   { transform: translateX(-100%) skewX(-18deg); opacity: 0; }
+  25%  { opacity: 0.7; }
+  75%  { opacity: 0.4; }
+  100% { transform: translateX(200%) skewX(-18deg); opacity: 0; }
+}
+
+.ac-shop__sweep {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--sweep-color, rgba(251, 191, 36, 0.18)) 30%,
+    var(--sweep-color, rgba(251, 191, 36, 0.35)) 50%,
+    var(--sweep-color, rgba(251, 191, 36, 0.18)) 70%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 5;
+  animation: gold-sweep 0.35s var(--spring) forwards;
+}
+
+// 主题联动扫光色
+[data-theme="afternoon"] .ac-shop { --sweep-color: rgba(249, 115, 22, 0.25); }
+[data-theme="night"] .ac-shop { --sweep-color: rgba(167, 139, 250, 0.25); }
+
+/* ─── 商品列表 ───────────────────────────────────── */
+
 .ac-shop__items {
   display: flex;
-  gap: clamp(6px, 0.5vw, 10px);
+  gap: clamp(8px, 0.8vw, 16px);
   justify-content: center;
-  flex-wrap: wrap;
+  align-items: flex-start; // top-align for price labels
+  min-height: calc(var(--card-height) * 1.1);
+  position: relative;
 }
 
 .ac-shop__item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  position: relative;
+
+  // 翻牌入场：Y轴旋转入场 + 像素步进
+  &.is-entering {
+    animation: card-flip-in 0.3s var(--pixel-step-4) both;
+  }
+
+  // 初始首次渲染也用 springIn（预留兼容）
+  &:not(.is-entering):not(.is-exiting) {
+    animation: springIn 0.35s var(--pixel-step-4) both;
+  }
+
+  // 翻出退场
+  &.is-exiting {
+    animation: card-flip-out 0.25s var(--spring) forwards;
+    pointer-events: none;
+  }
+
+  // 走牌路径感：交错入场时加上微小的横向偏移
+  &:nth-child(1) { --flip-offset: -8px; }
+  &:nth-child(2) { --flip-offset: -4px; }
+  &:nth-child(3) { --flip-offset: 0px; }
+  &:nth-child(4) { --flip-offset: 4px; }
+  &:nth-child(5) { --flip-offset: 8px; }
 }
 
+/* ─── 卡牌容器（hover 上浮 · 购买提示）────────────── */
+
 .ac-shop__card {
-  cursor: grab;
+  cursor: pointer;
   user-select: none;
+  border-radius: 10px;
+  padding: 0;
+  @include spring-transition((transform, box-shadow));
+  position: relative;
+
+  &:hover {
+    transform: translateY(-6px);
+    box-shadow: var(--elevation-3), 0 0 20px rgba(255, 122, 138, 0.15);
+  }
 
   &:active {
-    cursor: grabbing;
+    transform: scale(0.96);
   }
 }
 
+/* 商店卡牌价格 — 像素等宽字体 */
 .ac-shop__price {
-  font-size: clamp(11px, 0.6vw, 13px);
+  font-family: var(--font-pixel-mono);
+  font-size: clamp(13px, 0.8vw, 16px);
+  font-weight: 400;
   color: var(--color-gold);
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  min-height: 1.4em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  @include spring-transition((color), 0.2s);
 }
 
+/* ─── 空位 ───────────────────────────────────────── */
+
 .ac-shop__card--empty {
-  width: var(--card-width, clamp(64px, 5vw, 100px));
-  height: var(--card-height, calc(clamp(64px, 5vw, 100px) * 1.4));
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1.5px dashed rgba(255, 255, 255, 0.08);
-  flex-shrink: 0;
+  @include empty-slot;
+  cursor: default;
 }
+
+/* ─── 拖拽出售提示区 ─────────────────────────────── */
+
+.ac-shop__sell-zone {
+  margin-top: clamp(10px, 0.8vw, 16px);
+  padding: clamp(6px, 0.4vw, 10px) clamp(10px, 0.8vw, 16px);
+  border-radius: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.02);
+  text-align: center;
+  font-size: clamp(11px, 0.6vw, 13px);
+  color: var(--color-text-dim);
+  letter-spacing: 0.3px;
+  @include spring-transition((background, border-color, color));
+  pointer-events: none;
+
+  // 有拖拽悬停时高亮
+  .is-drag-over & {
+    border-color: rgba(255, 122, 138, 0.2);
+    background: rgba(255, 122, 138, 0.04);
+    color: var(--color-crimson);
+  }
+}
+
+/* ─── 备战匹配按钮区 ────────────────────────────── */
+
+@keyframes match-breathe {
+  0%, 100% {
+    box-shadow: 0 4px 20px rgba(255, 122, 138, 0.25);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 4px 40px rgba(255, 122, 138, 0.5), 0 0 60px rgba(255, 122, 138, 0.15);
+    transform: scale(1.03);
+  }
+}
+
+.ac-shop__prep-actions {
+  margin-top: clamp(14px, 1.2vw, 20px);
+  display: flex;
+  justify-content: center;
+
+  .ac-btn--lg {
+    padding: clamp(12px, 0.9vw, 18px) clamp(32px, 3vw, 56px);
+    font-size: clamp(15px, 1.1vw, 20px);
+    font-weight: 700;
+    border-radius: var(--radius-btn-lg);
+    @include appear-spring(0.4s);
+  }
+
+  .ac-btn--primary {
+    box-shadow: 0 4px 20px rgba(255, 122, 138, 0.25);
+    animation: match-breathe 2.5s var(--spring) infinite;
+
+    &:hover {
+      box-shadow: 0 6px 28px rgba(255, 122, 138, 0.35), var(--elevation-2);
+      animation: none;
+      transform: translateY(-2px);
+    }
+  }
+}
+
+/* ─── 选店模式（shop-choice）──────────────────────── */
+
+.ac-shop--choose {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+
+  .ac-shop__options {
+    display: flex;
+    flex-direction: row;
+    gap: 16px;
+    flex: 1;
+    justify-content: center;
+    align-items: stretch;
+    padding: 4px 0 8px;
+  }
+
+  /* 三选项布局 */
+  .ac-shop__options--triple {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--gap-medium);
+  }
+
+  /* 事件卡样式 */
+  .ac-shop__option-card--event {
+    border-color: rgba(100, 200, 255, 0.3);
+    background: linear-gradient(135deg, rgba(100, 200, 255, 0.08), rgba(150, 100, 255, 0.08));
+
+    &:hover {
+      border-color: rgba(100, 200, 255, 0.6);
+      box-shadow: 0 0 20px rgba(100, 200, 255, 0.2);
+    }
+  }
+
+  /* 商店卡样式（微调以区别于事件） */
+  .ac-shop__option-card--shop {
+    border-color: rgba(255, 200, 100, 0.3);
+    background: linear-gradient(135deg, rgba(255, 200, 100, 0.08), rgba(255, 150, 100, 0.08));
+
+    &:hover {
+      border-color: rgba(255, 200, 100, 0.6);
+      box-shadow: 0 0 20px rgba(255, 200, 100, 0.2);
+    }
+  }
+
+  /* 槽位标签 */
+  .ac-shop__option-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    font-size: 12px;
+    opacity: 0.6;
+  }
+
+  .ac-shop__option-card {
+    @include glass-panel;
+    border-radius: 20px;
+    padding: clamp(20px, 2.5vw, 36px) clamp(24px, 3vw, 48px);
+    cursor: pointer;
+    flex: 1;
+    min-width: 0;
+    @include appear-spring;
+    color: var(--color-text);
+    @include spring-transition((background, border-color, box-shadow, transform));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: clamp(140px, 14vw, 220px);
+
+    // hover 高亮：上浮 + 暖粉辉光
+    &:hover {
+      transform: translateY(-4px);
+      box-shadow: var(--elevation-3), 0 0 30px rgba(255, 122, 138, 0.25);
+      border-color: var(--color-primary);
+      background: rgba(255, 245, 240, 0.85);
+    }
+
+    // 按下微缩
+    &:active {
+      transform: scale(0.97);
+    }
+
+    // 确认选中 → 金色辉光爆发
+    &.is-confirmed {
+      pointer-events: none;
+      transform: scale(1.05);
+      animation: option-confirm-glow 0.3s var(--spring) forwards;
+    }
+  }
+
+  @keyframes option-confirm-glow {
+    0%   { box-shadow: 0 0 0px var(--color-gold); border-color: var(--color-gold); }
+    50%  { box-shadow: 0 0 40px 10px rgba(251, 191, 36, 0.4); border-color: var(--color-gold-light); }
+    100% { box-shadow: 0 0 20px 5px rgba(251, 191, 36, 0.15); border-color: var(--color-gold); }
+  }
+
+  // ── 店内信息内容（始终可见）────────────────────
+
+  .ac-shop__option-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .ac-shop__option-icon {
+    font-size: clamp(36px, 3.5vw, 64px);
+  }
+
+  .ac-shop__option-name {
+    font-size: clamp(18px, 1.4vw, 26px);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .ac-shop__option-desc {
+    font-size: clamp(13px, 0.8vw, 16px);
+    color: rgba(255, 255, 255, 0.55);
+    text-align: center;
+    max-width: 28ch;
+  }
+}
+
+/* ─── 萃取/融合 操作界面 ───────────────────────── */
+
+.ac-shop--operation {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 0.8vw, 16px);
+  min-height: 200px;
+}
+
+/* 操作提示 */
+.ac-shop__op-hint {
+  text-align: center;
+  font-size: clamp(12px, 0.7vw, 14px);
+  color: var(--color-text-dim);
+  letter-spacing: 0.3px;
+  padding: 4px 0;
+
+  strong {
+    color: var(--color-gold);
+  }
+}
+
+/* 槽位容器 */
+.ac-shop__op-slots {
+  display: flex;
+  justify-content: center;
+  gap: clamp(12px, 1vw, 20px);
+  padding: 8px 0;
+}
+
+.ac-shop__op-slots--double {
+  .ac-shop__op-slot {
+    width: clamp(80px, 7vw, 110px);
+    height: clamp(110px, 9.5vw, 150px);
+  }
+}
+
+/* 单个槽位 */
+.ac-shop__op-slot {
+  width: clamp(80px, 7vw, 110px);
+  height: clamp(110px, 9.5vw, 150px);
+  border: 2px dashed rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  @include spring-transition((border-color, background, box-shadow));
+  position: relative;
+  overflow: visible;
+
+  &.is-filled {
+    border-color: var(--color-primary);
+    background: rgba(255, 122, 138, 0.04);
+    box-shadow: 0 0 12px rgba(255, 122, 138, 0.08);
+  }
+}
+
+/* 槽位空状态提示 */
+.ac-shop__op-slot-empty {
+  font-size: clamp(20px, 1.8vw, 28px);
+  color: var(--color-text-dim);
+  user-select: none;
+  pointer-events: none;
+}
+
+/* 槽位中卡牌容器 */
+.ac-shop__op-slot-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  .ac-card-slot {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+/* 移除按钮 */
+.ac-shop__op-slot-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  @include spring-transition((background, color));
+  z-index: 2;
+
+  &:hover {
+    background: rgba(248, 113, 113, 0.6);
+    color: #fff;
+  }
+}
+
+/* 操作按钮区域 */
+.ac-shop__op-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+/* 费用提示 */
+.ac-shop__op-fee {
+  font-size: clamp(11px, 0.6vw, 13px);
+  color: var(--color-gold);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* 结果预览（融合用） */
+.ac-shop__op-preview {
+  margin-left: 8px;
+  color: var(--color-text-dim);
+  font-weight: 400;
+}
+
+/* 不可操作提示 */
+.ac-shop__op-reason {
+  font-size: clamp(10px, 0.5vw, 12px);
+  color: var(--color-error);
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+
+/* 萃取/融合结果卡（特殊 hover） */
+.ac-shop__card--result {
+  cursor: pointer;
+
+  &:hover {
+    transform: translateY(-6px) scale(1.02);
+    box-shadow: 0 0 24px rgba(255, 122, 138, 0.2), var(--elevation-3);
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+}
+
+/* 转场动效中 */
+.ac-shop--operation.is-transforming {
+  pointer-events: none;
+  opacity: 0.7;
+
+  .ac-shop__op-slot.is-filled {
+    animation: magicTransform 0.6s var(--spring) infinite alternate;
+  }
+}
+
+@keyframes magicTransform {
+  0% {
+    box-shadow: 0 0 8px rgba(255, 122, 138, 0.3);
+    border-color: var(--color-primary);
+  }
+  100% {
+    box-shadow: 0 0 28px rgba(255, 122, 138, 0.6), 0 0 60px rgba(255, 122, 138, 0.15);
+    border-color: rgba(255, 122, 138, 0.6);
+    transform: scale(1.03);
+  }
+}
+
+/* ─── 选店加载中 ──────────────────────────────── */
+
+.ac-shop__loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex: 1;
+  color: var(--color-text-dim);
+  font-size: clamp(13px, 0.8vw, 16px);
+}
+
+.ac-shop__loading-spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid rgba(255, 255, 255, 0.06);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: shop-loading-spin 0.8s linear infinite;
+}
+
+@keyframes shop-loading-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ─── 事件结果展示 ──────────────────────────────── */
+
+.ac-shop__event-result {
+  display: flex;
+  gap: clamp(12px, 1.2vw, 24px);
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: clamp(12px, 1.5vw, 24px) 0;
+}
+
+.ac-shop__event-icon {
+  font-size: clamp(2rem, 3.5vw, 3.5rem);
+  line-height: 1;
+  animation: springIn 0.35s var(--spring);
+}
+
+.ac-shop__event-value {
+  font-family: var(--font-pixel-mono);
+  font-size: clamp(1.2rem, 2vw, 2rem);
+  color: var(--color-gold);
+  animation: springIn 0.35s var(--spring) 0.1s both;
+}
+
+.ac-shop__event-actions {
+  display: flex;
+  justify-content: center;
+  gap: clamp(8px, 0.8vw, 16px);
+  margin-top: clamp(8px, 1vw, 16px);
+}
+
+/* 事件结果：已领取态 — 留空占位 */
+.ac-shop__item.is-claimed {
+  pointer-events: none;
+}
+

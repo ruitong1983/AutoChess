@@ -6,3 +6,18 @@ data/
 *.db-shm
 .DS_Store
 *.log
+tools/waifu2x/
+
+# ── 运行时产物（不应入库）──
+test-results/
+review-package-*.diff
+*.stackdump
+
+# ── 工具状态 / 调试产物（不应入库）──
+.superpowers/
+debug/
+logs/
+
+# ── 生产密钥（部署时在服务器上创建，不回传本地）──
+.env.production
+deploy/.env.production

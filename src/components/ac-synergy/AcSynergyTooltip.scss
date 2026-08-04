@@ -1,0 +1,115 @@
+@use '../../styles/mixins' as *;
+
+.ac-synergy-tooltip {
+  position: fixed;
+  z-index: 500;
+  @include glass-panel(var(--glass-blur-heavy), var(--glass-bg));
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  padding: clamp(10px, 0.7vw, 14px);
+  width: clamp(240px, 18vw, 340px);
+  box-shadow: var(--elevation-3);
+  animation: springIn 0.25s var(--spring);
+  pointer-events: none;
+  font-size: var(--font-mini);
+  line-height: 1.5;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  &__icon {
+    font-size: clamp(18px, 1.3vw, 24px);
+  }
+
+  &__name {
+    font-size: var(--font-md);
+    font-weight: 700;
+  }
+
+  &__condition {
+    margin-bottom: 6px;
+    color: var(--color-text-dim);
+  }
+
+  &__label {
+    opacity: 0.6;
+  }
+
+  &__status {
+    font-size: var(--font-mini);
+    margin-bottom: 8px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    display: inline-block;
+
+    &.is-active {
+      background: rgba(255, 215, 0, 0.1);
+      color: var(--color-gold);
+    }
+  }
+
+  &__tiers {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-bottom: 8px;
+  }
+
+  &__tier {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 0;
+
+    &.is-met { color: var(--color-gold); }
+    &.is-next { color: var(--color-text); }
+    &.is-locked { color: var(--color-text-dim); opacity: 0.5; }
+  }
+
+  &__tier-icon {
+    width: 16px;
+    flex-shrink: 0;
+    text-align: center;
+  }
+
+  &__tier-progress {
+    opacity: 0.5;
+    font-size: var(--font-mini);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__stars {
+    margin-bottom: 6px;
+    color: var(--color-text-dim);
+  }
+
+  &__ace {
+    margin-bottom: 6px;
+    color: var(--color-gold);
+    font-weight: 600;
+  }
+
+  &__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  &__tag {
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: var(--font-mini);
+    color: var(--color-text-dim);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-synergy-tooltip {
+    animation: none;
+  }
+}

@@ -1,0 +1,121 @@
+/* ─── 卡牌飞行入场浮动层（由 useCardFlyAnimation 创建）─── */
+
+@use 'mixins' as *;
+
+.ac-fly-container {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 300;
+  overflow: hidden;
+}
+
+.ac-fly-card {
+  position: absolute;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  box-shadow: var(--elevation-3), 0 0 20px rgba(255, 122, 138, 0.2);
+  will-change: transform, opacity;
+}
+
+.ac-fly-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+  outline: 1px solid rgba(120, 60, 60, 0.10);
+  outline-offset: -1px;
+}
+
+/* ─── 商店购买合成升级动画 ──────────────────── */
+
+@keyframes merge-sparkle {
+  0%, 100% { opacity: 0.3; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+@keyframes merge-star-pop {
+  0% { transform: translate(-50%, -50%) scale(0) rotate(-30deg); opacity: 0; }
+  60% { transform: translate(-50%, -50%) scale(1.3) rotate(5deg); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1) rotate(0deg); opacity: 1; }
+}
+
+/* .ac-merge-burst removed */
+
+.ac-merge-particle {
+  position: fixed;
+  pointer-events: none;
+  z-index: 311;
+  border-radius: 50%;
+  background: var(--color-gold);
+  box-shadow: 0 0 6px 2px rgba(255, 215, 0, 0.6);
+  will-change: transform, opacity;
+}
+
+.ac-merge-star-text {
+  position: fixed;
+  pointer-events: none;
+  z-index: 312;
+  left: 50%;
+  top: 50%;
+  font-family: var(--font-pixel-heading);
+  font-size: clamp(24px, 2.2vw, 40px);
+  color: var(--color-gold);
+  text-shadow:
+    0 0 20px rgba(255, 215, 0, 0.8),
+    0 0 40px rgba(255, 215, 0, 0.4),
+    0 2px 8px rgba(0, 0, 0, 0.5);
+  animation: merge-star-pop 0.5s var(--spring) forwards;
+  white-space: nowrap;
+}
+
+/* .ac-merge-glow-ring removed */
+
+.ac-merge-screen-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 299;
+  background: radial-gradient(circle at center, rgba(255, 215, 0, 0.25), transparent 60%);
+  opacity: 1;
+}
+
+
+.ac-fly-card--text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface);
+  border: 2px solid var(--color-primary);
+  color: var(--color-text);
+  font-weight: bold;
+  font-size: clamp(14px, 1.2vw, 24px);
+}
+
+/* ─── 金币飘字（买入/卖出反馈） ──────────── */
+@keyframes anim-gold-float {
+  0%   { opacity: 1; transform: translateY(0) scale(1); }
+  60%  { opacity: 1; transform: translateY(-30px) scale(1.2); }
+  100% { opacity: 0; transform: translateY(-55px) scale(0.8); }
+}
+
+.ac-gold-float {
+  position: fixed;
+  pointer-events: none;
+  z-index: 310;
+  font-family: var(--font-pixel-mono);
+  font-size: clamp(18px, 1.4vw, 26px);
+  font-weight: 800;
+  white-space: nowrap;
+  animation: anim-gold-float 0.8s var(--spring) forwards;
+
+  &.is-spend {
+    color: var(--color-error);
+    text-shadow: 0 0 8px rgba(248, 113, 113, 0.4);
+  }
+
+  &.is-earn {
+    color: var(--color-success);
+    text-shadow: 0 0 8px rgba(52, 211, 153, 0.4);
+  }
+}

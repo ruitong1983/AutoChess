@@ -16,7 +16,7 @@
 import { execSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -107,8 +107,9 @@ if (!runStep('组件测试 (npm run test:components)', 'npm run test:components'
 // Step 5: E2E 测试（可选）
 if (RUN_E2E) {
   console.log(header('Phase 5: E2E 测试'));
+  // E2E 套件（含 10 天流程用例 + BattleFX）现约 10 分钟，300s 不够 → 900s
   if (!runStep('Playwright E2E 测试 (npm run test:e2e)', 'npm run test:e2e', {
-    timeout: 300_000,
+    timeout: 900_000,
   })) { process.exit(1); }
 }
 
@@ -136,6 +137,7 @@ const report = {
     error: r.error ?? null,
   })),
 };
+mkdirSync(resolve(ROOT, 'dist'), { recursive: true });
 writeFileSync(resolve(ROOT, 'dist', 'verify-report.json'), JSON.stringify(report, null, 2));
 
 console.log(`\n   报告: dist/verify-report.json`);

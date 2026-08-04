@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoChess 操作日志调试器</title>
+<style>
+/* ── 全局样式 ──────────────────────────────── */
+:root {
+  --bg: #1a1a2e;
+  --surface: #16213e;
+  --surface2: #1f2a4a;
+  --border: #2a3a5a;
+  --text: #e0e0e0;
+  --text-dim: #888;
+  --accent: #ff7a8a;
+  --gold: #fbbf24;
+  --green: #34d399;
+  --blue: #60a5fa;
+  --red: #e86868;
+  --purple: #a78bfa;
+  --font-mono: 'Cascadia Code', 'Fira Code', monospace;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--bg); color: var(--text);
+  min-height: 100vh;
+}
+h1 { font-size: 20px; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
+h1 small { font-size: 12px; color: var(--text-dim); font-weight: normal; }
+
+/* ── 顶部控制栏 ────────────────────────────── */
+.toolbar {
+  display: flex; gap: 8px; align-items: center;
+  padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.toolbar select, .toolbar input, .toolbar button {
+  background: var(--surface2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 6px 10px; font-size: 13px;
+}
+.toolbar select { min-width: 200px; }
+.toolbar input { min-width: 160px; flex: 1; }
+.toolbar button {
+  cursor: pointer; transition: background 0.2s;
+}
+.toolbar button:hover { background: var(--accent); color: #fff; }
+.toolbar .badge {
+  background: var(--surface2); color: var(--text-dim);
+  padding: 2px 8px; border-radius: 4px; font-size: 12px;
+}
+
+/* ── 主布局 ────────────────────────────────── */
+.main {
+  display: flex; height: calc(100vh - 100px);
+}
+.timeline-panel {
+  flex: 1; overflow-y: auto; border-right: 1px solid var(--border);
+}
+.detail-panel {
+  width: 420px; overflow-y: auto; padding: 12px;
+  background: var(--surface);
+}
+
+/* ── 时间线 ────────────────────────────────── */
+.day-group {}
+.day-header {
+  padding: 6px 16px; background: var(--surface2);
+  font-size: 13px; font-weight: 600; color: var(--gold);
+  position: sticky; top: 0; z-index: 1;
+}
+.log-item {
+  display: flex; gap: 8px; padding: 6px 16px 6px 12px;
+  border-left: 3px solid transparent; cursor: pointer;
+  transition: background 0.15s; font-size: 13px;
+  align-items: flex-start;
+}
+.log-item:hover { background: var(--surface2); }
+.log-item.is-selected {
+  background: rgba(255, 122, 138, 0.1); border-left-color: var(--accent);
+}
+.log-item__time {
+  color: var(--text-dim); font-family: var(--font-mono); font-size: 11px;
+  white-space: nowrap; min-width: 65px; padding-top: 1px;
+}
+.log-item__type {
+  font-family: var(--font-mono); font-size: 11px;
+  padding: 1px 5px; border-radius: 3px; white-space: nowrap;
+  min-width: 90px; text-align: center;
+}
+.log-item__desc { flex: 1; word-break: break-all; }
+
+/* 操作类型颜色 */
+.type-game { color: var(--gold); }
+.type-shop { color: var(--green); }
+.type-card { color: var(--blue); }
+.type-battle { color: var(--red); }
+.type-error { color: var(--red); }
+.type-ui { color: var(--purple); }
+
+.log-item.type-game .log-item__type { background: rgba(251, 191, 36, 0.15); color: var(--gold); }
+.log-item.type-shop .log-item__type { background: rgba(52, 211, 153, 0.15); color: var(--green); }
+.log-item.type-card .log-item__type { background: rgba(96, 165, 250, 0.15); color: var(--blue); }
+.log-item.type-battle .log-item__type { background: rgba(232, 104, 104, 0.15); color: var(--red); }
+.log-item.type-error .log-item__type { background: rgba(232, 104, 104, 0.25); color: var(--red); }
+.log-item.type-ui .log-item__type { background: rgba(167, 139, 250, 0.15); color: var(--purple); }
+
+/* ── 详情面板 ──────────────────────────────── */
+.detail-header { font-size: 15px; font-weight: 600; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.copy-btn {
+  margin-left: auto; font-size: 11px; padding: 4px 10px;
+  background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 5px; cursor: pointer; transition: all 0.2s;
+  white-space: nowrap;
+}
+.copy-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+.detail-time { color: var(--text-dim); font-size: 12px; margin-bottom: 12px; }
+.detail-section { margin-bottom: 12px; }
+.detail-section h3 {
+  font-size: 12px; text-transform: uppercase; color: var(--text-dim);
+  margin-bottom: 4px; letter-spacing: 0.5px;
+}
+.detail-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+}
+.detail-grid .col {
+  background: var(--surface2); border-radius: 6px; padding: 8px;
+  font-size: 12px;
+}
+.detail-grid .col h4 { font-size: 11px; color: var(--text-dim); margin-bottom: 4px; }
+.detail-grid .col .stat { display: flex; justify-content: space-between; padding: 1px 0; }
+.detail-grid .col .hand-cards { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 4px; }
+.detail-grid .col .hand-cards span {
+  background: var(--bg); padding: 1px 4px; border-radius: 3px;
+  font-family: var(--font-mono); font-size: 11px;
+}
+.detail-payload {
+  background: var(--surface2); border-radius: 6px; padding: 8px;
+  font-family: var(--font-mono); font-size: 11px;
+  white-space: pre-wrap; word-break: break-all;
+}
+.empty-state {
+  display: flex; align-items: center; justify-content: center;
+  height: 100%; color: var(--text-dim); font-size: 14px;
+}
+.loading-state {
+  display: flex; align-items: center; justify-content: center;
+  height: 100%; color: var(--text-dim);
+}
+</style>
+</head>
+<body>
+<h1>🔍 AutoChess 操作日志调试器 <small id="header-info"></small></h1>
+
+<div class="toolbar">
+  <select id="session-select"><option value="">— 加载中 —</option></select>
+  <select id="filter-select">
+    <option value="">全部操作</option>
+    <option value="game:*">🎮 游戏</option>
+    <option value="shop:*">💰 商店</option>
+    <option value="card:*">🃏 卡牌</option>
+    <option value="battle:*">⚔️ 战斗</option>
+    <option value="error:*">❌ 错误</option>
+    <option value="ui:*">🖱️ 界面</option>
+  </select>
+  <input type="text" id="search-input" placeholder="搜索描述文字..." />
+  <button id="refresh-btn">🔄 刷新</button>
+  <span class="badge" id="event-count-badge">0 条</span>
+</div>
+
+<div class="main">
+  <div class="timeline-panel" id="timeline"></div>
+  <div class="detail-panel" id="detail">
+    <div class="empty-state">← 点击左侧事件查看详情</div>
+  </div>
+</div>
+
+<script>
+// ─── 状态 ──────────────────────────────────────
+let currentSession = '';
+let allEvents = [];
+let currentSelection = null;
+
+// ─── DOM 引用 ──────────────────────────────────
+const sessionSelect = document.getElementById('session-select');
+const filterSelect = document.getElementById('filter-select');
+const searchInput = document.getElementById('search-input');
+const refreshBtn = document.getElementById('refresh-btn');
+const timeline = document.getElementById('timeline');
+const detail = document.getElementById('detail');
+const headerInfo = document.getElementById('header-info');
+const eventCountBadge = document.getElementById('event-count-badge');
+
+// ─── 工具函数 ──────────────────────────────────
+function formatTime(ts) {
+  const d = new Date(ts);
+  return d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+}
+
+function getActionCat(type) {
+  const cat = type.split(':')[0];
+  const map = { game: 'game', shop: 'shop', card: 'card', battle: 'battle', error: 'error', ui: 'ui' };
+  return map[cat] || 'ui';
+}
+
+function shortType(type) {
+  return type.length > 18 ? type.slice(0, 16) + '…' : type;
+}
+
+function matchesFilter(event, filter) {
+  if (!filter) return true;
+  if (filter.endsWith(':*')) {
+    const prefix = filter.slice(0, -2);
+    return event.actionType.startsWith(prefix);
+  }
+  return event.actionType.includes(filter) || event.description.includes(filter);
+}
+
+function matchesSearch(event, query) {
+  if (!query) return true;
+  const q = query.toLowerCase();
+  return event.description.toLowerCase().includes(q) ||
+         event.actionType.toLowerCase().includes(q) ||
+         JSON.stringify(event.payload).toLowerCase().includes(q);
+}
+
+// ─── 加载会话列表 ──────────────────────────────
+async function loadSessions() {
+  try {
+    const res = await fetch('/api/log/sessions');
+    const data = await res.json();
+    sessionSelect.innerHTML = '';
+    if (!data.sessions || data.sessions.length === 0) {
+      sessionSelect.innerHTML = '<option value="">— 暂无日志 —</option>';
+      return;
+    }
+    for (const s of data.sessions) {
+      const opt = document.createElement('option');
+      opt.value = s.sessionId;
+      const start = new Date(s.startTime);
+      const timeStr = start.toLocaleString('zh-CN');
+      opt.textContent = `${s.sessionId} — ${timeStr} (${s.eventCount}条, Day ${s.days[0]}-${s.days[s.days.length-1]})`;
+      sessionSelect.appendChild(opt);
+    }
+    // 自动选择第一个
+    if (data.sessions.length > 0) {
+      sessionSelect.value = data.sessions[0].sessionId;
+      await loadEvents();
+    }
+  } catch (err) {
+    sessionSelect.innerHTML = '<option value="">— 加载失败 —</option>';
+  }
+}
+
+// ─── 加载事件 ──────────────────────────────────
+async function loadEvents() {
+  const sessionId = sessionSelect.value;
+  if (!sessionId) return;
+
+  currentSession = sessionId;
+  const filter = filterSelect.value;
+  const query = searchInput.value.trim();
+  const params = new URLSearchParams({ session: sessionId, limit: '2000' });
+  if (filter) params.set('filter', filter);
+
+  try {
+    const res = await fetch(`/api/log/events?${params}`);
+    const data = await res.json();
+    allEvents = data.events || [];
+
+    // 客户端二次搜索
+    if (query) {
+      allEvents = allEvents.filter(e => matchesSearch(e, query));
+    }
+
+    eventCountBadge.textContent = `${allEvents.length} 条`;
+    renderTimeline();
+  } catch (err) {
+    timeline.innerHTML = '<div class="loading-state">❌ 加载失败</div>';
+  }
+}
+
+// ─── 渲染时间线 ────────────────────────────────
+function renderTimeline() {
+  if (allEvents.length === 0) {
+    timeline.innerHTML = '<div class="empty-state">无匹配事件</div>';
+    return;
+  }
+
+  // 按 Day 分组
+  const groups = {};
+  for (const ev of allEvents) {
+    const day = ev.day;
+    if (!groups[day]) groups[day] = [];
+    groups[day].push(ev);
+  }
+
+  let html = '';
+  const days = Object.keys(groups).sort((a, b) => a - b);
+  for (const day of days) {
+    html += `<div class="day-group"><div class="day-header">📅 第 ${day} 天</div>`;
+    for (const ev of groups[day]) {
+      const cat = getActionCat(ev.actionType);
+      const sel = currentSelection === ev.id ? ' is-selected' : '';
+      const typeLabel = shortType(ev.actionType);
+      html += `<div class="log-item type-${cat}${sel}" data-id="${ev.id}" onclick="selectEvent('${ev.id}')">
+        <span class="log-item__time">${formatTime(ev.timestamp)}</span>
+        <span class="log-item__type">${typeLabel}</span>
+        <span class="log-item__desc">${escapeHtml(ev.description)}</span>
+      </div>`;
+    }
+    html += '</div>';
+  }
+
+  timeline.innerHTML = html;
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ─── 复制到 Claude 分析 ────────────────────────
+function copyEventForAnalysis(id) {
+  const ev = allEvents.find(e => e.id === id);
+  if (!ev) return;
+
+  // 找上下文：前后各2条
+  const idx = allEvents.indexOf(ev);
+  const ctxStart = Math.max(0, idx - 2);
+  const ctxEnd = Math.min(allEvents.length, idx + 3);
+  const contextLines = allEvents.slice(ctxStart, ctxEnd).map((e, i) => {
+    const arrow = e.id === id ? '→' : ' ';
+    const relIdx = ctxStart + i;
+    return `${arrow}#${relIdx + 1} ${formatTime(e.timestamp)} ${e.actionType.padEnd(20)} ${e.description}`;
+  }).join('\n');
+
+  const before = ev.stateBefore;
+  const after = ev.stateAfter;
+
+  function fmtSide(label, s) {
+    const statusKey = s.shopType ? `shopType: ${s.shopType}` : 'shopType: —';
+    return [
+      `  ${label}`,
+      `  金币: ${s.gold}  HP: ${s.playerHp}  胜场: ${s.totalWins}  阶段: ${s.phase}  剩余事件: ${s.eventsRemaining}  ${statusKey}`,
+      `  手牌: ${s.handCards ? s.handCards.join(' ') : '(无)'}`,
+      `  仓库: ${s.warehouseCards && s.warehouseCards.length ? s.warehouseCards.join(', ') : '(空)'}`,
+    ].join('\n');
+  }
+
+  function fmtDay(d) { return `第 ${d} 天`; }
+
+  const text = [
+    '## 🎴 AutoChess 日志诊断',
+    '',
+    `**会话**: ${ev.sessionId}（${new Date(ev.timestamp).toLocaleString('zh-CN')}）`,
+    '',
+    `**操作**: ${ev.actionType}`,
+    `**描述**: ${ev.description}`,
+    '',
+    '**状态对比**:',
+    '```',
+    fmtSide('Before', before),
+    '---',
+    fmtSide('After', after),
+    '```',
+    '',
+    '**Payload**:',
+    '```json',
+    JSON.stringify(ev.payload, null, 2),
+    '```',
+    '',
+    '**上下文（前后各 2 条）**:',
+    '```',
+    contextLines,
+    '```',
+  ].join('\n');
+
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copy-btn');
+    if (btn) { btn.textContent = '✅ 已复制'; setTimeout(() => { btn.textContent = '📋 复制到 Claude'; }, 2000); }
+  }).catch(() => {
+    // fallback: 选中不可见 textarea
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  });
+}
+
+// ─── 选中事件 ──────────────────────────────────
+function selectEvent(id) {
+  currentSelection = id;
+  const ev = allEvents.find(e => e.id === id);
+  if (!ev) return;
+
+  // 高亮更新
+  document.querySelectorAll('.log-item').forEach(el => el.classList.remove('is-selected'));
+  const el = document.querySelector(`.log-item[data-id="${id}"]`);
+  if (el) el.classList.add('is-selected');
+
+  const before = ev.stateBefore;
+  const after = ev.stateAfter;
+
+  detail.innerHTML = `
+    <div class="detail-header">
+      <span>${ev.actionType}</span>
+      <button id="copy-btn" class="copy-btn" onclick="copyEventForAnalysis('${ev.id}')" title="复制诊断信息到剪贴板，直接粘贴给 Claude 分析">📋 复制到 Claude</button>
+    </div>
+    <div class="detail-time">${formatTime(ev.timestamp)} · ${ev.description}</div>
+
+    <div class="detail-section">
+      <h3>📊 状态对比</h3>
+      <div class="detail-grid">
+        <div class="col">
+          <h4>▶ Before</h4>
+          <div class="stat"><span>金币</span><span>🪙${before.gold}</span></div>
+          <div class="stat"><span>HP</span><span>❤️${before.playerHp}</span></div>
+          <div class="stat"><span>胜场</span><span>🏆${before.totalWins}</span></div>
+          <div class="stat"><span>阶段</span><span>${before.phase}</span></div>
+          <div class="stat"><span>剩余事件</span><span>${before.eventsRemaining}</span></div>
+          ${before.handCards ? `
+          <div class="hand-cards">${before.handCards.map(c => c === '_' ? '<span style="opacity:0.3">_</span>' : `<span>${c}</span>`).join('')}</div>
+          ` : ''}
+          ${before.warehouseCards && before.warehouseCards.length ? `
+          <div style="margin-top:4px;color:var(--text-dim);font-size:11px">📦 ${before.warehouseCards.join(', ') || '(空)'}</div>
+          ` : ''}
+        </div>
+        <div class="col">
+          <h4>◀ After</h4>
+          <div class="stat"><span>金币</span><span>🪙${after.gold}</span></div>
+          <div class="stat"><span>HP</span><span>❤️${after.playerHp}</span></div>
+          <div class="stat"><span>胜场</span><span>🏆${after.totalWins}</span></div>
+          <div class="stat"><span>阶段</span><span>${after.phase}</span></div>
+          <div class="stat"><span>剩余事件</span><span>${after.eventsRemaining}</span></div>
+          ${after.handCards ? `
+          <div class="hand-cards">${after.handCards.map(c => c === '_' ? '<span style="opacity:0.3">_</span>' : `<span>${c}</span>`).join('')}</div>
+          ` : ''}
+          ${after.warehouseCards && after.warehouseCards.length ? `
+          <div style="margin-top:4px;color:var(--text-dim);font-size:11px">📦 ${after.warehouseCards.join(', ') || '(空)'}</div>
+          ` : ''}
+        </div>
+      </div>
+    </div>
+
+    <div class="detail-section">
+      <h3>📦 Payload</h3>
+      <pre class="detail-payload">${escapeHtml(JSON.stringify(ev.payload, null, 2))}</pre>
+    </div>
+  `;
+}
+
+// ─── 事件绑定 ──────────────────────────────────
+sessionSelect.addEventListener('change', loadEvents);
+filterSelect.addEventListener('change', loadEvents);
+searchInput.addEventListener('input', () => {
+  clearTimeout(window._searchTimer);
+  window._searchTimer = setTimeout(loadEvents, 300);
+});
+refreshBtn.addEventListener('click', loadSessions);
+
+// ─── 初始化 ────────────────────────────────────
+loadSessions();
+</script>
+</body>
+</html>

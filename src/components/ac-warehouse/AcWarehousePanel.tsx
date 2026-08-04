@@ -1,10 +1,12 @@
 /**
- * 自走棋扑克模式 — 仓库面板
+ * 自走棋扑克模式 — 左栏仓库区（紧凑版，最大 3 张）
  *
+ * 常驻左栏底部，替代原仓库切换按钮。
  * 支持：
- * - 从商店拖拽购买（shop-buy → 购买放入仓库）
- * - 从棋盘拖入仓库（text/plain → moveToWarehouse）
- * - 空位独立接收拖入，悬停时高亮反馈
+ * - 从手牌拖入（text/plain）
+ * - 从商店拖入购买（shop-buy）
+ * - 拖出到手牌区（warehouse-move）
+ * - 点击移至手牌
  */
 import { useState } from 'react';
 import type { AcCard } from '../../types/card.js';
@@ -23,6 +25,8 @@ export interface AcWarehousePanelProps {
 export function AcWarehousePanel({ cards, onCardClick, onShopDrop, onHandDrop }: AcWarehousePanelProps) {
   const [dragOver, setDragOver] = useState(false);
   const [hoveredEmptySlot, setHoveredEmptySlot] = useState<number | null>(null);
+
+  const MAX_SLOTS = 3;
 
   /** 检查拖拽类型是否为有效的仓库落点 */
   const isValidDragType = (types: readonly string[] | DOMStringList): boolean => {
@@ -44,7 +48,6 @@ export function AcWarehousePanel({ cards, onCardClick, onShopDrop, onHandDrop }:
   };
 
   const handleDragLeave = (e: React.DragEvent) => {
-    // 仅在真正离开仓库区域时重置，避免子元素进出误触
     if (e.currentTarget === e.target) {
       resetDragState();
     }
@@ -54,21 +57,19 @@ export function AcWarehousePanel({ cards, onCardClick, onShopDrop, onHandDrop }:
     e.preventDefault();
     resetDragState();
 
-    // 从商店拖入
     const shopIdx = e.dataTransfer.getData('shop-buy');
     if (shopIdx !== '' && onShopDrop) {
       onShopDrop(parseInt(shopIdx, 10));
       return;
     }
 
-    // 从棋盘拖入
     const handIdx = e.dataTransfer.getData('text/plain');
     if (handIdx !== '' && onHandDrop) {
       onHandDrop(parseInt(handIdx, 10));
     }
   };
 
-  /** 空位拖拽悬停 — 让空位成为独立落点并提供视觉反馈 */
+  /** 空位拖拽悬停 */
   const handleEmptyDragOver = (e: React.DragEvent) => {
     if (isValidDragType(e.dataTransfer.types)) {
       e.preventDefault();
@@ -83,7 +84,6 @@ export function AcWarehousePanel({ cards, onCardClick, onShopDrop, onHandDrop }:
     e.stopPropagation();
     resetDragState();
 
-    // 委托到面板级 drop 逻辑
     const shopIdx = e.dataTransfer.getData('shop-buy');
     if (shopIdx !== '' && onShopDrop) {
       onShopDrop(parseInt(shopIdx, 10));
@@ -96,26 +96,26 @@ export function AcWarehousePanel({ cards, onCardClick, onShopDrop, onHandDrop }:
     }
   };
 
-  /** 仓库卡牌拖拽开始 — 使用 warehouse-move 类型 */
+  /** 仓库卡牌拖拽开始 */
   const handleCardDragStart = (idx: number, e: React.DragEvent) => {
     e.dataTransfer.setData('warehouse-move', String(idx));
     e.dataTransfer.effectAllowed = 'move';
   };
 
-  const emptySlots = 5 - cards.length;
+  const emptySlots = MAX_SLOTS - cards.length;
 
   return (
     <div
-      className={`ac-section ac-warehouse ${dragOver ? 'is-drag-over' : ''}`}
+      className={`ac-warehouse-zone ${dragOver ? 'is-drag-over' : ''}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <div className="ac-section__title">📦 仓库 ({cards.length}/5)</div>
-      <div className="ac-warehouse__items">
+      <div className="ac-section__title ac-warehouse-zone__title">📦 仓库 ({cards.length}/{MAX_SLOTS})</div>
+      <div className="ac-warehouse-zone__items">
         {cards.map((card, i) => (
           <AcCardSlot
-            key={`w-${card.id}-${i}`}
+            key={`wz-${card.id}-${i}`}
             card={card}
             onClick={() => onCardClick(i)}
             onDragStart={(e) => handleCardDragStart(i, e)}
@@ -125,9 +125,9 @@ export function AcWarehousePanel({ cards, onCardClick, onShopDrop, onHandDrop }:
           const slotIdx = cards.length + i;
           return (
             <div
-              key={`we-${slotIdx}`}
+              key={`wze-${slotIdx}`}
               data-slot={slotIdx}
-              className={`ac-warehouse__empty ${hoveredEmptySlot === slotIdx ? 'is-hover' : ''}`}
+              className={`ac-warehouse-zone__empty ${hoveredEmptySlot === slotIdx ? 'is-hover' : ''}`}
               onDragOver={handleEmptyDragOver}
               onDragLeave={(e) => {
                 e.stopPropagation();

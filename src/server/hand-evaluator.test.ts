@@ -1,5 +1,5 @@
 /**
- * 手牌判定器测试
+ * 手牌判定器测试（v2: 移除溢出规则测试）
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
@@ -26,6 +26,7 @@ describe('evaluateHand', () => {
     const result = evaluateHand(cards);
     assert.strictEqual(result.handType, AcHandType.ROYAL_FLUSH);
     assert.strictEqual(result.multiplier, 20);
+    assert.deepStrictEqual(result.keyCardIndices, [0, 1, 2, 3, 4]);
   });
 
   it('同花顺 - ♠9 ♠8 ♠7 ♠6 ♠5', () => {
@@ -33,6 +34,7 @@ describe('evaluateHand', () => {
     const result = evaluateHand(cards);
     assert.strictEqual(result.handType, AcHandType.STRAIGHT_FLUSH);
     assert.strictEqual(result.multiplier, 15);
+    assert.deepStrictEqual(result.keyCardIndices, [0, 1, 2, 3, 4]);
   });
 
   it('四条', () => {
@@ -40,6 +42,7 @@ describe('evaluateHand', () => {
     const result = evaluateHand(cards);
     assert.strictEqual(result.handType, AcHandType.FOUR_OF_A_KIND);
     assert.strictEqual(result.multiplier, 10);
+    assert.deepStrictEqual(result.keyCardIndices, [0, 1, 2, 3]);
   });
 
   it('葫芦', () => {
@@ -47,6 +50,7 @@ describe('evaluateHand', () => {
     const result = evaluateHand(cards);
     assert.strictEqual(result.handType, AcHandType.FULL_HOUSE);
     assert.strictEqual(result.multiplier, 8);
+    assert.deepStrictEqual(result.keyCardIndices, [0, 1, 2, 3, 4]);
   });
 
   it('同花', () => {
@@ -54,6 +58,7 @@ describe('evaluateHand', () => {
     const result = evaluateHand(cards);
     assert.strictEqual(result.handType, AcHandType.FLUSH);
     assert.strictEqual(result.multiplier, 6);
+    assert.deepStrictEqual(result.keyCardIndices, [0, 1, 2, 3, 4]);
   });
 
   it('顺子 - 10-J-Q-K-A', () => {
@@ -61,6 +66,7 @@ describe('evaluateHand', () => {
     const result = evaluateHand(cards);
     assert.strictEqual(result.handType, AcHandType.STRAIGHT);
     assert.strictEqual(result.multiplier, 5);
+    assert.deepStrictEqual(result.keyCardIndices, [0, 1, 2, 3, 4]);
   });
 
   it('小顺子 - A-2-3-4-5', () => {
@@ -68,6 +74,7 @@ describe('evaluateHand', () => {
     const result = evaluateHand(cards);
     assert.strictEqual(result.handType, AcHandType.STRAIGHT);
     assert.strictEqual(result.multiplier, 5);
+    assert.deepStrictEqual(result.keyCardIndices, [0, 1, 2, 3, 4]);
   });
 
   it('三条', () => {
@@ -75,6 +82,7 @@ describe('evaluateHand', () => {
     const result = evaluateHand(cards);
     assert.strictEqual(result.handType, AcHandType.THREE_OF_A_KIND);
     assert.strictEqual(result.multiplier, 4);
+    assert.deepStrictEqual(result.keyCardIndices, [0, 1, 2]);
   });
 
   it('两对', () => {
@@ -82,6 +90,7 @@ describe('evaluateHand', () => {
     const result = evaluateHand(cards);
     assert.strictEqual(result.handType, AcHandType.TWO_PAIR);
     assert.strictEqual(result.multiplier, 3);
+    assert.deepStrictEqual(result.keyCardIndices, [0, 1, 2, 3]);
   });
 
   it('一对', () => {
@@ -89,6 +98,7 @@ describe('evaluateHand', () => {
     const result = evaluateHand(cards);
     assert.strictEqual(result.handType, AcHandType.ONE_PAIR);
     assert.strictEqual(result.multiplier, 2);
+    assert.deepStrictEqual(result.keyCardIndices, [0, 1]);
   });
 
   it('高牌', () => {
@@ -96,6 +106,7 @@ describe('evaluateHand', () => {
     const result = evaluateHand(cards);
     assert.strictEqual(result.handType, AcHandType.HIGH_CARD);
     assert.strictEqual(result.multiplier, 1);
+    assert.deepStrictEqual(result.keyCardIndices, []);
   });
 });
 
@@ -108,12 +119,13 @@ describe('evaluateWindows', () => {
     assert.strictEqual(results.length, 5);
   });
 
-  it('每个窗口包含起始索引', () => {
+  it('每个窗口包含起始索引和字段', () => {
     const cards: AcCard[] = [s(14), h(10), d(7), c(5), s(2), h(9), d(3), c(8), h(4)];
     const results = evaluateWindows(cards);
     for (let i = 0; i < 5; i++) {
       assert.strictEqual(results[i].startIndex, i);
       assert.strictEqual(results[i].cards.length, 5);
+      assert.ok(Array.isArray(results[i].keyCardWindowIndices));
     }
   });
 

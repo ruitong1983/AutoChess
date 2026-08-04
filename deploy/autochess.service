@@ -1,0 +1,18 @@
+# AutoChess systemd 服务 — 覆盖 /etc/systemd/system/autochess.service
+# 安装方式：sudo cp deploy/autochess.service /etc/systemd/system/ && sudo systemctl daemon-reload
+[Unit]
+Description=AutoChess Game Server
+After=network.target
+
+[Service]
+Type=simple
+User=admin
+WorkingDirectory=/var/www/autochess
+Environment=NODE_ENV=production
+EnvironmentFile=/var/www/autochess/.env.production
+ExecStart=/usr/bin/node dist/server/server/index.js
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

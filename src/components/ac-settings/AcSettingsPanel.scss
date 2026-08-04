@@ -6,6 +6,12 @@
   background: rgba(0, 0, 0, 0.5);
   z-index: 400;
   animation: fadeIn 0.2s;
+  transition: opacity 0.2s;
+
+  &.is-closing {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 .ac-settings {
@@ -24,6 +30,13 @@
   z-index: 401;
   box-shadow: var(--elevation-4);
   animation: springIn 0.35s var(--spring);
+  transition: opacity 0.2s, transform 0.2s;
+
+  &.is-closing {
+    animation: none;
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.92);
+  }
 
   &__header {
     display: flex;
@@ -86,6 +99,64 @@
       font-family: monospace;
       font-size: clamp(11px, 0.6vw, 13px);
       color: var(--color-gold);
+    }
+  }
+
+  /* ─── 音量滑块 ───────────────────────────── */
+  &__volume {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 8px 0;
+
+    label {
+      font-size: clamp(12px, 0.7vw, 14px);
+      min-width: 70px;
+      color: var(--color-text);
+    }
+
+    .ac-settings__vol-val {
+      font-size: clamp(11px, 0.6vw, 13px);
+      min-width: 38px;
+      text-align: right;
+      color: var(--color-text-dim);
+      font-family: monospace;
+    }
+  }
+
+  &__slider {
+    flex: 1;
+    height: 4px;
+    appearance: none;
+    -webkit-appearance: none;
+    background: var(--glass-border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--color-accent);
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      cursor: pointer;
+      transition: transform 0.15s var(--spring);
+    }
+
+    &::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    &::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--color-accent);
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      cursor: pointer;
     }
   }
 }

@@ -3,6 +3,9 @@
 // 导入组件样式片段
 @use 'components/buttons';
 
+// 导入全局工具类
+@use 'utilities';
+
 :root {
   /* ─── 字号（视口自适应）────────────────────────── */
   --font-mini: clamp(11px, 0.6vw, 13px);
@@ -13,57 +16,118 @@
   --font-lg: clamp(18px, 1.3vw, 24px);
   --font-xl: clamp(24px, 1.8vw, 36px);
 
+  /* ─── 像素风字体变量（Pixel Candy）───────────────── */
+  --font-pixel-heading: 'Press Start 2P', cursive, 'PingFang SC', sans-serif;
+  --font-pixel-mono: 'VT323', monospace;
+
+  /* ─── 像素风步进动画（Pixel Candy）──────────────── */
+  --pixel-step-2: steps(2, end);
+  --pixel-step-3: steps(3, end);
+  --pixel-step-4: steps(4, end);
+  --pixel-step-8: steps(8, end);
+
   /* ─── Apple Spring 动画曲线 ────────────────────── */
   /* 来自 Apple HIG：弹簧般有弹性的自然过渡 */
   --spring: cubic-bezier(0.32, 0.72, 0, 1);
   --spring-slow: cubic-bezier(0.34, 0.78, 0, 1);
   --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  /* ─── Apple 毛玻璃体系（visionOS 风格）────────── */
-  --glass-bg: rgba(26, 26, 46, 0.65);
-  --glass-bg-alt: rgba(22, 33, 62, 0.55);
-  --glass-bg-hover: rgba(255, 255, 255, 0.06);
-  --glass-border: rgba(255, 255, 255, 0.08);
-  --glass-border-hover: rgba(255, 255, 255, 0.15);
+  /* ─── 🌸 春樱粉 · 毛玻璃体系（浅色版） ─────── */
+  --glass-bg: rgba(255, 245, 240, 0.78);    /* 暖粉白毛玻璃 */
+  --glass-bg-alt: rgba(245, 235, 230, 0.72); /* 稍暖变体 */
+  --glass-bg-hover: rgba(255, 122, 138, 0.06);
+  --glass-border: rgba(180, 100, 120, 0.15);  /* 暖粉棕边框 */
+  --glass-border-hover: rgba(180, 100, 120, 0.28);
   --glass-blur: 24px;
   --glass-blur-heavy: 40px;
   --glass-blur-light: 12px;
 
-  /* ─── Apple 阴影层级（Deference & Depth 原则）─── */
+  /* ─── 🌸 春樱粉 · 阴影层级（暖棕浅影） ────── */
   --elevation-0: none;
-  --elevation-1: 0 1px 3px rgba(0, 0, 0, 0.3);
-  --elevation-2: 0 4px 12px rgba(0, 0, 0, 0.4);
-  --elevation-3: 0 8px 28px rgba(0, 0, 0, 0.5);
-  --elevation-4: 0 16px 48px rgba(0, 0, 0, 0.6);
+  --elevation-1: 0 1px 3px rgba(120, 60, 60, 0.08);
+  --elevation-2: 0 4px 12px rgba(120, 60, 60, 0.12);
+  --elevation-3: 0 8px 28px rgba(120, 60, 60, 0.18);
+  --elevation-4: 0 16px 48px rgba(120, 60, 60, 0.25);
 
-  /* ─── 主题色（深色游戏风格 → Apple 暗色模式）──── */
-  --color-bg: #0f0f1a;
-  --color-surface: #1a1a2e;
-  --color-surface-alt: #16213e;
-  --color-primary: #e94560;
-  --color-primary-hover: #ff6b81;
-  --color-secondary: #0f3460;
-  --color-secondary-hover: #1a4a8a;
-  --color-text: #e8e8e8;
-  --color-text-dim: #8899aa;
-  --color-gold: #ffd700;
-  --color-silver: #c0c0c0;
+  /* ─── 🌸 春樱粉 · 配色（暖柔调色盘） ────────── */
+  --color-bg:            #fdf0f5;    /* 🎀 樱花粉基底 */
+  --color-surface:       rgba(255, 245, 240, 0.85);  /* 暖粉白面板 */
+  --color-surface-alt:   rgba(245, 235, 235, 0.80);  /* 更暖变体 */
+  --color-surface-raised: #fff8fa;   /* 近白凸起面板 */
+  --color-primary:       #ff7a8a;    /* 🎀 珊瑚暖粉 */
+  --color-primary-hover: #ff95a3;    /* 浅粉 hover */
+  --color-secondary:     #d4a0f0;    /* 💜 浅紫（浅底用柔和紫）*/
+  --color-secondary-hover: #e0b8f8;  /* 亮紫 hover */
+  --color-text:          #4a3548;    /* 📝 深暖紫灰（高可读性）*/
+  --color-text-dim:      #b098a0;    /* 暖灰 */
+  --color-gold:          #fbbf24;    /* ⭐ 星星黄 */
+  --color-silver:        #c0c0c0;    /* 淡银 */
 
-  /* ─── Apple 风格语义色（品牌色补充）───────────── */
-  --color-success: #34c759;    /* Apple Green */
-  --color-warning: #ff9f0a;    /* Apple Orange */
-  --color-error:   #ff453a;    /* Apple Red (系统错误) */
-  --color-accent:  #007aff;    /* Apple Blue (链接/按钮 · 预留) */
+  /* ─── 语义色（浅底上鲜亮）───────────────────── */
+  --color-success: #34d399;    /* ✅ 薄荷 */
+  --color-success-deep: #059669; /* ✅ 深翡翠（浅底文字可读） */
+  --color-warning: #fbbf24;    /* ⚠️ 暖黄 */
+  --color-error:   #e86868;    /* ❌ 暖柔红 */
+  --color-accent:  #fbbf24;    /* 🌟 暖黄强调 */
 
-  /* ─── 花色颜色 ──────────────────────────────────── */
-  --color-heart: #ff2d55;
-  --color-diamond: #ff6b6b;
-  --color-spade: #2c2c3a;
-  --color-club: #2d8a4e;
+  /* ─── 花色颜色（鲜明可爱）───────────────────── */
+  --color-heart:   #ff7a8a;    /* ♥ 暖粉 */
+  --color-diamond: #60a5fa;    /* ♦ 宝石蓝 */
+  --color-spade:   #1c1c2a;    /* ♠ 墨黑 */
+  --color-club:    #34d399;    /* ♣ 薄荷 */
+
+  /* ─── Pixel Candy Token ────────────────────────── */
+  --color-candy-pink:         #ff7a8a;    /* 珊瑚粉 */
+  --color-candy-pink-hover:   #ff95a3;    /* 粉 hover */
+  --color-candy-pink-glow:    rgba(255, 122, 138, 0.25);  /* 浅底辉光 */
+  --color-candy-purple:       #d4a0f0;    /* 浅紫 */
+  --color-candy-yellow:       #fbbf24;    /* 暖黄 */
+  --color-candy-mint:         #34d399;    /* 薄荷 */
+  --color-crimson:            var(--color-primary);
+  --color-crimson-hover:      var(--color-primary-hover);
+  --color-crimson-glow:       var(--color-candy-pink-glow);
+  --color-felt:               rgba(200, 100, 100, 0.08);  /* 暖粉毡（棋盘）*/
+  --color-felt-light:         rgba(200, 100, 100, 0.04);
+  --color-felt-glow:          rgba(200, 100, 100, 0.15);
+  --color-gold-light:         #fcd34d;
+  --color-gold-glow:          rgba(251, 191, 36, 0.35);
+
+  /* ─── 战斗特效色（鲜明可爱）───────────────────── */
+  --color-battle-attack: #ff7a8a;    /* 🔴 攻击/伤害 */
+  --color-battle-heal:   #34d399;    /* 💚 薄荷治疗 */
+  --color-battle-shield: #60a5fa;    /* 🔵 蓝盾 */
+  --color-battle-dot:    #34d399;    /* 🟢 毒绿 */
+
+  /* ─── 间距体系（统一 gap/padding）────────────── */
+  --gap-tiny: clamp(4px, 0.3vw, 8px);
+  --gap-small: clamp(6px, 0.5vw, 12px);
+  --gap-medium: clamp(10px, 0.8vw, 16px);
+  --gap-large: clamp(12px, 1vw, 20px);
+
+  /* ─── 圆角体系（统一 border-radius）───────────── */
+  --radius-section: 12px;
+  --radius-panel: 14px;
+  --radius-card: clamp(6px, 0.5vw, 10px);
+  --radius-pill: 999px;
+  --radius-btn: 10px;
+  --radius-btn-lg: 14px;
+  --radius-btn-sm: 8px;
+
+  /* ─── 过渡时间 ──────────────────────────────────── */
+  --transition-fast: 0.15s;
+  --transition-normal: 0.25s;
+  --transition-slow: 0.35s;
+
+  /* ─── HP 文本色（高对比度白）────────────────────── */
+  --color-hp-text: #fff;
+
+  /* ─── 粉紫渐变（Pixel Candy）─────────────────── */
+  --gradient-primary: linear-gradient(135deg, #ff7a8a 0%, #d4a0f0 100%);
+  --gradient-gold: linear-gradient(135deg, #fcd34d 0%, #fbbf24 50%, #fcd34d 100%);
 
   /* ─── 卡牌尺寸（由视口决定）─────────────────────── */
-  --card-width: clamp(64px, 5vw, 96px);
-  --card-height: calc(var(--card-width) * 1.4);
+  --card-width: clamp(90px, 7.2vw, 155px);
+  --card-height: calc(var(--card-width) * 43 / 33);
 }
 
 /* ─── 全局重置 ──────────────────────────────────── */
@@ -99,7 +163,7 @@ button {
 
 /* ─── 键盘焦点指示器（PC 键盘导航必备）────────────── */
 :focus-visible {
-  outline: 2px solid var(--color-gold);
+  outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 
@@ -114,19 +178,19 @@ button {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(120, 60, 60, 0.15);
   border-radius: 3px;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.2);
+    background: rgba(120, 60, 60, 0.25);
   }
 }
 
 /* ─── 卡牌星级辉光 ──────────────────────────────── */
 .glow-iron    { box-shadow: 0 0 6px rgba(150, 150, 150, 0.3); }
 .glow-silver  { box-shadow: 0 0 8px rgba(192, 192, 192, 0.5); }
-.glow-gold    { box-shadow: 0 0 12px rgba(255, 215, 0, 0.6); }
-.glow-rainbow { box-shadow: 0 0 16px rgba(255, 0, 255, 0.7), 0 0 24px rgba(0, 255, 255, 0.5); }
+.glow-gold    { box-shadow: 0 0 12px rgba(251, 191, 36, 0.6); }
+.glow-rainbow { box-shadow: 0 0 16px rgba(255, 122, 138, 0.5), 0 0 24px rgba(192, 132, 252, 0.5); }
 
 /* ─── 全局动画（Apple spring 风格）───────────────── */
 @keyframes fadeIn  { from { opacity: 0; } to { opacity: 1; } }
@@ -138,7 +202,7 @@ button {
 
 /* Apple 风格弹性出现动画 */
 @keyframes springIn {
-  0%   { transform: scale(0.9); opacity: 0; }
-  70%  { transform: scale(1.03); }
-  100% { transform: scale(1); opacity: 1; }
+  0%   { transform: scale(0.85) rotateY(-5deg); opacity: 0; }
+  70%  { transform: scale(1.03) rotateY(1deg); }
+  100% { transform: scale(1) rotateY(0deg); opacity: 1; }
 }

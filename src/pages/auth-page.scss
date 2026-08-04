@@ -125,7 +125,8 @@
                 background 0.25s var(--spring);
 
     &::placeholder {
-      color: rgba(255, 255, 255, 0.2);
+      color: var(--color-text-dim);
+      opacity: 0.55;
     }
 
     &:focus {

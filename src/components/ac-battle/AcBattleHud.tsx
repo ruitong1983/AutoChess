@@ -114,10 +114,10 @@ export function AcBattleHud({
 
       <div className="ac-hud__hp-bar">
         <div
-          className={`ac-hud__hp-fill ${hpFlash === 'hurt' ? 'is-hurt' : ''} ${hpFlash === 'heal' ? 'is-healed' : ''}`}
+          className={`ac-hud__hp-fill ${hpFlash === 'hurt' ? 'is-hurt' : ''} ${hpFlash === 'heal' ? 'is-healed' : ''} ${dotStacks > 0 ? 'is-dot' : ''}`}
           style={{ '--hp-pct': `${hpPct}%` } as React.CSSProperties}
         />
-        <span className="ac-hud__hp-text">❤️ {Math.max(0, hp)}/{maxHp}</span>
+        <span className="ac-hud__hp-text">❤️ {Math.round(Math.max(0, hp))}/{maxHp}</span>
 
         {/* 浮动数字 */}
         {floatNums.map(fn => (

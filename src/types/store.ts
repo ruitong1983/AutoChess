@@ -4,12 +4,8 @@
 import type { AcCard } from './card.js';
 import type { BattleResult } from './golem.js';
 import type { AcSnapshot } from './snapshot.js';
-
-/** 商店商品 */
-export interface ShopItem {
-  card: AcCard;
-  price: number;
-}
+import type { ShopItem, ShopType } from './protocol.js';
+export type { ShopItem };
 
 /** 游戏进度状态 */
 export interface AcGameProgress {
@@ -17,6 +13,7 @@ export interface AcGameProgress {
   playerHp: number;
   gold: number;
   isAlive: boolean;
+  totalWins: number;
 }
 
 /** 自走棋卡牌（含空位）—— 固定 9 槽，null 表示空位 */
@@ -27,7 +24,8 @@ export interface AcGameState {
   progress: AcGameProgress;
   handCards: HandCard[];       // 固定 length 9，null = 空位
   warehouseCards: AcCard[];
-  shopItems: ShopItem[] | null;
+  /** 商店商品列表（5 个固定位，售出后置 null 保留占位） */
+  shopItems: (ShopItem | null)[] | null;
   opponent: AcSnapshot | null;
   battleResult: BattleResult | null;
   hasSave: boolean;
@@ -39,6 +37,11 @@ export interface SaveData {
   playerHp: number;
   gold: number;
   isAlive: boolean;
+  totalWins: number;
   handCards: HandCard[];  // 固定 9 槽（null 保留位置信息）
   warehouseCards: AcCard[];
+  /** 当前店类型（多店型系统）可选，兼容旧存档 */
+  shopType?: ShopType | null;
+  /** 今天是否已刷新（多店型系统）可选，兼容旧存档 */
+  hasRefreshedToday?: boolean;
 }

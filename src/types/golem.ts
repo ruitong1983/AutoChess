@@ -46,12 +46,29 @@ export const HAND_TYPE_NAMES_CN: Record<AcHandType, string> = {
   [AcHandType.ROYAL_FLUSH]: '皇家同花顺',
 };
 
+/** @deprecated v2: 溢出系统已移除，不再产生独立倍率 */
+export type OverflowRuleType = 'adjacent' | 'even' | 'odd' | 'range' | 'suit';
+
+/** @deprecated v2: 溢出系统已移除 */
+export interface OverflowRule {
+  type: OverflowRuleType;
+  multiplier: number;
+  /** 顺子区间最小值 (exclusive) */
+  rangeMin?: number;
+  /** 顺子区间最大值 (exclusive) */
+  rangeMax?: number;
+  /** 同花 */
+  suit?: import('./card.js').AcSuit;
+}
+
 /** 窗口结算结果 */
 export interface WindowResult {
   startIndex: number;
   handType: AcHandType;
   multiplier: number;
   cards: import('./card.js').AcCard[];
+  /** 窗口内关键牌在该窗口中的偏移索引（0-4） */
+  keyCardWindowIndices: number[];
 }
 
 // ─── 战斗状态 ──────────────────────────────────
@@ -64,8 +81,6 @@ export interface CardBattleStats {
   effectType: import('./card.js').AcEffectType;
   /** CD（秒）= 牌面数值 */
   cooldown: number;
-  /** 费用等级 */
-  cost: number;
 }
 
 /** 英雄战斗状态 */
@@ -73,12 +88,24 @@ export interface HeroBattleState {
   hp: number;
   shield: number;
   dotStack: DotStack[];
+  hotStack: HotStack[];
+  /** 无敌截止时间（战斗时间），仅玩家端生效 */
+  invincibleUntil?: number;
+  /** 眩晕截止时间 — 此时间内该方所有卡牌不可触发 */
+  stunUntil?: number;
 }
 
 /** 单层 DoT */
 export interface DotStack {
   sourceCardId: string;
   damagePerSecond: number;
+  remainingDuration: number;
+}
+
+/** 单层 HoT（治疗缓回） */
+export interface HotStack {
+  sourceCardId: string;
+  healPerSecond: number;
   remainingDuration: number;
 }
 
@@ -91,18 +118,34 @@ export interface BattleEvent {
   source: 'player' | 'opponent';
 }
 
-/** 战斗状态快照（用于前端 HP/护盾 动画） */
+/** 战斗状态快照（用于前端 HP/护盾/中毒/治疗缓回 动画） */
 export interface StateSnapshot {
   time: number;
   playerHp: number;
   opponentHp: number;
   playerShield: number;
   opponentShield: number;
+  /** 玩家当前中毒层数 */
+  playerDotStacks: number;
+  /** 对手当前中毒层数 */
+  opponentDotStacks: number;
+  /** 玩家中毒总 DPS */
+  playerDotDps: number;
+  /** 对手中毒总 DPS */
+  opponentDotDps: number;
+  /** 玩家 HoT 层数 */
+  playerHotStacks: number;
+  /** 对手 HoT 层数 */
+  opponentHotStacks: number;
+  /** 玩家 HoT 总 HPS */
+  playerHotHps: number;
+  /** 对手 HoT 总 HPS */
+  opponentHotHps: number;
 }
 
 /** 战斗结果 */
 export interface BattleResult {
-  winner: 'player' | 'opponent';
+  winner: 'player' | 'opponent' | 'draw';
   playerFinalHp: number;
   opponentFinalHp: number;
   totalTime: number;

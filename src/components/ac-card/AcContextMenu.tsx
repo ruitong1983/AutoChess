@@ -4,7 +4,7 @@
  * PC 特有交互：右键点击卡牌弹出快捷操作。
  */
 import type { AcCard } from '../../types/card.js';
-import { getCost, AC_NUMBER_NAMES } from '../../types/card.js';
+import { AC_NUMBER_NAMES } from '../../types/card.js';
 import './AcContextMenu.scss';
 
 export interface AcContextMenuProps {
@@ -35,7 +35,6 @@ export function AcContextMenu({
       <div className="ac-context-menu" style={{ left: x, top: y }}>
         <div className="ac-context-menu__header">
           {numStr}{card.suit === 'heart' ? '♥' : card.suit === 'diamond' ? '♦' : card.suit === 'spade' ? '♠' : '♣'}
-          {' '}({getCost(card.number)}费)
         </div>
         <div className="ac-context-menu__divider" />
         {isOnBoard && onMoveToWarehouse && (

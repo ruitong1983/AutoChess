@@ -97,11 +97,32 @@ description: 实现设计变更时，主动检查并同步更新对应文档。�
 
 ```
 docs/
-├── design.md           # 主设计文档（卡牌/战斗/经济/布局）
-├── old-design.md       # 旧版设计（参考）
-├── old-architecture.md # 旧版架构（参考）
-└── DOCUMENT_MAP.md     # 文档映射
+├── design.md                    # 主设计文档（~1000 行 / 13 章）
+│   ├── §零 设计哲学
+│   ├── §一 卡牌系统（属性/CD/定价/合成/容量）
+│   ├── §二 阵型与窗口牌型
+│   ├── §三 战斗系统（Bazaar CD 自动战斗）
+│   ├── §四 血量与胜负
+│   ├── §五 经济与商店
+│   ├── §六 离线快照与匹配
+│   ├── §七 用户系统
+│   ├── §八 三纬羁绊系统
+│   ├── §九 客户端页面布局
+│   ├── §十 实施计划
+│   ├── §十一 PC 端布局规范
+│   ├── §十二 工程基础设施
+│   └── §十三 术语表（Glossary）
+├── old-design.md                # 旧版设计（参考）
+├── old-architecture.md          # 旧版架构（参考）
+└── superpowers/
+    ├── specs/                   # 功能设计规格（SSOT）
+    │   ├── *-battle-animation-design.md     # 战斗动画视觉设计
+    │   └── *-shop-rank-alignment-design.md  # 商店星级对齐算法
+    └── plans/                   # 实施计划
+        └── *.md                # 阶段实施任务拆解
 ```
+
+> **注意**：本项目已无 `DOCUMENT_MAP.md`。代码→文档的映射关系直接嵌入本 skill 的 §5 速查表中。如需添加映射，直接更新 §5。
 
 ### 验证命令
 
@@ -110,6 +131,20 @@ docs/
 | 类型检查 | `npm run typecheck` |
 | 前端构建 | `npm run build` |
 | 服务端测试 | `npm test` |
+| 前端组件测试 | `npm run test:components` |
+| 快速验证（跳过 build） | `npm run verify-all:quick` |
+| 全量验证 | `npm run verify-all` |
+| 含 E2E 验证 | `npm run verify-all:e2e` |
+
+### 记忆系统同步
+
+项目使用持久化记忆（`memory/` + `MEMORY.md`）存储跨会话的设计知识。当设计变更涉及以下内容时，应同步写记忆：
+
+- **设计决策的"为什么"**（Why）—— 为何放弃旧方案选新方案
+- **设计决策的"如何应用"**（How to apply）—— 后续开发应如何遵守此决策
+- **项目约束/偏好**（feedback）—— 用户明确提出的设计偏好
+
+> 记忆文件格式：`memory/<slug>.md`，含 name/description/metadata frontmatter，并在 `MEMORY.md` 加一行索引。
 
 ### CLAUDE.md 同步要点
 
@@ -123,18 +158,29 @@ CLAUDE.md 存储项目约定和快速参考，不是详细设计文档。修改�
 
 | 场景 | 起始文档 | 同步要点 |
 |------|---------|---------|
-| 新增/修改卡牌类型 | `docs/design.md §1` | 花色/数值/星级/费用 |
-| 修改战斗机制 | `docs/design.md §3` | 战斗规则/效果公式/流程 |
-| 修改牌型判定 | `docs/design.md §2` | 牌型枚举/倍率/窗口数 |
-| 修改经济系统 | `docs/design.md §5` | 费用/售价/收入/概率表 |
-| 修改 UI 布局 | `docs/design.md §10` | 三栏布局/卡牌尺寸/交互方式 |
-| 修改匹配机制 | `docs/design.md §6` | 快照/匹配/Bot |
-| 修改合成系统 | `docs/design.md §1.4` | 星级倍率/合成费/Ace |
-| 新增组件 | `CLAUDE.md §目录结构` | 新组件路径 |
-| 修改 Apple HIG 变量 | `.claude/rules/apple-hig-design.md` + `CLAUDE.md §Apple HIG` | CSS 变量/毛玻璃/阴影层级/动画曲线/圆角标准 |
+| 新增/修改卡牌类型/属性 | `design.md §一 卡牌系统` | 花色/数值/星级/费用/Ace 专属 |
+| 修改牌型判定/窗口倍率 | `design.md §二 阵型与窗口牌型` | 牌型枚举/倍率/窗口数/溢出规则 |
+| 修改战斗机制/CD 规则 | `design.md §三 战斗系统` | CD/效果公式/DoT/护盾/结算流程 |
+| 修改血量/胜负/通关 | `design.md §四 血量与胜负` | HP/天数扣减/10 胜/难度曲线 |
+| 修改经济/商店/刷新 | `design.md §五 经济与商店` | 定价/概率表/刷新流程/星级对齐 |
+| 修改匹配/快照/Bot | `design.md §六 离线快照与匹配` | 匹配流程/Bot 兜底/存档机制 |
+| 修改认证/用户体系 | `design.md §七 用户系统` | API 端点/路由/Store/数据模型 |
+| 修改羁绊系统 | `design.md §八 三纬羁绊系统` | 花色羁绊/牌面羁绊/窗口羁绊 |
+| 修改 UI 布局/交互 | `design.md §十一 PC 端布局规范` | 三栏布局/卡牌尺寸/毛玻璃/动画曲线 |
+| 修改前端组件/页面/路由 | `design.md §九 客户端页面布局` + `CLAUDE.md §组件架构` | 组件树/Store/路由/页面状态 |
+| 修改 hooks/services | `CLAUDE.md §目录结构` | hooks/service 路径及职责 |
+| 修改类型定义（card/golem/store/auth） | `src/types/` + `design.md` 对应章 | 类型变更 → 同步所有引用文档 |
+| 修改工程/测试/构建配置 | `design.md §十二 工程基础设施` + `CLAUDE.md` | 预加载/防抖/测试/验证管道 |
+| 修改 Apple HIG 样式变量 | `.claude/rules/apple-hig-design.md` + `CLAUDE.md §Apple HIG` | CSS 变量/毛玻璃/shadow/动画曲线/圆角 |
+| **修改 superpowers 设计规格** | `docs/superpowers/specs/` 对应文件 | 规格变更 → 实现完成后归档到 `design.md` |
+| **新建 superpowers 规格** | `docs/superpowers/specs/` 新文件 | 新功能设计 → 建 specs 文件 → 实施 → 归档 |
+| **设计决策变更（Why/How）** | 无 → 更新 `memory/` + `MEMORY.md` | 决策原因/遵守方式 → 持久化记忆 |
+| 新增组件 | `CLAUDE.md §组件架构` 组件树 | 在组件树对应父节点下添加映射行 |
 
 ### 新建文档
 
 若改动没有对应文档 → 询问是否需要新建。建议创建场景：
 - 新游戏机制/模式 → `docs/design.md` 新章节
 - 架构级变更 → `CLAUDE.md` 新章节
+- 功能级设计规格 → `docs/superpowers/specs/` 新文件
+- 跨会话设计知识 → `memory/` + `MEMORY.md` 索引行

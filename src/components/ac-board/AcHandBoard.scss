@@ -1,53 +1,71 @@
-/* ─── 9 格棋盘（毛玻璃 · Apple 深度层次）─────────── */
+/* ─── 9 格棋盘（毛玻璃 · 绿色毛毡底纹）─────────── */
+
+@use '../../styles/mixins' as *;
 
 .ac-hand-board {
-  background: var(--glass-bg);
-  backdrop-filter: blur(var(--glass-blur-light));
-  -webkit-backdrop-filter: blur(var(--glass-blur-light));
-  border: 1px solid var(--glass-border);
-  border-radius: 14px;
+  width: 100%;
+  @include glass-panel(var(--glass-blur-light));
+  border-radius: var(--radius-panel);
   padding: clamp(12px, 1vw, 20px);
-  transition: background 0.25s var(--spring), border-color 0.25s var(--spring);
+  @include spring-transition((background, border-color));
+  // 暖粉毛毡底纹（Pixel Candy — DESIGN.md §2.8）
+  background-image: linear-gradient(135deg, var(--color-felt) 0%, transparent 50%),
+                    radial-gradient(ellipse at center, var(--color-felt-glow) 0%, transparent 70%);
 }
 
+/* ─── 棋盘包装容器（相对定位，弧线以此定位）─────── */
+
+.ac-hand-board__board-wrapper {
+  position: relative;
+}
+
+/* ─── 牌型标签（悬停时显示在窗口中心牌上方） ──── */
+
+.ac-hand-board__type-label {
+  position: absolute;
+  z-index: 10;
+  transform: translateX(-50%);
+  font-size: clamp(16px, 1vw, 22px);
+  font-weight: 800;
+  @include gold-accent;
+  pointer-events: none;
+  letter-spacing: 0.04em;
+  @include appear-spring(0.2s);
+}
+
+/* ─── 网格 ──────────────────────────────────────────── */
+
 .ac-hand-board__grid {
-  display: flex;
-  flex-direction: row;
-  justify-content: center;
-  align-items: center;
-  gap: clamp(6px, 0.5vw, 12px);
+  @include card-row;
   padding: clamp(8px, 0.6vw, 12px) 0;
 }
 
-/* 窗口分隔线 — 每 5 张一组暗示滑窗范围 */
-.ac-hand-board__divider {
-  width: 2px;
-  height: clamp(40px, 3vw, 60px);
-  background: linear-gradient(
-    180deg,
-    transparent,
-    rgba(255, 215, 0, 0.2) 30%,
-    rgba(255, 215, 0, 0.2) 70%,
-    transparent
-  );
-  border-radius: 1px;
+/* 锁定牌位：昏暗不可交互 */
+.ac-hand-board__locked {
+  width: var(--card-width, clamp(64px, 5vw, 100px));
+  height: var(--card-height, calc(clamp(64px, 5vw, 100px) * 1.4));
+  border-radius: var(--radius-card);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1.5px dashed rgba(255, 255, 255, 0.06);
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: not-allowed;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ac-hand-board__locked-icon {
+  font-size: clamp(18px, 1.4vw, 28px);
+  opacity: 0.4;
+  filter: grayscale(0.6);
 }
 
 /* 空牌位：毛玻璃底板 */
 .ac-hand-board__empty {
-  width: var(--card-width, clamp(64px, 5vw, 100px));
-  height: var(--card-height, calc(clamp(64px, 5vw, 100px) * 1.4));
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1.5px dashed rgba(255, 255, 255, 0.1);
-  flex-shrink: 0;
-
-  // Apple Spring 动画
-  transition: background 0.25s var(--spring),
-              border-color 0.25s var(--spring),
-              box-shadow 0.25s var(--spring),
-              transform 0.25s var(--spring);
+  @include empty-slot;
+  @include spring-transition((background, border-color, box-shadow, transform));
 
   // 悬停时毛玻璃效果
   &:hover {
@@ -55,23 +73,27 @@
     border-color: rgba(255, 255, 255, 0.2);
   }
 
-  // 拖拽悬停：金色光晕
-  // 注：彩色 shadow 有意手写（非 elevation 违规），金色不能用纯黑阴影替代
+  // 拖拽悬停：粉色辉光（Pixel Candy）
   &.is-hover {
-    background: rgba(255, 215, 0, 0.1);
-    border-color: var(--color-gold, #ffd700);
-    box-shadow: 0 0 16px 2px rgba(255, 215, 0, 0.2),
-                inset 0 0 20px rgba(255, 215, 0, 0.05);
+    background: rgba(255, 122, 138, 0.12);
+    border-color: var(--color-primary);
+    box-shadow: 0 0 16px 2px rgba(255, 122, 138, 0.25),
+                inset 0 0 20px rgba(255, 122, 138, 0.06);
     transform: scale(1.03);
+  }
+
+  // 窗口暗淡（配合卡牌 hover 高亮）
+  &.is-window-dim {
+    opacity: 0.3;
+    filter: saturate(0.2) brightness(0.5);
+    transition: opacity 0.35s var(--spring), filter 0.35s var(--spring);
   }
 }
 
 /* ─── 拖拽悬停高亮（来自商店拖入）─────────────────── */
 
 .ac-hand-board.is-drag-over {
-  outline: 2px solid rgba(255, 215, 0, 0.3);
-  outline-offset: -2px;
-  background: rgba(255, 215, 0, 0.06);
+  @include drag-hover-glow;
   backdrop-filter: blur(var(--glass-blur));
   -webkit-backdrop-filter: blur(var(--glass-blur));
 }
@@ -82,5 +104,5 @@
   display: flex;
   gap: clamp(8px, 0.6vw, 14px);
   justify-content: center;
-  animation: springIn 0.35s var(--spring);
+  @include appear-spring;
 }

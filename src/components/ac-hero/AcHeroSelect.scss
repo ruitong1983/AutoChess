@@ -1,0 +1,107 @@
+.ac-hero-select {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 7, 20, 0.92);
+  z-index: 500;
+  animation: springIn 0.35s var(--spring);
+
+  &__inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--gap-large);
+    max-width: 960px;
+    width: 90%;
+  }
+
+  &__title {
+    font-size: var(--font-xl);
+    color: var(--color-text);
+    margin: 0;
+    text-align: center;
+  }
+
+  &__subtitle {
+    font-size: var(--font-body);
+    color: var(--color-text-dim);
+    margin: 0;
+    text-align: center;
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--gap-medium);
+    width: 100%;
+  }
+
+  &__card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 24px 16px;
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-panel);
+    cursor: pointer;
+    transition: all 0.35s var(--spring);
+    font-family: inherit;
+    color: var(--color-text);
+
+    &:hover {
+      transform: translateY(-4px) scale(1.02);
+      box-shadow: var(--elevation-3);
+      border-color: var(--glass-border-hover);
+    }
+
+    &:active {
+      transform: translateY(-1px) scale(0.98);
+    }
+  }
+
+  &__icon {
+    width: 80px;
+    height: 80px;
+    object-fit: contain;
+    image-rendering: pixelated;
+    -ms-interpolation-mode: nearest-neighbor;
+  }
+
+  &__name {
+    font-size: var(--font-lg);
+    font-weight: 700;
+  }
+
+  &__type {
+    font-size: var(--font-small);
+    color: var(--color-text-dim);
+    background: rgba(255, 255, 255, 0.08);
+    padding: 2px 10px;
+    border-radius: var(--radius-pill);
+  }
+
+  &__title-text {
+    font-size: var(--font-body);
+    font-weight: 600;
+    color: var(--color-gold);
+  }
+
+  &__desc {
+    font-size: var(--font-body);
+    color: var(--color-text);
+    text-align: center;
+    line-height: 1.4;
+  }
+
+  &__flavor {
+    font-size: var(--font-mini);
+    color: var(--color-text-dim);
+    font-style: italic;
+  }
+}
