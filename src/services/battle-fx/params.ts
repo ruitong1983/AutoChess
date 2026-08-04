@@ -65,11 +65,21 @@ export function detectWindowSalvo(
       .filter(t => t.slotIdx >= w && t.slotIdx <= w + 4)
       .sort((a, b) => a.time - b.time);
 
-    // 同一窗口内找最早连续 minCount 个触发（时间跨度 ≤ windowMs）
-    for (let i = 0; i + minCount - 1 < inWindow.length; i++) {
-      const first = inWindow[i];
-      const last = inWindow[i + minCount - 1];
-      if (last.time - first.time <= windowMs / 1000) {
+    // 按槽位去重：同一张卡（同 slotIdx）只保留最早一次触发（inWindow 已按 time 升序）
+    const seen = new Set<number>();
+    const distinct = inWindow.filter(t => {
+      if (seen.has(t.slotIdx)) return false;
+      seen.add(t.slotIdx);
+      return true;
+    });
+
+    // 同一窗口内找最早连续 minCount 个【不同卡】触发（时间跨度 ≤ windowMs）
+    // `+ 1e-9` 容差：吸收 1.3 - 1.0 = 0.30000000000000004 这类浮点噪声，保证 ≤ 含边界语义
+    const spanLimit = windowMs / 1000 + 1e-9;
+    for (let i = 0; i + minCount - 1 < distinct.length; i++) {
+      const first = distinct[i];
+      const last = distinct[i + minCount - 1];
+      if (last.time - first.time <= spanLimit) {
         return { windowStart: w, time: last.time, side: first.side };
       }
     }

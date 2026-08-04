@@ -52,6 +52,15 @@ describe('detectWindowSalvo', () => {
     ];
     expect(detectWindowSalvo(triggers, slotCount)).not.toBeNull();
   });
+
+  it('同卡重复触发不计入（仅 2 个不同槽位 → 不触发）', () => {
+    const triggers: TriggerEntry[] = [
+      { time: 1.0, slotIdx: 0, side: 'player' },
+      { time: 1.1, slotIdx: 0, side: 'player' },
+      { time: 1.2, slotIdx: 1, side: 'player' },
+    ];
+    expect(detectWindowSalvo(triggers, slotCount)).toBeNull();
+  });
 });
 
 describe('domToWorld / snapToPixel', () => {
