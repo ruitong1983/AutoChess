@@ -447,9 +447,9 @@ ssh admin@120.26.77.29
 sudo systemctl stop autochess && sudo systemctl disable autochess
 sudo systemctl enable --now pokercat        # 消消乐后端回到 3001
 
-# 还原 nginx 配置（部署前已备份）
-sudo cp /etc/nginx/sites-enabled/pokercat.bak-$(date +%F) /etc/nginx/sites-enabled/pokercat
-sudo cp /etc/nginx/sites-enabled/pokercat-default.bak-$(date +%F) /etc/nginx/sites-enabled/pokercat-default
+# 还原 nginx 配置（首次切换时已备份到 /tmp/pokercat-nginx.*.bak 和 /tmp/pokercat-default-nginx.*.bak）
+sudo cp /tmp/pokercat-nginx.*.bak /etc/nginx/sites-enabled/pokercat
+sudo cp /tmp/pokercat-default-nginx.*.bak /etc/nginx/sites-enabled/pokercat-default
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
