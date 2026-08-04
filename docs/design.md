@@ -562,6 +562,51 @@ t = 每秒: 所有 DoT 层同时造成伤害 + 所有 HoT 层同时回血
 - ★★ 白银（rank ≥ 4）：金色渐变轮廓 + 脉动动画
 - ★★★★ 彩虹（rank ≥ 8）：彩虹渐变轮廓 + 色相循环
 
+### 3.8.1 🎮 BattleFX WebGL 架构（2026-08-04 全链路验收）
+
+战斗特效新增 **WebGL 渲染层**（Three.js），将几何/粒子类特效升级为硬边像素风格，与像素卡素材同频。
+
+**架构：单例渲染器 + 命令式 API**
+
+```
+src/services/battle-fx/            ← 新模块（对齐 SoundManager 单例模式）
+├─ BattleFxRenderer.ts   单例 battleFx：WebGLRenderer + Scene + OrthographicCamera + rAF
+│                        命令式 API：projectile / burst / flash / ring / slash /
+│                        healWave / hexShield / fireBurst / salvo / shatter / noise / beam
+│                        / setTimeScale / attach / detach / clear
+├─ BattleFxCanvas.tsx    React 宿主组件：渲染透明 <canvas>，挂载时 attach + ResizeObserver
+├─ ProjectilePool.ts     投射物池（≤24 billboard quad）
+├─ ParticleSystem.ts     GPU 粒子系统（THREE.Points，池上限 4096，单 draw）
+├─ params.ts / palette.ts  纯函数：spawn 参数 / Pixel Candy 色板映射 + posterize 量化
+├─ suit-shapes.ts / overlay-meshes.ts  花色专属形状 / 全屏 quad（噪声·光谱）
+├─ types.ts              命令参数类型
+└─ index.ts              单例导出 + window.__BATTLEFX__ 调试钩子（E2E 断言）
+```
+
+- **集成点**：`AcBattleAnimator` 事件循环原样保留，仅把命中/投射分支改为 `battleFx.ready` 时走 GPU、否则走现有 DOM 特效（DOM 兜底永久保留）。
+- **坐标**：世界单位 = CSS px，正交相机中心为容器中心；`domToWorld` 复用 `getCardCenter/getHeroPanelCenter` 的容器相对坐标。
+- **生命周期**：`BattleFxCanvas` 挂载时 `battleFx.attach(canvas, container)` + ResizeObserver → `setSize`；卸载时 disconnect + `detach()`。
+
+**像素规范（D2/D4）**
+- `renderer.setPixelRatio(1)` + canvas `image-rendering: pixelated` + 粒子 snap 整数 CSS px → 与像素卡同一像素网格
+- 颜色由 `palette.ts` 锁定 DESIGN.md §1 的 8 色 token，shader 内不再产生任意色
+- posterize 量化（2-4 bit）+ 硬边：无 alpha 渐变 / 无柔光 / 无 blur
+
+**降级链（对齐 tarot 哲学，DOM 特效永不删除）**
+1. jsdom / WebGL 不可用 / `WebGLRenderer` 构造失败 → `battleFx.enabled=false` → 走 DOM 特效
+2. shader 编译错误（`renderer.debug.onShaderError`）→ `disable()` → 同上
+3. 系统开启「减少动态效果」(prefers-reduced-motion) → `BattleFxCanvas` 返回 null，不挂 canvas
+4. URL 含 `?fxFallback` → 强制 DOM 兜底（验收降级路径）
+5. 双路径 spawn 参数共享 `params.ts`，避免视觉漂移
+
+**酷炫包（K1/K3/K4/K5）**
+- **K1 窗口齐射**：同 5-window ≥3 卡 0.3s 内触发 → 金色粒子爆发 + 扫带（`detectWindowSalvo` 纯函数，同窗口只触发一次）
+- **K3 致命一击**：英雄面板黑色像素碎块（重力飞散）+ 原有 letterbox
+- **K4 疲劳模式**：全屏红色像素噪点 + 暗角 quad
+- **K5 ★★★★ 彩虹光谱柱**：彩虹卡触发时色带垂直扫过卡位
+
+**Hit-Stop 时间同步**：`setTimeScale` 按 `dt × timeScale` 推进粒子 uTime；Hit-Stop 时 timeScale=0 → 粒子与 DOM 同步冻结。
+
 ---
 
 

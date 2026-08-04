@@ -51,6 +51,7 @@ import { centerPadSlots } from '../../utils/padSlots.js';
 import { calcArcY } from '../../utils/animation.js';
 import { SoundManager } from '../../services/sound/SoundManager.js';
 import { battleFx, PIXEL_PALETTE, effectPaletteKey, posterize } from '../../services/battle-fx/index.js';
+import { BattleFxCanvas } from '../../services/battle-fx/BattleFxCanvas.js';
 import { detectWindowSalvo, type TriggerEntry } from '../../services/battle-fx/params.js';
 import { getPixelCardUrl, getHdCardUrl } from '../../services/asset-preloader.js';
 import './AcBattleAnimator.scss';
@@ -1795,8 +1796,10 @@ export function AcBattleAnimator({
         </div>
       )}
 
-      {/* 特效叠加层 */}
-      <div className="ac-animator__fx-container" ref={fxContainerRef} />
+      {/* 特效叠加层（BattleFxCanvas 透明 WebGL 画布；reduced-motion/fxFallback 时内部返回 null） */}
+      <div className="ac-animator__fx-container" ref={fxContainerRef}>
+        <BattleFxCanvas />
+      </div>
 
       {/* ── 对手阵营 ───────────────────────── */}
       <div className="ac-center__shop-area">

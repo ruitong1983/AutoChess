@@ -11,9 +11,16 @@ export type { Vec2, FxProjectile, FxBurst, FxFlash, FxRing, FxSalvo, FxShatter, 
 
 export const __BATTLEFX__ = {
   get enabled() { return battleFx.enabled; },
+  get ready() { return battleFx.ready; },
   get particleCount() { return battleFx.particleCount; },
   get projectileCount() { return battleFx.projectileCount; },
   get timeScale() { return battleFx.timeScale; },
   get drawCalls() { return battleFx.drawCalls; },
   get activeEffects() { return battleFx.particleCount + battleFx.projectileCount; },
 };
+
+// 🆕 E2E 调试钩子：挂到 window（浏览器环境）。供 e2e/battle-fx.spec.ts 断言粒子生成 / 时间缩放。
+// 模块作用域挂载 — AcBattleAnimator 导入本模块即生效，比等 canvas mount 更早、更稳健。
+if (typeof window !== 'undefined') {
+  (window as unknown as Record<string, unknown>).__BATTLEFX__ = __BATTLEFX__;
+}

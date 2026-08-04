@@ -1,6 +1,6 @@
 # ♟️ BattleFX WebGL 动效优化 — 设计文档
 
-> **日期**：2026-08-04 ｜ **状态**：待实施 ｜ **关联**：`docs/design.md`、`DESIGN.md`、`tarot-main.js`（Three.js 技术验证原型）
+> **日期**：2026-08-04 ｜ **状态**：✅ 已实施 ｜ **关联**：`docs/design.md`、`DESIGN.md`、`tarot-main.js`（Three.js 技术验证原型）
 
 ## 0. 背景与目标
 
