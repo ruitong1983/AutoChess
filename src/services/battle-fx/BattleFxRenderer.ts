@@ -12,7 +12,8 @@ import { ProjectilePool } from './ProjectilePool.js';
 import { ParticleSystem, type ParticleSeed } from './ParticleSystem.js';
 import { slashSeeds, healWaveSeeds, hexShieldSeeds, fireBurstSeeds } from './suit-shapes.js';
 import { burstSpec, snapToPixel, domToWorld } from './params.js';
-import type { FxProjectile, FxBurst, FxFlash, FxRing } from './types.js';
+import { createFullScreenQuad, createBeamQuad, beamSegments, noiseParams } from './overlay-meshes.js';
+import type { FxProjectile, FxBurst, FxFlash, FxRing, FxSalvo, FxShatter, FxBeam, FxNoise } from './types.js';
 import { PIXEL_PALETTE, posterize, effectPaletteKey } from './palette.js';
 
 export function isWebGLSupported(): boolean {
@@ -39,6 +40,10 @@ export class BattleFxRenderer {
   private H = 0;
   private pool: ProjectilePool | null = null;
   private particles: ParticleSystem | null = null;
+  /** K4 全屏噪点+暗角 quad（visible=false 时不可见） */
+  private noiseQuad: THREE.Mesh | null = null;
+  /** K5 光谱色带 quad（含 uniforms 供 tick 推进 uTime） */
+  private beamQuad: { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform> } | null = null;
 
   constructor() {
     this._enabled = isWebGLSupported();
@@ -87,6 +92,13 @@ export class BattleFxRenderer {
     this.pool.mount(this.scene);
     this.particles = new ParticleSystem(this.scene);
     this.particles.tick(0);
+    // 🆕 K4/K5 overlay quad（初始隐藏；beam 的 uTime 由 tick 推进）
+    this.noiseQuad = createFullScreenQuad(this.renderer);
+    this.noiseQuad.visible = false;
+    this.scene.add(this.noiseQuad);
+    this.beamQuad = createBeamQuad();
+    this.beamQuad.mesh.visible = false;
+    this.scene.add(this.beamQuad.mesh);
     this.lastTs = performance.now();
     this.rafId = requestAnimationFrame(this.tick);
   }
@@ -96,6 +108,18 @@ export class BattleFxRenderer {
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = 0;
     this.clear();
+    if (this.noiseQuad) {
+      this.scene.remove(this.noiseQuad);
+      this.noiseQuad.geometry.dispose();
+      (this.noiseQuad.material as THREE.Material).dispose();
+      this.noiseQuad = null;
+    }
+    if (this.beamQuad) {
+      this.scene.remove(this.beamQuad.mesh);
+      this.beamQuad.mesh.geometry.dispose();
+      (this.beamQuad.mesh.material as THREE.Material).dispose();
+      this.beamQuad = null;
+    }
     if (this.renderer) this.renderer.dispose();
     this.renderer = null;
     this.camera = null;
@@ -112,6 +136,12 @@ export class BattleFxRenderer {
     this._timeScale = 1;
     this.pool?.clear();
     this.particles?.clear();
+    // overlay quad 一并复位隐藏（不释放几何；detach 时才 dispose）
+    if (this.noiseQuad) this.noiseQuad.visible = false;
+    if (this.beamQuad) {
+      this.beamQuad.mesh.visible = false;
+      this.beamQuad.uniforms.uActive.value = 0;
+    }
   }
 
   /** 战斗时钟时间缩放：1 正常 / 0 Hit-Stop 冻结 / 0.2 终结技慢放 */
@@ -150,6 +180,8 @@ export class BattleFxRenderer {
     this.uTime += dt * this._timeScale;
     this.pool?.tick(dt * this._timeScale);
     this.particles?.tick(dt * this._timeScale);
+    // K5 光谱柱推进 uTime（驱动纵向扫过）
+    if (this.beamQuad) this.beamQuad.uniforms.uTime.value += dt * this._timeScale;
     this.renderer.render(this.scene, this.camera);
     this.rafId = requestAnimationFrame(this.tick);
   };
@@ -246,6 +278,73 @@ export class BattleFxRenderer {
     if (!this._enabled || !this.particles) return;
     const { x, y } = domToWorld(p.x, p.y, this.W, this.H);
     this.particles.emit(fireBurstSeeds(x, y, p.color, p.critical ? 22 : 14));
+  }
+
+  /** K1 窗口齐射：金色粒子爆发 + 横向扫带（窗口中心，type=0 大爆发） */
+  salvo(p: FxSalvo): void {
+    if (!this._enabled || !this.particles) return;
+    const { x, y } = domToWorld(p.x, p.y, this.W, this.H);
+    const gold = posterize(PIXEL_PALETTE.gold, 4);
+    const seeds: ParticleSeed[] = [];
+    for (let i = 0; i < 60; i++) {
+      const ang = (Math.PI * 2 * i) / 60 + Math.random() * 0.4;
+      seeds.push({
+        origin: [x, y, 0],
+        velocity: [Math.cos(ang) * 420, Math.sin(ang) * 420, 0],
+        color: gold,
+        size: 4 + Math.random() * 3,
+        life: 0.55,
+        type: 0,
+      });
+    }
+    this.particles.emit(seeds);
+  }
+
+  /** K3 致命一击：英雄面板黑色像素碎块（重力飞散） */
+  shatter(p: FxShatter): void {
+    if (!this._enabled || !this.particles) return;
+    const { x, y } = domToWorld(p.x, p.y, this.W, this.H);
+    const black = posterize([0x1c, 0x1c, 0x2a], 3);
+    const seeds: ParticleSeed[] = [];
+    const n = p.critical ? 26 : 16;
+    for (let i = 0; i < n; i++) {
+      seeds.push({
+        origin: [x, y, 0],
+        velocity: [(Math.random() - 0.5) * 500, (Math.random() - 0.2) * 400, 0],
+        color: black,
+        size: 5 + Math.random() * 6,
+        life: 0.8 + Math.random() * 0.4,
+        type: 1,
+      });
+    }
+    this.particles.emit(seeds);
+  }
+
+  /** K4 疲劳像素噪点 + 暗角开关 */
+  noise(p: FxNoise): void {
+    if (!this._enabled || !this.noiseQuad) return;
+    const np = noiseParams(p.active, p.tint);
+    const mat = this.noiseQuad.material as THREE.ShaderMaterial;
+    mat.uniforms.uStrength.value = np.strength;
+    mat.uniforms.uTint.value.setRGB(p.tint[0] / 255, p.tint[1] / 255, p.tint[2] / 255);
+    mat.uniforms.uW.value = this.W;
+    mat.uniforms.uH.value = this.H;
+    this.noiseQuad.visible = p.active;
+  }
+
+  /** K5 ★★★★ 彩虹光谱柱 */
+  beam(p: FxBeam): void {
+    if (!this._enabled || !this.beamQuad) return;
+    const { x, y } = domToWorld(p.x, p.y, this.W, this.H);
+    const segs = beamSegments(p.rainbow ? 6 : 3);
+    this.beamQuad.mesh.position.set(x, y, 5);
+    this.beamQuad.mesh.scale.set(90, 400, 1);
+    this.beamQuad.uniforms.uSegments.value = segs.length;
+    this.beamQuad.uniforms.uTime.value = 0;
+    this.beamQuad.mesh.visible = true;
+    // 2s 后自动隐藏
+    this.beamQuad.uniforms.uActive.value = 1;
+    setTimeout(() => { if (this.beamQuad) { this.beamQuad.mesh.visible = false; this.beamQuad.uniforms.uActive.value = 0; } }, 2000);
   }
 }
 

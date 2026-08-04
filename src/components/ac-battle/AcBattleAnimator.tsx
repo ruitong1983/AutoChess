@@ -51,6 +51,7 @@ import { centerPadSlots } from '../../utils/padSlots.js';
 import { calcArcY } from '../../utils/animation.js';
 import { SoundManager } from '../../services/sound/SoundManager.js';
 import { battleFx, PIXEL_PALETTE, effectPaletteKey, posterize } from '../../services/battle-fx/index.js';
+import { detectWindowSalvo, type TriggerEntry } from '../../services/battle-fx/params.js';
 import { getPixelCardUrl, getHdCardUrl } from '../../services/asset-preloader.js';
 import './AcBattleAnimator.scss';
 
@@ -845,6 +846,11 @@ export function AcBattleAnimator({
   // ─── 触发脉冲跟踪 ────────────────────────────
   const lastTriggerCycles = useRef(new Map<string, number>());
 
+  // ─── K1：窗口齐射触发日志 + 防重放 ──────────────
+  // 只记 ATTACK/DOT/HEAL/SHIELD 四类触发；主事件循环已用 processedRef 去重 → 每事件只推一次
+  const triggerLogRef = useRef<TriggerEntry[]>([]);
+  const lastSalvoRef = useRef<string | null>(null);
+
   // ─── 疲劳状态 ──────────────────────────────────
   const [isFatigue, setIsFatigue] = useState(false);
 
@@ -859,6 +865,12 @@ export function AcBattleAnimator({
   }, [events]);
   const timeToFatigue = fatigueStartTime - currentTime;
   const showFatigueCountdown = timeToFatigue > 0 && timeToFatigue <= 5;
+
+  // 🆕 K4 疲劳噪点+暗角：isFatigue 变化时切换全屏噪声 quad（GPU ready 前 noise() 为 no-op）
+  useEffect(() => {
+    if (prefersReducedMotion.current) return;
+    battleFx.noise({ active: isFatigue, tint: [200, 60, 60] });
+  }, [isFatigue]);
 
   // ─── 🎯 HP 残留跟踪 ──────────────────────────
   // ghost HP：大伤害时缓慢收缩，制造"伤害残留感"
@@ -933,6 +945,13 @@ export function AcBattleAnimator({
 
       const slotEl = containerRef.current?.querySelector<HTMLElement>(`[data-card-id="${card.id}"]`);
       if (!slotEl) return;
+
+      // 🆕 K5 ★★★★ 彩虹光谱柱：彩虹卡触发时在卡列中心扫过（GPU ready 才触发）
+      if (card.rank >= 8 && battleFx.ready && fxContainerRef.current) {
+        const r = slotEl.getBoundingClientRect();
+        const cRect = fxContainerRef.current.getBoundingClientRect();
+        battleFx.beam({ x: r.left - cRect.left + r.width / 2, y: r.top - cRect.top + r.height / 2, rainbow: true });
+      }
 
       // 🆕 释放时移除 wind-up class
       slotEl.classList.remove('is-winding-up');
@@ -1273,6 +1292,11 @@ export function AcBattleAnimator({
           slotIdx = opponentSlotMap.get(ev.cardId);
         }
         if (slotIdx == null) continue;
+
+        // K1 触发日志（已由 processedRef 去重）
+        if ([AcEffectType.ATTACK, AcEffectType.DOT, AcEffectType.HEAL, AcEffectType.SHIELD].includes(ev.effectType)) {
+          triggerLogRef.current.push({ time: ev.time, slotIdx, side: ev.source });
+        }
 
         // 🎯 孤注一掷充能：A 的 CD 偏移 +1s → 水位线上冲（当前循环提前触发）
         //   key 用 `side:cardId` —— 双方可能持有同 id 的 A（如都是 spade-14），裸 id 会跨侧串扰
@@ -1632,6 +1656,18 @@ export function AcBattleAnimator({
                         ease: 'power2.in',
                       });
                     }
+
+                    // 🆕 K3 致命一击：输家英雄面板黑色像素碎裂（GPU ready 才触发）
+                    if (battleFx.ready && fxContainer) {
+                      const loserPanel = sourceSide === 'player' ? oppPanelRef.current : playerPanelRef.current;
+                      const hero = loserPanel?.querySelector<HTMLElement>('.ac-battle-panel__hero');
+                      const target = hero ?? loserPanel;
+                      if (target) {
+                        const r = target.getBoundingClientRect();
+                        const cRect = fxContainer.getBoundingClientRect();
+                        battleFx.shatter({ x: r.left - cRect.left + r.width / 2, y: r.top - cRect.top + r.height / 2, critical: true });
+                      }
+                    }
                   }
                 };
               if (battleFx.ready) {
@@ -1701,6 +1737,18 @@ export function AcBattleAnimator({
           }
         }
       }
+    }
+
+    // K1 检测：每 tick 一次，同窗口只触发一次（cosmetic；Task 9 验收同窗口防重放）
+    const cutoff = currentTime - 3;
+    const recent = triggerLogRef.current.filter(t => t.time >= cutoff);
+    const salvo = detectWindowSalvo(recent, getMaxSlots(opponent.day));
+    const salvoKey = salvo ? `${salvo.side}:${salvo.windowStart}` : null;
+    if (battleFx.ready && salvo && salvoKey !== lastSalvoRef.current && fxContainerRef.current) {
+      lastSalvoRef.current = salvoKey;
+      const rect = fxContainerRef.current.getBoundingClientRect();
+      const cx = ((salvo.windowStart + 2) / getMaxSlots(opponent.day)) * rect.width;
+      battleFx.salvo({ windowStart: salvo.windowStart, x: cx, y: rect.height / 2, side: salvo.side });
     }
   }, [currentTime, events, playerSlotMap, opponentSlotMap, isFatigue, playerCards, opponentCards,
       state.playerHp, state.opponentHp, triggerHitStop, triggerScreenEdgeDanger]);
