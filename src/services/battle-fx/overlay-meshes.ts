@@ -78,7 +78,7 @@ export function createBeamQuad(): { mesh: THREE.Mesh; uniforms: Record<string, T
     uActive: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
-    vertexShader: VS,
+    vertexShader: VS_BEAM,
     fragmentShader: FS_BEAM,
     uniforms,
     transparent: true,
@@ -89,9 +89,20 @@ export function createBeamQuad(): { mesh: THREE.Mesh; uniforms: Record<string, T
   return { mesh, uniforms };
 }
 
+// 全屏噪点 quad：NDC 直出（不经 modelView/projection）→ 2×2 quad 恰铺满全屏
 const VS = /* glsl */`
   void main() {
     gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+// 色带 quad：变换 VS —— position/scale 生效，光束可锚定到具体卡列；
+// vUv 传入 FS，色带扫动相对 quad 本身（随 mesh 位置移动）
+const VS_BEAM = /* glsl */`
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, 0.0, 1.0);
   }
 `;
 
@@ -119,10 +130,11 @@ const FS_BEAM = /* glsl */`
   uniform float uTime;
   uniform float uSegments;
   uniform float uActive;
+  varying vec2 vUv;
   void main() {
     if (uActive < 0.5) discard;
-    // 纵向扫过：y 随时间移动
-    float y = fract(gl_FragCoord.y * 0.01 - uTime * 1.5);
+    // 纵向扫过：扫动相对 quad 自身（vUv.y 0→1），随 mesh 位置/尺寸移动
+    float y = fract(vUv.y - uTime * 1.5);
     // 分带（posterize 彩虹）：y 每 1/6 换色
     float seg = floor(y * uSegments) / max(uSegments - 1.0, 1.0);
     vec3 c = mix(
