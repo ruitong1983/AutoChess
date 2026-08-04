@@ -1481,13 +1481,25 @@ export function AcBattleAnimator({
                     ev.effectType === AcEffectType.SHIELD ? 6 : 4
                   ));
 
-                  // 命中爆炸 + 粒子（GPU 就绪走 WebGL burst/flash/ring，否则降级 DOM）
+                  // 命中爆炸 + 粒子（GPU 就绪走 WebGL burst/flash/ring + 花色专属，否则降级 DOM）
                   if (battleFx.ready) {
                     battleFx.flash({ x: targetPos!.x, y: targetPos!.y, effectType: ev.effectType, critical: isKillShot || isBigHit });
                     if (ev.effectType === AcEffectType.ATTACK || ev.effectType === AcEffectType.DOT) {
                       battleFx.ring({ x: targetPos!.x, y: targetPos!.y, color: posterize(PIXEL_PALETTE[effectPaletteKey(ev.effectType)], 4), critical: isKillShot || isBigHit });
                     }
                     battleFx.burst({ x: targetPos!.x, y: targetPos!.y, effectType: ev.effectType, count: particleCount, critical: isKillShot || isBigHit });
+                    // 🎯 花色专属形状（GPU 路径）：扫切/治疗波/六边形/火焰
+                    const suitColor = (() => {
+                      const c = EFFECT_LABELS[ev.effectType].color;
+                      return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)] as [number, number, number];
+                    })();
+                    switch (ev.effectType) {
+                      case AcEffectType.ATTACK: battleFx.slash({ x: targetPos!.x, y: targetPos!.y, color: suitColor, critical: isKillShot || isBigHit }); break;
+                      case AcEffectType.HEAL:   battleFx.healWave({ x: targetPos!.x, y: targetPos!.y, color: suitColor, critical: isKillShot || isBigHit }); break;
+                      case AcEffectType.SHIELD: battleFx.hexShield({ x: targetPos!.x, y: targetPos!.y, color: suitColor, critical: isKillShot || isBigHit }); break;
+                      case AcEffectType.DOT:    battleFx.fireBurst({ x: targetPos!.x, y: targetPos!.y, color: suitColor, critical: isKillShot || isBigHit }); break;
+                      default: break;
+                    }
                     // 🎯 starburst emoji 始终留 DOM（GPU 路径同样渲染）
                     spawnStarburst(fxContainer, targetPos!.x, targetPos!.y, ev.effectType, isKillShot || isBigHit);
                   } else {
@@ -1675,6 +1687,18 @@ export function AcBattleAnimator({
         if (ev.effectType === AcEffectType.DOT && !burnRingSetRef.current.has(ev.cardId)) {
           burnRingSetRef.current.add(ev.cardId);
           setBurnRings(prev => [...prev, { cardId: ev.cardId, side: sourceSide, slotIdx }]);
+          // fx 烧环（GPU 就绪且找到卡位坐标；DOM .ac-burn-ring 仍为主层，GPU 环为增强层）
+          if (battleFx.ready && fxContainer) {
+            const slotEl = (sourceSide === 'player' ? playerCardsRef.current : opponentCardsRef.current)
+              ?.querySelector<HTMLElement>(`[data-card-id="${ev.cardId}"]`);
+            if (slotEl) {
+              const r = slotEl.getBoundingClientRect();
+              const cRect = fxContainer.getBoundingClientRect();
+              const cx = r.left - cRect.left + r.width / 2;
+              const cy = r.top - cRect.top + r.height / 2;
+              battleFx.ring({ x: cx, y: cy, color: [0xa7, 0x8b, 0xfa], critical: false });
+            }
+          }
         }
       }
     }

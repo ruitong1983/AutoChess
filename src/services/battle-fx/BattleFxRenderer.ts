@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { ProjectilePool } from './ProjectilePool.js';
 import { ParticleSystem, type ParticleSeed } from './ParticleSystem.js';
+import { slashSeeds, healWaveSeeds, hexShieldSeeds, fireBurstSeeds } from './suit-shapes.js';
 import { burstSpec, snapToPixel, domToWorld } from './params.js';
 import type { FxProjectile, FxBurst, FxFlash, FxRing } from './types.js';
 import { PIXEL_PALETTE, posterize, effectPaletteKey } from './palette.js';
@@ -217,6 +218,34 @@ export class BattleFxRenderer {
       seeds[i].velocity[2] = p.critical ? 340 : 260;
     }
     this.particles.emit(seeds);
+  }
+
+  /** ♠ 斜线扫切（ATTACK）：一行粒子沿 ±45° 散开 */
+  slash(p: { x: number; y: number; color: [number, number, number]; critical: boolean }): void {
+    if (!this._enabled || !this.particles) return;
+    const { x, y } = domToWorld(p.x, p.y, this.W, this.H);
+    this.particles.emit(slashSeeds(x, y, p.color, p.critical ? 20 : 12));
+  }
+
+  /** ♥ 治疗波（HEAL）：阶梯量化圆环膨胀 */
+  healWave(p: { x: number; y: number; color: [number, number, number]; critical: boolean }): void {
+    if (!this._enabled || !this.particles) return;
+    const { x, y } = domToWorld(p.x, p.y, this.W, this.H);
+    this.particles.emit(healWaveSeeds(x, y, p.color, p.critical ? 40 : 28));
+  }
+
+  /** ♦ 护盾六边形（SHIELD）：6 顶点粒子框架 */
+  hexShield(p: { x: number; y: number; color: [number, number, number]; critical: boolean }): void {
+    if (!this._enabled || !this.particles) return;
+    const { x, y } = domToWorld(p.x, p.y, this.W, this.H);
+    this.particles.emit(hexShieldSeeds(x, y, p.color, p.critical ? 12 : 6));
+  }
+
+  /** ♣ 火焰爆燃（DOT）：重力火星升腾 */
+  fireBurst(p: { x: number; y: number; color: [number, number, number]; critical: boolean }): void {
+    if (!this._enabled || !this.particles) return;
+    const { x, y } = domToWorld(p.x, p.y, this.W, this.H);
+    this.particles.emit(fireBurstSeeds(x, y, p.color, p.critical ? 22 : 14));
   }
 }
 
