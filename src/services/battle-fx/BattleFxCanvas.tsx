@@ -31,10 +31,10 @@ export function BattleFxCanvas() {
   }, [reduced, forcedFallback]);
 
   if (reduced || forcedFallback) return null;
+  // 无 scss 规则对应 className（.ac-animator__fx-container 才是容器），全部内联样式，去掉死 className
   return (
     <canvas
       ref={canvasRef}
-      className="ac-animator__fx-canvas"
       style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
     />
   );
