@@ -539,22 +539,17 @@ function spawnParticles(
   }, 2000);
 }
 
-function spawnHitEffect(
+/**
+ * 🎯 星爆 → 花色 Emoji（♠💥 ♥❤️ ♦🛡️ ♣☠️），随机时间/位置/旋转
+ * 独立函数：GPU 路径（battleFx.ready）与 DOM 兜底路径共用 —— starburst emoji 始终留 DOM
+ */
+function spawnStarburst(
   container: HTMLElement,
   x: number,
   y: number,
   effectType: AcEffectType,
   isCritical = false,
 ): void {
-  // 闪光（致命一击更大更亮）
-  const flash = document.createElement('div');
-  flash.className = `ac-hit-flash${isCritical ? ' is-critical' : ''}`;
-  flash.style.left = `${x}px`;
-  flash.style.top = `${y}px`;
-  container.appendChild(flash);
-  setTimeout(() => { if (flash.parentNode) flash.remove(); }, isCritical ? 700 : 500);
-
-  // 🎯 星爆 → 花色 Emoji（♠💥 ♥❤️ ♦🛡️ ♣☠️），随机时间/位置/旋转
   const STAR_EMOJI: Partial<Record<AcEffectType, string>> = {
     [AcEffectType.ATTACK]: '💥',
     [AcEffectType.HEAL]: '❤️',
@@ -580,6 +575,25 @@ function spawnHitEffect(
       setTimeout(() => { if (star.parentNode) star.remove(); }, isCritical ? 900 : 600);
     }, randDelay);
   }
+}
+
+function spawnHitEffect(
+  container: HTMLElement,
+  x: number,
+  y: number,
+  effectType: AcEffectType,
+  isCritical = false,
+): void {
+  // 闪光（致命一击更大更亮）
+  const flash = document.createElement('div');
+  flash.className = `ac-hit-flash${isCritical ? ' is-critical' : ''}`;
+  flash.style.left = `${x}px`;
+  flash.style.top = `${y}px`;
+  container.appendChild(flash);
+  setTimeout(() => { if (flash.parentNode) flash.remove(); }, isCritical ? 700 : 500);
+
+  // 🎯 星爆 → 花色 Emoji（独立函数 spawnStarburst，GPU/DOM 路径共用）
+  spawnStarburst(container, x, y, effectType, isCritical);
 
   // 类型专属特效（P2 强化：每个花色有独一无二的形状标识）
   let hitEl: HTMLElement | null = null;
@@ -1474,6 +1488,8 @@ export function AcBattleAnimator({
                       battleFx.ring({ x: targetPos!.x, y: targetPos!.y, color: posterize(PIXEL_PALETTE[effectPaletteKey(ev.effectType)], 4), critical: isKillShot || isBigHit });
                     }
                     battleFx.burst({ x: targetPos!.x, y: targetPos!.y, effectType: ev.effectType, count: particleCount, critical: isKillShot || isBigHit });
+                    // 🎯 starburst emoji 始终留 DOM（GPU 路径同样渲染）
+                    spawnStarburst(fxContainer, targetPos!.x, targetPos!.y, ev.effectType, isKillShot || isBigHit);
                   } else {
                     spawnHitEffect(fxContainer, targetPos!.x, targetPos!.y, ev.effectType, isKillShot || isBigHit);
                     spawnParticles(fxContainer, targetPos!.x, targetPos!.y, ev.effectType, particleCount, isKillShot || isBigHit);
