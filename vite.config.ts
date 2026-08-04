@@ -23,6 +23,10 @@ export default defineConfig({
     outDir: 'dist/client',
     sourcemap: process.env.NODE_ENV === 'development' || !!process.env.CI,
     rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        tarot: path.resolve(__dirname, 'tarot.html'),
+      },
       output: {
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
