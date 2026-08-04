@@ -8,6 +8,8 @@
  */
 import { useMemo, useEffect, useState } from 'react';
 import gsap from 'gsap';
+import confetti from 'canvas-confetti';
+import type { Options as ConfettiOptions } from 'canvas-confetti';
 import type { BattleEvent } from '../../types/golem.js';
 import { AcEffectType } from '../../types/card.js';
 import type { AcCard, AcRank } from '../../types/card.js';
@@ -177,6 +179,55 @@ export function computePerCardStats(
 
 // 🗑️ 已移除：逐卡详细统计已迁移到卡背展示，见 AcBattleField CardBackWithStats
 
+// ─── 胜利纸屑（canvas-confetti）───────────────────────
+
+/** 庆祝色板 — 对齐 DESIGN.md §1 语义色（硬边方形纸屑，符合像素铁律） */
+export const CONFETTI_COLORS: readonly string[] = [
+  '#ff7a8a', // candy-pink 珊瑚粉
+  '#fbbf24', // gold 暖黄
+  '#34d399', // mint 薄荷绿
+  '#60a5fa', // diamond 宝石蓝
+  '#a78bfa', // dot 星紫
+  '#ffffff',
+];
+
+type ConfettiFn = (opts: ConfettiOptions) => Promise<undefined> | null;
+
+function baseConfettiOptions(): ConfettiOptions {
+  return {
+    shapes: ['square'],
+    scalar: 0.9,
+    ticks: 180,
+    disableForReducedMotion: true,
+    zIndex: 2000,
+    colors: [...CONFETTI_COLORS],
+  };
+}
+
+/**
+ * 结算胜利纸屑：胜利 1 发中央喷泉；通关 3 连发（中央 + 左右两翼）。
+ * 未胜利或 reduced-motion 时 no-op。纯函数便于单测。
+ */
+export function fireSettlementConfetti(
+  confettiFn: ConfettiFn,
+  isWin: boolean,
+  isVictory: boolean,
+  reducedMotion: boolean,
+): void {
+  if (!isWin || reducedMotion) return;
+  confettiFn({
+    ...baseConfettiOptions(),
+    particleCount: isVictory ? 90 : 60,
+    spread: 75,
+    startVelocity: 42,
+    origin: { x: 0.5, y: 0.55 },
+  });
+  if (isVictory) {
+    confettiFn({ ...baseConfettiOptions(), particleCount: 40, angle: 60, spread: 55, origin: { x: 0.08, y: 0.72 } });
+    confettiFn({ ...baseConfettiOptions(), particleCount: 40, angle: 120, spread: 55, origin: { x: 0.92, y: 0.72 } });
+  }
+}
+
 // ─── 主组件 ─────────────────────────────────────
 
 export function AcBattleSettlement({
@@ -231,6 +282,17 @@ export function AcBattleSettlement({
       ctx.revert();
     };
   }, [rawStats]);
+
+  // ─── 胜利纸屑（reduced-motion 门控）──────────────────
+  useEffect(() => {
+    let reduced = false;
+    try {
+      reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      reduced = false; // jsdom / 不支持 matchMedia 的环境安全降级
+    }
+    fireSettlementConfetti(confetti, isWin, isVictory, reduced);
+  }, [isWin, isVictory]);
 
   return (
     <div className={`ac-battle-settlement ${isWin ? 'is-win' : 'is-lose'}`}>
