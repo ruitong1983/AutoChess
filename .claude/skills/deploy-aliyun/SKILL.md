@@ -18,6 +18,8 @@ description: 自动部署到阿里云 — 本地代码 push → 服务器 pull �
 
 **域名说明：** 本项目的线上域名 **`pokercat.cn`**。该域名原先托管 PokerCat 消消乐，现已切换为本自走棋游戏。消消乐代码与数据仍保留在服务器 `/var/www/pokercat/`（未删除，可回滚），但 nginx 已把 pokercat.cn 指向本项目的 `dist/client/`。
 
+**🎯 部署后自动 E2E：** 每次部署（模式 A/B/C）完成后，**自动**在服务器上跑一遍云端 E2E 套件（15 个测试，约 8-10 分钟，隔离 `data/e2e.db` 不污染生产库），见 **Step 6**。E2E 全绿才算部署完成；失败则询问用户是否回滚。
+
 **LLM 配置 / 服务端环境变量：** AutoChess 服务端**不读取 .env 文件**，直接读 `process.env`。生产环境变量（`JWT_SECRET`、`CORS_ORIGIN` 等）放在 systemd 的 `EnvironmentFile=/var/www/autochess/.env.production` 中，服务启动时自动加载。模板 → `deploy/.env.production.example`。修改后 `systemctl restart autochess` 即可生效。
 
 ## 触发条件
@@ -38,7 +40,7 @@ description: 自动部署到阿里云 — 本地代码 push → 服务器 pull �
 适用：日常功能迭代，服务器已有完整环境。
 
 ```
-本地 git push → 预检 → SSH git pull → npm install → build:server → build → restart autochess → 验证
+本地 git push → 预检 → SSH git pull → npm install → build:server → build → restart autochess → 验证 → E2E 测试
 ```
 
 ### 模式 B：全量清空重部署
@@ -48,7 +50,7 @@ description: 自动部署到阿里云 — 本地代码 push → 服务器 pull �
 ```
 停服 → rm -rf 全部代码 → git clone → checkout dev → npm install →
 创建 data/ 和 .env.production → build:server → build →
-确认 nginx/systemd 配置 → 启动 → 验证
+确认 nginx/systemd 配置 → 启动 → 验证 → E2E 测试
 ```
 
 > ⚠️ 模式 B 会**删除数据库**（`/var/www/autochess/data/`），执行前必须确认用户意图。
@@ -58,13 +60,15 @@ description: 自动部署到阿里云 — 本地代码 push → 服务器 pull �
 适用：**仅修改了前端代码**（UI 调整、文案、页面结构等），后端无变化。
 
 ```
-本地 npm run build（vite → dist/client）→ tar+scp → 服务器解压 → 完成（不需要服务器编译，不需要重启后端）
+本地 npm run build（vite → dist/client）→ tar+scp → 服务器解压 → 验证 → E2E 测试（可选）
 ```
 
 **优势：**
 - 本地构建更快（利用本地机器）
 - 跳过服务器端 vite 编译
 - **不需要重启 `autochess.service`**，零宕机
+
+> 模式 C 仅改前端，后端未动。E2E 仍按 Step 6 自动执行；若用户追求极致速度，可明确说 "跳过 E2E" 省去约 8 分钟。
 
 ---
 
@@ -391,6 +395,44 @@ sudo tail -5 /var/log/nginx/error.log
 - [ ] 注册 / 登录 / 商店 / 排行榜 API 链路正常
 - [ ] nginx error.log 无新错误
 
+### Step 6：云端 E2E 测试（部署后自动执行）
+
+**Step 5 验证通过后，必须自动在服务器上跑一遍云端 E2E 套件**（针对生产构建 + 隔离 `data/e2e.db`），确认部署未破坏游戏核心流程。约 8-10 分钟。
+
+**跳过条件：** 仅当用户明确说 "跳过 E2E" / "快速部署" 时跳过（不推荐，日常部署应保留）。
+
+```bash
+# 在服务器上执行
+cd /var/www/autochess
+
+# 1. 构建 E2E 测试客户端（VITE_E2E=true 暴露调试钩子，其余与生产一致）
+VITE_E2E=true npx vite build --outDir dist/client-e2e
+
+# 2. 启动隔离后端（e2e.db，端口 3101）— SSH 后台启动必须 < /dev/null 脱离，否则连接挂住
+setsid nohup env PORT=3101 DB_PATH=data/e2e.db NODE_ENV=production JWT_SECRET=testsecret \
+  node dist/server/server/index.js > logs/e2e-backend.log 2>&1 < /dev/null &
+
+# 3. 启动前端（静态 + /api 代理到 3101，端口 3100）
+setsid nohup node e2e/test-server.cjs dist/client-e2e 3101 3100 > logs/e2e-frontend.log 2>&1 < /dev/null &
+
+# 4. 跑完整套件（15 个测试，串行，约 8 分钟）
+npx playwright test --config playwright.cloud.config.ts
+
+# 5. 清理（按端口精确停，勿 pgrep 全名匹配 —— 会误杀 3001 线上 autochess）
+sudo lsof -i :3101 -t | xargs -r kill     # 停测试后端（3101）
+sudo lsof -i :3100 -t | xargs -r kill     # 停测试前端（3100）
+rm -f data/e2e.db data/e2e.db-shm data/e2e.db-wal logs/e2e-*.log
+rm -rf test-results dist/e2e-cloud-report
+```
+
+**通过标准：** **15/15 全绿**（auth 9 + battle-fx 2 + game-flow 4，含完整 10 天流程）。
+
+**E2E 失败处理：**
+- ✅ **全绿** → 部署完成，告知用户
+- ❌ **失败** → 说明失败项与原因，**主动询问用户**是否回滚或排查（不建议静默回滚）。多数失败是测试 flaky 或环境问题，先看失败快照 `test-results/`、`logs/e2e-backend.log`、`logs/e2e-frontend.log` 再判断；确为代码回归则按「回滚」章节处理
+
+> 🔴 **背景：** `__debug_game_state` 钩子由 `DEV || VITE_E2E` 门控（`src/pages/Game.tsx`），普通生产构建会 tree-shake 掉 → E2E 必须用 `VITE_E2E=true` 构建的客户端。详见下文「云端 E2E 测试」章节。
+
 ---
 
 ## 已知问题 & 规避
@@ -475,10 +517,13 @@ sudo systemctl restart autochess
 - [ ] 注册 / 登录 / 商店 / 排行榜 API 链路正常
 - [ ] `.env.production` 含 JWT_SECRET（非空），权限 600
 - [ ] 消消乐 `pokercat.service` 已停用（如为首次切换）
+- [ ] **云端 E2E 15/15 通过**（或用户明确跳过）
 
 ---
 
-## 云端 E2E 测试（在阿里云上跑 Playwright 套件）
+## 云端 E2E 测试（参考实现 —— Step 6 的详细说明）
+
+> 部署流程的 **Step 6** 会自动执行本节命令。本节为原理与手动复跑参考。
 
 在服务器上针对**生产构建 + 隔离测试库**（`data/e2e.db`）跑完整 E2E 套件，**不污染线上生产库**。
 
