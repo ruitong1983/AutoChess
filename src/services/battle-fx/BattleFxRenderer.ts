@@ -9,7 +9,10 @@
  */
 import * as THREE from 'three';
 import { ProjectilePool } from './ProjectilePool.js';
-import type { FxProjectile } from './types.js';
+import { ParticleSystem, type ParticleSeed } from './ParticleSystem.js';
+import { burstSpec, snapToPixel, domToWorld } from './params.js';
+import type { FxProjectile, FxBurst, FxFlash, FxRing } from './types.js';
+import { PIXEL_PALETTE, posterize, effectPaletteKey } from './palette.js';
 
 export function isWebGLSupported(): boolean {
   try {
@@ -34,6 +37,7 @@ export class BattleFxRenderer {
   private W = 0;
   private H = 0;
   private pool: ProjectilePool | null = null;
+  private particles: ParticleSystem | null = null;
 
   constructor() {
     this._enabled = isWebGLSupported();
@@ -41,7 +45,7 @@ export class BattleFxRenderer {
 
   get enabled(): boolean { return this._enabled; }
   get timeScale(): number { return this._timeScale; }
-  get particleCount(): number { return 0; }      // Task 6 接入
+  get particleCount(): number { return this.particles?.live ?? 0; }
   get projectileCount(): number { return this.pool?.count ?? 0; }
   get drawCalls(): number { return this._enabled ? 1 : 0; }
   /** 世界尺寸（CSS px）— 供坐标换算/调试读取；Task 6 的 burst/flash/ring 亦据此换算 */
@@ -76,6 +80,8 @@ export class BattleFxRenderer {
     this.resize();
     this.pool = new ProjectilePool();
     this.pool.mount(this.scene);
+    this.particles = new ParticleSystem(this.scene);
+    this.particles.tick(0);
     this.lastTs = performance.now();
     this.rafId = requestAnimationFrame(this.tick);
   }
@@ -92,6 +98,7 @@ export class BattleFxRenderer {
     this.container = null;
     this.pool?.dispose();
     this.pool = null;
+    this.particles = null;
   }
 
   /** 清除全部活跃特效 */
@@ -99,6 +106,7 @@ export class BattleFxRenderer {
     this.uTime = 0;
     this._timeScale = 1;
     this.pool?.clear();
+    this.particles?.clear();
   }
 
   /** 战斗时钟时间缩放：1 正常 / 0 Hit-Stop 冻结 / 0.2 终结技慢放 */
@@ -136,6 +144,7 @@ export class BattleFxRenderer {
     this.lastTs = ts;
     this.uTime += dt * this._timeScale;
     this.pool?.tick(dt * this._timeScale);
+    this.particles?.tick(dt * this._timeScale);
     this.renderer.render(this.scene, this.camera);
     this.rafId = requestAnimationFrame(this.tick);
   };
@@ -144,6 +153,66 @@ export class BattleFxRenderer {
   projectile(p: FxProjectile): void {
     if (!this._enabled || !this.pool) return;
     this.pool.fire(p);
+  }
+
+  /** 粒子爆发：按 burstSpec 生成发射种子 */
+  burst(p: FxBurst): void {
+    if (!this._enabled || !this.particles) return;
+    const spec = burstSpec(p.effectType, p.count, p.critical);
+    const { x, y } = domToWorld(p.x, p.y, this.W, this.H);
+    const seeds: ParticleSeed[] = [];
+    for (let i = 0; i < spec.count; i++) {
+      const ang = (Math.PI * 2 * i) / Math.max(spec.count, 1) + Math.random() * 0.5;
+      const speed = spec.speed * (0.4 + Math.random() * 0.8);
+      const size = snapToPixel(spec.size * (0.7 + Math.random() * 0.6));
+      seeds.push({
+        origin: [x, y, 0],
+        velocity: [Math.cos(ang) * speed, Math.sin(ang) * speed, 0],
+        color: spec.color,
+        size,
+        life: spec.life * (0.7 + Math.random() * 0.6),
+        type: spec.gravity ? 1 : 0,
+      });
+    }
+    this.particles.emit(seeds);
+  }
+
+  /** 命中闪光：静态大尺寸像素块（type=3） */
+  flash(p: FxFlash): void {
+    if (!this._enabled || !this.particles) return;
+    const rgb = PIXEL_PALETTE[effectPaletteKey(p.effectType)];
+    const { x, y } = domToWorld(p.x, p.y, this.W, this.H);
+    this.particles.emit([{
+      origin: [x, y, 0], velocity: [0, 0, 0],
+      color: posterize(rgb, 4),
+      size: p.critical ? 56 : 40,
+      life: p.critical ? 0.18 : 0.12,
+      type: 3,
+    }]);
+  }
+
+  /** 冲击环：环形膨胀粒子（type=2，n 个点均匀分布成环） */
+  ring(p: FxRing): void {
+    if (!this._enabled || !this.particles) return;
+    const { x, y } = domToWorld(p.x, p.y, this.W, this.H);
+    const n = p.critical ? 48 : 32;
+    const seeds: ParticleSeed[] = [];
+    for (let i = 0; i < n; i++) {
+      const ang = (Math.PI * 2 * i) / n;
+      seeds.push({
+        origin: [x, y, 0],
+        velocity: [Math.cos(ang), Math.sin(ang), 0],   // 方向
+        color: p.color,
+        size: p.critical ? 5 : 4,
+        life: 0.3,
+        type: 2,
+      });
+    }
+    // type=2 用 aVelocity.z 当速度；这里对每个点填相同速度量
+    for (let i = 0; i < n; i++) {
+      seeds[i].velocity[2] = p.critical ? 340 : 260;
+    }
+    this.particles.emit(seeds);
   }
 }
 

@@ -50,7 +50,7 @@ import { getMaxSlots } from '../../stores/useAutoChessStore.js';
 import { centerPadSlots } from '../../utils/padSlots.js';
 import { calcArcY } from '../../utils/animation.js';
 import { SoundManager } from '../../services/sound/SoundManager.js';
-import { battleFx } from '../../services/battle-fx/index.js';
+import { battleFx, PIXEL_PALETTE, effectPaletteKey, posterize } from '../../services/battle-fx/index.js';
 import { getPixelCardUrl, getHdCardUrl } from '../../services/asset-preloader.js';
 import './AcBattleAnimator.scss';
 
@@ -1458,9 +1458,6 @@ export function AcBattleAnimator({
                     }
                   }
 
-                  // 命中爆炸
-                  spawnHitEffect(fxContainer, targetPos!.x, targetPos!.y, ev.effectType, isKillShot || isBigHit);
-
                   // 🆕 粒子（数量按星级缩放）
                   const rankMult = 1 + (sourceCardRank / 8) * 0.4; // 1.05×~1.4×
                   const particleCount = Math.round(rankMult * (
@@ -1469,7 +1466,18 @@ export function AcBattleAnimator({
                     ev.effectType === AcEffectType.DOT ? 8 :
                     ev.effectType === AcEffectType.SHIELD ? 6 : 4
                   ));
-                  spawnParticles(fxContainer, targetPos!.x, targetPos!.y, ev.effectType, particleCount, isKillShot || isBigHit);
+
+                  // 命中爆炸 + 粒子（GPU 就绪走 WebGL burst/flash/ring，否则降级 DOM）
+                  if (battleFx.enabled) {
+                    battleFx.flash({ x: targetPos!.x, y: targetPos!.y, effectType: ev.effectType, critical: isKillShot || isBigHit });
+                    if (ev.effectType === AcEffectType.ATTACK || ev.effectType === AcEffectType.DOT) {
+                      battleFx.ring({ x: targetPos!.x, y: targetPos!.y, color: posterize(PIXEL_PALETTE[effectPaletteKey(ev.effectType)], 4), critical: isKillShot || isBigHit });
+                    }
+                    battleFx.burst({ x: targetPos!.x, y: targetPos!.y, effectType: ev.effectType, count: particleCount, critical: isKillShot || isBigHit });
+                  } else {
+                    spawnHitEffect(fxContainer, targetPos!.x, targetPos!.y, ev.effectType, isKillShot || isBigHit);
+                    spawnParticles(fxContainer, targetPos!.x, targetPos!.y, ev.effectType, particleCount, isKillShot || isBigHit);
+                  }
 
                   // 屏幕震动（全局）
                   if (isDamageType(ev.effectType) && battleContainer) {
