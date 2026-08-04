@@ -46,10 +46,11 @@ export class BattleFxRenderer {
     return { width: this.W, height: this.H };
   }
 
-  /** 挂载画布（幂等；重复 attach 同画布直接复用） */
+  /** 挂载画布（幂等；重复 attach 同画布直接复用；换 canvas 先 detach 旧渲染器防双 rAF 泄漏） */
   attach(canvas: HTMLCanvasElement, container: HTMLElement): void {
     if (!this._enabled) return;
     if (this.canvas === canvas) return;
+    if (this.renderer || this.rafId) this.detach();   // 清理旧 renderer + 旧 rAF，避免双循环泄漏
     this.canvas = canvas;
     this.container = container;
     canvas.style.imageRendering = 'pixelated';
@@ -64,6 +65,8 @@ export class BattleFxRenderer {
     } catch {
       this._enabled = false;
       this.renderer = null;
+      this.canvas = null;      // 清理构造失败残留的 canvas/container
+      this.container = null;
       return;
     }
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100);

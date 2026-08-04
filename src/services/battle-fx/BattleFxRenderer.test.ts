@@ -24,7 +24,7 @@ describe('BattleFxRenderer 骨架', () => {
     expect(fx.projectileCount).toBe(0);
   });
 
-  it('setTimeScale 在 enabled 时被存储', () => {
+  it('disabled 下 setTimeScale 为 no-op（保持 1）', () => {
     // 无法在 jsdom 里启用 WebGL；用 protected 探测或直接验证 getter 默认为 1
     expect(fx.timeScale).toBe(1);
     fx.setTimeScale(0.5);
