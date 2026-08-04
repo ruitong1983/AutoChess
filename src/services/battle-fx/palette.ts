@@ -21,6 +21,11 @@ export const PIXEL_PALETTE = {
 
 export type PaletteKey = keyof typeof PIXEL_PALETTE;
 
+/** 穷尽性检查：switch 全部分支覆盖后未达分支时抛错（配合 default 使用） */
+function assertNever(value: never): never {
+  throw new Error(`Unexpected effectType: ${value}`);
+}
+
 export function effectPaletteKey(effectType: AcEffectType): PaletteKey {
   switch (effectType) {
     case AcEffectType.ATTACK: return 'attack';
@@ -28,7 +33,13 @@ export function effectPaletteKey(effectType: AcEffectType): PaletteKey {
     case AcEffectType.SHIELD: return 'shield';
     case AcEffectType.DOT: return 'dot';
     case AcEffectType.FATIGUE: return 'fatigue';
-    default: return 'white';
+    case AcEffectType.DOT_TICK:
+    case AcEffectType.HEAL_HOT:
+    case AcEffectType.HOT_TICK:
+    case AcEffectType.CHARGE:
+      return 'white';
+    default:
+      return assertNever(effectType);
   }
 }
 
