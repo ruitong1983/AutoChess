@@ -1747,21 +1747,21 @@ export function AcBattleAnimator({
     // 按阵营分别检测（各跑一次 + side 过滤）：避免 player+opponent 触发拼出错误阵营的齐射
     const cutoff = currentTime - 3;
     const recent = triggerLogRef.current.filter(t => t.time >= cutoff);
-    const fxRect = fxContainerRef.current?.getBoundingClientRect();
     for (const side of ['player', 'opponent'] as const) {
       const sideRecent = recent.filter(t => t.side === side);
       const salvo = detectWindowSalvo(sideRecent, getMaxSlots(opponent.day));
       const salvoKey = salvo ? `${side}:${salvo.windowStart}` : null;
-      if (battleFx.ready && salvo && salvoKey !== lastSalvoRef.current && fxRect) {
+      if (salvo && salvoKey !== lastSalvoRef.current && battleFx.ready && fxContainerRef.current) {
         lastSalvoRef.current = salvoKey;
+        const rect = fxContainerRef.current.getBoundingClientRect();   // 只在命中时读 rect，避免每 tick 强制布局
         // 按阵营定位：用对应卡片行元素的实际位置，避免 opponent 齐射落在玩家半场
         const cardsRowEl = side === 'player' ? playerCardsRef.current : opponentCardsRef.current;
-        let cy = fxRect.height / 2;
-        let cx = ((salvo.windowStart + 2) / getMaxSlots(opponent.day)) * fxRect.width;
+        let cy = rect.height / 2;
+        let cx = ((salvo.windowStart + 2) / getMaxSlots(opponent.day)) * rect.width;
         if (cardsRowEl) {
           const rowRect = cardsRowEl.getBoundingClientRect();
-          cx = rowRect.left - fxRect.left + ((salvo.windowStart + 2) / getMaxSlots(opponent.day)) * rowRect.width;
-          cy = rowRect.top - fxRect.top + rowRect.height / 2;
+          cx = rowRect.left - rect.left + ((salvo.windowStart + 2) / getMaxSlots(opponent.day)) * rowRect.width;
+          cy = rowRect.top - rect.top + rowRect.height / 2;
         }
         battleFx.salvo({ windowStart: salvo.windowStart, x: cx, y: cy, side });
       }
