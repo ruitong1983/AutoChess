@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PBR 四贴图 · 项目素材试做</title>
+<style>
+  :root{
+    --pink:#ff7a8a; --pink-d:#e94a63; --gold:#c8922a; --felt:rgba(200,100,100,0.08);
+    --glass:rgba(255,245,240,0.78); --glass-border:rgba(255,122,138,0.18);
+    --ink:#3a2d35; --sub:#8a7a80;
+    --elev-1:0 1px 2px rgba(60,40,50,.06), 0 1px 3px rgba(60,40,50,.08);
+    --elev-3:0 12px 32px rgba(120,60,80,.16), 0 3px 8px rgba(60,40,50,.08);
+    --spring:cubic-bezier(.32,.72,0,1);
+    --font:"Press Start 2P",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--ink); min-height:100vh; padding:28px 20px 60px;
+    background:
+      radial-gradient(1200px 500px at 15% -5%, rgba(255,122,138,.16), transparent 60%),
+      radial-gradient(900px 460px at 95% 0%, rgba(96,165,250,.14), transparent 55%),
+      radial-gradient(700px 500px at 60% 110%, rgba(52,211,153,.10), transparent 55%),
+      #fdf6f3;
+  }
+  .wrap{max-width:1180px;margin:0 auto}
+  header{text-align:center;margin-bottom:26px}
+  h1{
+    font-family:var(--font); font-size:15px; letter-spacing:1px; color:var(--pink-d);
+    text-shadow:0 2px 0 rgba(255,122,138,.18); line-height:1.8;
+  }
+  header p{margin-top:10px;color:var(--sub);font-size:13px}
+  header p b{color:var(--pink-d)}
+  .group{max-width:1180px;margin:0 auto 34px}
+  .group h2{font-size:14px;color:var(--ink);display:flex;align-items:center;gap:8px;margin-bottom:14px}
+  .group h2::before{content:"";width:8px;height:8px;border-radius:3px;background:var(--pink);box-shadow:0 0 0 3px rgba(255,122,138,.18)}
+  .group h2 small{color:var(--sub);font-weight:normal}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px}
+  .panel{
+    background:var(--glass); backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
+    border:1px solid var(--glass-border); border-radius:18px; box-shadow:var(--elev-3);
+    padding:16px; animation:springIn .4s var(--spring);
+  }
+  @keyframes springIn{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+  .panel h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:12px}
+  .suit{width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;
+        font-size:13px;background:var(--felt);border:1px solid var(--glass-border)}
+  .maps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+  .map{text-align:center}
+  .map img{width:100%;object-fit:cover;border-radius:8px;box-shadow:var(--elev-1)}
+  .map span{font-size:11px;color:var(--sub);display:block;margin-top:5px}
+  .map span small{color:#c9b8bd}
+  canvas{
+    width:100%; border-radius:12px; cursor:crosshair;
+    box-shadow:var(--elev-1); border:1px solid var(--glass-border);
+    image-rendering:pixelated; background:#2a2126;
+  }
+  .tip{font-size:11px;color:var(--sub);text-align:center;margin-top:8px}
+  .gen{margin:22px auto 0;max-width:780px;background:rgba(255,255,255,.6);border-radius:12px;
+       padding:12px 16px;font-family:monospace;font-size:11px;line-height:1.7;color:#6b5a61;
+       border:1px dashed var(--glass-border);white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>♟ PBR 四贴图 · 一张 albedo 派生</h1>
+    <p>从项目素材用 <code>scripts/pbr-from-albedo.mjs</code> 派生 <b>法线 / 高度 / 粗糙度</b>（颜色图=原图）。<br>
+    鼠标移入卡片 → 实时 PBR 光照跟随。</p>
+  </header>
+  <div id="groups"></div>
+  <div class="gen">生成命令：
+node scripts/pbr-from-albedo.mjs \
+  public/assets/images/cards/7_hearts.png public/assets/images/cards/Q_spades.png public/assets/images/cards/Card_back_01.png \
+  public/assets/images/CatFaceIcons/CatFaceIcon1.png public/assets/images/CatFaceIcons/CatFaceIcon10.png public/assets/images/CatFaceIcons/CatFaceIcon25.png public/assets/images/CatFaceIcons/CatFaceIcon43.png \
+  public/assets/images/bg/n_151.png public/assets/images/bg/bold/n_051.png public/assets/images/bg/smart/n_104.png public/assets/images/bg/steady/n_002.png \
+  # 注意: bg 子目录的输出会落在各自 pbr/ 下，需归并到 bg/pbr/</div>
+</div>
+
+<script>
+const GROUPS = [
+  { title:'卡牌素材',   sub:'cards · 132×172', dir:'assets/images/cards/pbr/',   cards:[
+    { name:'7_hearts', label:'7 ♥', suit:'♥' },
+    { name:'Q_spades', label:'Q ♠', suit:'♠' },
+    { name:'Card_back_01', label:'牌背 01', suit:'◪' },
+  ]},
+  { title:'英雄猫脸',   sub:'CatFaceIcons · 256×256', dir:'assets/images/CatFaceIcons/pbr/', cards:[
+    { name:'CatFaceIcon1',  label:'CatFace 1',  suit:'🐱' },
+    { name:'CatFaceIcon10', label:'CatFace 10', suit:'🐱' },
+    { name:'CatFaceIcon25', label:'CatFace 25', suit:'🐱' },
+    { name:'CatFaceIcon43', label:'CatFace 43', suit:'🐱' },
+  ]},
+  { title:'背景图',     sub:'bg · 500×700', dir:'assets/images/bg/pbr/', cards:[
+    { name:'n_151', label:'n_151', suit:'🖼' },
+    { name:'n_051', label:'n_051', suit:'🖼' },
+    { name:'n_104', label:'n_104', suit:'🖼' },
+    { name:'n_002', label:'n_002', suit:'🖼' },
+  ]},
+];
+const TYPES = [
+  ['albedo',    '颜色图',  'albedo（原图）'],
+  ['normal',    '法线图',  'normal（Sobel 梯度）'],
+  ['height',    '高度图',  'height（亮度+细节）'],
+  ['roughness', '粗糙度',  'roughness（局部对比度）'],
+];
+
+function buildGroup(g){
+  const sec = document.createElement('section');
+  sec.className = 'group';
+  const h = document.createElement('h2');
+  h.innerHTML = `${g.title} <small>${g.sub}</small>`;
+  sec.appendChild(h);
+  const grid = document.createElement('div'); grid.className='grid';
+  sec.appendChild(grid);
+  document.getElementById('groups').appendChild(sec);
+  g.cards.forEach(c => buildCard(grid, g, c));
+}
+
+function buildCard(grid, g, c){
+  const panel = document.createElement('section');
+  panel.className = 'panel';
+
+  const h = document.createElement('h3');
+  h.innerHTML = `<span class="suit">${c.suit}</span> ${c.label}`;
+  panel.appendChild(h);
+
+  const maps = document.createElement('div'); maps.className = 'maps';
+  const imgs = {};
+  for (const [key,label,desc] of TYPES){
+    const d = document.createElement('div'); d.className = 'map';
+    const img = document.createElement('img'); img.src = g.dir + c.name + '_' + key + '.png?v=2'; img.alt = label;
+    imgs[key] = img;
+    d.appendChild(img);
+    d.innerHTML += `<span>${label}<br><small>${desc}</small></span>`;
+    maps.appendChild(d);
+  }
+  panel.appendChild(maps);
+
+  const canvas = document.createElement('canvas');
+  panel.appendChild(canvas);
+  const tip = document.createElement('div'); tip.className='tip';
+  tip.textContent = '🖱 移动鼠标看 PBR 光照在法线图上扫过';
+  panel.appendChild(tip);
+  grid.appendChild(panel);
+
+  let mapsData = null, W=0, H=0;
+  Promise.all(TYPES.map(([k])=>new Promise(res=>{
+    imgs[k].onload = ()=>res(imgs[k]);
+    if (imgs[k].complete) res(imgs[k]);
+  }))).then(()=>{
+    const alb = imgs.albedo;
+    W = alb.naturalWidth, H = alb.naturalHeight;
+    canvas.width = W; canvas.height = H;
+    canvas.style.aspectRatio = W+'/'+H;
+    for (const [k] of TYPES) imgs[k].style.aspectRatio = W+'/'+H;
+    const off = {};
+    for (const [k] of TYPES){
+      const cv = document.createElement('canvas'); cv.width=W; cv.height=H;
+      cv.getContext('2d').drawImage(imgs[k],0,0,W,H);
+      off[k] = cv.getContext('2d').getImageData(0,0,W,H).data;
+    }
+    mapsData = off;
+    render(W*0.42, H*0.34);
+  });
+
+  function render(lx, ly){
+    if(!mapsData) return;
+    const a = mapsData.albedo, n = mapsData.normal, r = mapsData.roughness;
+    const ctx = canvas.getContext('2d');
+    const out = ctx.createImageData(W,H);
+    const LZ = 260;
+    for(let y=0;y<H;y++){
+      for(let x=0;x<W;x++){
+        const i=(y*W+x)*4;
+        // 法线解码：nx=(r-0.5)*2 同生成端 −∂h/∂x；ny 不翻转，与生成端 −∂h/∂y 一致（canvas Y 向下，编码即 y-down 空间）
+        let nx=(n[i]/255-0.5)*2, ny=(n[i+1]/255-0.5)*2, nz=(n[i+2]/255-0.5)*2;
+        const nl=Math.hypot(nx,ny,nz)||1; nx/=nl; ny/=nl; nz/=nl;
+        // 光源方向 + 真实距离衰减（用未归一化的 dx/dy，避免画面内光强恒定）
+        const dx=lx-x, dy=ly-y;
+        const d2=dx*dx+dy*dy+LZ*LZ;
+        const att=Math.min(1, (LZ*LZ)/d2);
+        let Lx=dx, Ly=dy, Lz=LZ;
+        const ll=Math.sqrt(d2); Lx/=ll; Ly/=ll; Lz/=ll;
+        const diff = Math.max(0, nx*Lx+ny*Ly+nz*Lz);
+        let Hx=Lx, Hy=Ly, Hz=Lz+1;
+        const hl=Math.hypot(Hx,Hy,Hz)||1; Hx/=hl; Hy/=hl; Hz/=hl;
+        const spec = Math.pow(Math.max(0,nx*Hx+ny*Hy+nz*Hz),32) * (1-r[i]/255) * 0.5;
+        const ar=Math.pow(a[i]/255,2.2), ag=Math.pow(a[i+1]/255,2.2), ab=Math.pow(a[i+2]/255,2.2);
+        const amb=0.34;
+        out.data[i]=  Math.pow(ar*(amb+diff*att)+spec,1/2.2)*255;
+        out.data[i+1]=Math.pow(ag*(amb+diff*att)+spec,1/2.2)*255;
+        out.data[i+2]=Math.pow(ab*(amb+diff*att)+spec,1/2.2)*255;
+        out.data[i+3]=255;
+      }
+    }
+    ctx.putImageData(out,0,0);
+    ctx.fillStyle='rgba(255,122,138,.95)';
+    ctx.beginPath(); ctx.arc(lx,ly,Math.max(3,W*0.02),0,7); ctx.fill();
+  }
+
+  canvas.addEventListener('mousemove', e=>{
+    const rect = canvas.getBoundingClientRect();
+    render((e.clientX-rect.left)/rect.width*W, (e.clientY-rect.top)/rect.height*H);
+  });
+}
+GROUPS.forEach(buildGroup);
+</script>
+</body>
+</html>
