@@ -50,6 +50,7 @@ import { getMaxSlots } from '../../stores/useAutoChessStore.js';
 import { centerPadSlots } from '../../utils/padSlots.js';
 import { calcArcY } from '../../utils/animation.js';
 import { SoundManager } from '../../services/sound/SoundManager.js';
+import { battleFx } from '../../services/battle-fx/index.js';
 import { getPixelCardUrl, getHdCardUrl } from '../../services/asset-preloader.js';
 import './AcBattleAnimator.scss';
 
@@ -1221,14 +1222,27 @@ export function AcBattleAnimator({
               const fromY = -20;
               const toX = containerRect.width / 2 + (Math.random() - 0.5) * 100;
               const toY = containerRect.height / 2;
-              fireProjectile(fxContainer, {
-                fromX, fromY, toX, toY,
-                effectType: AcEffectType.FATIGUE,
-                rank: 1,
-                onHit: () => {
-                  spawnParticles(fxContainer, toX, toY, AcEffectType.FATIGUE, 6);
-                },
-              });
+              const handleHit = () => {
+                spawnParticles(fxContainer, toX, toY, AcEffectType.FATIGUE, 6);
+              };
+              if (battleFx.enabled) {
+                battleFx.projectile({
+                  from: { x: fromX, y: fromY },
+                  to: { x: toX, y: toY },
+                  effectType: AcEffectType.FATIGUE,
+                  rank: 1,
+                  slotDelay: 0,
+                  isKillShot: false,
+                  onHit: handleHit,
+                });
+              } else {
+                fireProjectile(fxContainer, {
+                  fromX, fromY, toX, toY,
+                  effectType: AcEffectType.FATIGUE,
+                  rank: 1,
+                  onHit: handleHit,
+                });
+              }
             };
             fireFatigue();
             setTimeout(fireFatigue, 200);
@@ -1393,16 +1407,7 @@ export function AcBattleAnimator({
               })();
 
               // 发射投射物
-              fireProjectile(fxContainer, {
-                fromX: sourcePos.x,
-                fromY: sourcePos.y,
-                toX: targetPos.x,
-                toY: targetPos.y,
-                effectType: ev.effectType,
-                rank: sourceCardRank,
-                slotDelay: (slotIdx ?? 0) * getStaggerForEffect(ev.effectType), // 🎯 错帧方案 B
-                isKillShot,
-                onHit: () => {
+              const handleHit = () => {
                   // 🎯 命中音效
                   if (isKillShot) {
                     SoundManager.play('battle.killShot');
@@ -1592,8 +1597,30 @@ export function AcBattleAnimator({
                       });
                     }
                   }
-                },
-              });
+                };
+              if (battleFx.enabled) {
+                battleFx.projectile({
+                  from: { x: sourcePos.x, y: sourcePos.y },
+                  to: { x: targetPos.x, y: targetPos.y },
+                  effectType: ev.effectType,
+                  rank: sourceCardRank,
+                  slotDelay: (slotIdx ?? 0) * getStaggerForEffect(ev.effectType),
+                  isKillShot,
+                  onHit: handleHit,
+                });
+              } else {
+                fireProjectile(fxContainer, {
+                  fromX: sourcePos.x,
+                  fromY: sourcePos.y,
+                  toX: targetPos.x,
+                  toY: targetPos.y,
+                  effectType: ev.effectType,
+                  rank: sourceCardRank,
+                  slotDelay: (slotIdx ?? 0) * getStaggerForEffect(ev.effectType), // 🎯 错帧方案 B
+                  isKillShot,
+                  onHit: handleHit,
+                });
+              }
             }
           }
 

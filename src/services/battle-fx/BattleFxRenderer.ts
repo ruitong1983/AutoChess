@@ -8,6 +8,8 @@
  * 像素铁律：setPixelRatio(1) + image-rendering: pixelated + 坐标 snap 整数。
  */
 import * as THREE from 'three';
+import { ProjectilePool } from './ProjectilePool.js';
+import type { FxProjectile } from './types.js';
 
 export function isWebGLSupported(): boolean {
   try {
@@ -31,6 +33,7 @@ export class BattleFxRenderer {
   private lastTs = 0;
   private W = 0;
   private H = 0;
+  private pool: ProjectilePool | null = null;
 
   constructor() {
     this._enabled = isWebGLSupported();
@@ -39,7 +42,7 @@ export class BattleFxRenderer {
   get enabled(): boolean { return this._enabled; }
   get timeScale(): number { return this._timeScale; }
   get particleCount(): number { return 0; }      // Task 6 接入
-  get projectileCount(): number { return 0; }    // Task 5 接入
+  get projectileCount(): number { return this.pool?.count ?? 0; }
   get drawCalls(): number { return this._enabled ? 1 : 0; }
   /** 世界尺寸（CSS px）— 供坐标换算/调试读取；Task 6 的 burst/flash/ring 亦据此换算 */
   get size(): Readonly<{ width: number; height: number }> {
@@ -71,6 +74,8 @@ export class BattleFxRenderer {
     }
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100);
     this.resize();
+    this.pool = new ProjectilePool();
+    this.pool.mount(this.scene);
     this.lastTs = performance.now();
     this.rafId = requestAnimationFrame(this.tick);
   }
@@ -85,12 +90,14 @@ export class BattleFxRenderer {
     this.camera = null;
     this.canvas = null;
     this.container = null;
+    this.pool = null;
   }
 
   /** 清除全部活跃特效 */
   clear(): void {
     this.uTime = 0;
     this._timeScale = 1;
+    this.pool?.clear();
   }
 
   /** 战斗时钟时间缩放：1 正常 / 0 Hit-Stop 冻结 / 0.2 终结技慢放 */
@@ -127,9 +134,16 @@ export class BattleFxRenderer {
     const dt = Math.min((ts - this.lastTs) / 1000, 0.05);
     this.lastTs = ts;
     this.uTime += dt * this._timeScale;
+    this.pool?.tick(dt * this._timeScale);
     this.renderer.render(this.scene, this.camera);
     this.rafId = requestAnimationFrame(this.tick);
   };
+
+  /** 发射投射物（enabled 且池有空位才真正发射；onHit 在命中时回调） */
+  projectile(p: FxProjectile): void {
+    if (!this._enabled || !this.pool) return;
+    this.pool.fire(p);
+  }
 }
 
 /** 全局单例 */
