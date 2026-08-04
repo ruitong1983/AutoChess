@@ -1083,7 +1083,7 @@ const VERT = /* glsl */`
     } else if (aType < 1.5) {
       pos = aOrigin + aVelocity * age + vec3(0.0, -140.0 * age * age, 0.0);
     } else if (aType < 2.5) {
-      pos = aOrigin + normalize(aVelocity.xy) * aVelocity.z * age;
+      pos = aOrigin + vec3(normalize(aVelocity.xy), 0.0) * aVelocity.z * age;
     } else {
       pos = aOrigin;
     }
