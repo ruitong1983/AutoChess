@@ -44,6 +44,10 @@ export class BattleFxRenderer {
   }
 
   get enabled(): boolean { return this._enabled; }
+  /** 渲染器已 attach 就绪（canvas 挂载成功）；attach 前为 false → 调用方应走 DOM 兜底 */
+  get ready(): boolean {
+    return this.renderer !== null;
+  }
   get timeScale(): number { return this._timeScale; }
   get particleCount(): number { return this.particles?.live ?? 0; }
   get projectileCount(): number { return this.pool?.count ?? 0; }

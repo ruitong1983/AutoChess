@@ -1225,7 +1225,7 @@ export function AcBattleAnimator({
               const handleHit = () => {
                 spawnParticles(fxContainer, toX, toY, AcEffectType.FATIGUE, 6);
               };
-              if (battleFx.enabled) {
+              if (battleFx.ready) {
                 battleFx.projectile({
                   from: { x: fromX, y: fromY },
                   to: { x: toX, y: toY },
@@ -1468,7 +1468,7 @@ export function AcBattleAnimator({
                   ));
 
                   // 命中爆炸 + 粒子（GPU 就绪走 WebGL burst/flash/ring，否则降级 DOM）
-                  if (battleFx.enabled) {
+                  if (battleFx.ready) {
                     battleFx.flash({ x: targetPos!.x, y: targetPos!.y, effectType: ev.effectType, critical: isKillShot || isBigHit });
                     if (ev.effectType === AcEffectType.ATTACK || ev.effectType === AcEffectType.DOT) {
                       battleFx.ring({ x: targetPos!.x, y: targetPos!.y, color: posterize(PIXEL_PALETTE[effectPaletteKey(ev.effectType)], 4), critical: isKillShot || isBigHit });
@@ -1606,7 +1606,7 @@ export function AcBattleAnimator({
                     }
                   }
                 };
-              if (battleFx.enabled) {
+              if (battleFx.ready) {
                 battleFx.projectile({
                   from: { x: sourcePos.x, y: sourcePos.y },
                   to: { x: targetPos.x, y: targetPos.y },
