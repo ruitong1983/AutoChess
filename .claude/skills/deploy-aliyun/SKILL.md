@@ -475,3 +475,39 @@ sudo systemctl restart autochess
 - [ ] 注册 / 登录 / 商店 / 排行榜 API 链路正常
 - [ ] `.env.production` 含 JWT_SECRET（非空），权限 600
 - [ ] 消消乐 `pokercat.service` 已停用（如为首次切换）
+
+---
+
+## 云端 E2E 测试（在阿里云上跑 Playwright 套件）
+
+在服务器上针对**生产构建 + 隔离测试库**（`data/e2e.db`）跑完整 E2E 套件，**不污染线上生产库**。
+
+**背景：** `__debug_game_state` 钩子（Playwright 读 phase 用）由 `import.meta.env.DEV || import.meta.env.VITE_E2E` 门控（见 `src/pages/Game.tsx`）。普通生产构建不暴露，因此 E2E 客户端需用 `VITE_E2E=true` 构建一份。
+
+```bash
+ssh admin@120.26.77.29
+cd /var/www/autochess
+
+# 1. 构建 E2E 测试客户端（VITE_E2E=true 暴露调试钩子，其余与生产一致）
+VITE_E2E=true npx vite build --outDir dist/client-e2e
+
+# 2. 启动隔离后端（e2e.db，端口 3101）
+#    注意：nohup 后台启动需 < /dev/null 完全脱离，否则 SSH 会话挂住
+setsid nohup env PORT=3101 DB_PATH=data/e2e.db NODE_ENV=production JWT_SECRET=testsecret \
+  node dist/server/server/index.js > logs/e2e-backend.log 2>&1 < /dev/null &
+
+# 3. 启动前端（静态 + /api 代理到 3101，端口 3100）
+setsid nohup node e2e/test-server.cjs dist/client-e2e 3101 3100 > logs/e2e-frontend.log 2>&1 < /dev/null &
+
+# 4. 跑完整套件（15 个测试，串行，约 8 分钟）
+npx playwright test --config playwright.cloud.config.ts
+
+# 5. 清理（按测试端口精确停，勿用 pgrep 全名匹配 —— 会误杀 3001 线上 autochess）
+sudo lsof -i :3101 -t | xargs -r kill     # 停测试后端（3101）
+sudo lsof -i :3100 -t | xargs -r kill     # 停测试前端（3100）
+rm -f data/e2e.db data/e2e.db-shm data/e2e.db-wal logs/e2e-*.log
+rm -rf test-results dist/e2e-cloud-report
+```
+
+**验证通过标准：** 15 个测试全绿（auth 9 + battle-fx 2 + game-flow 4，含完整 10 天流程）。
+**已知坑：** ① 生产构建会 tree-shake 掉 `__debug_game_state`（`if (DEV)` 被剔除）→ 必须用 `VITE_E2E=true` 的 e2e 构建；② SSH 后台启动进程必须 `< /dev/null` 脱离，否则连接挂住。
