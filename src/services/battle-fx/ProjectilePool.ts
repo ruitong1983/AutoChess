@@ -1,7 +1,7 @@
 /**
  * ♟️ BattleFX — 投射物池（billboard quad，CPU 推进）
  *
- * 与 DOM `fireProjectile` 语义 1:1：抛物线弧 + 末端缩小 + onHit 回调。
+ * 与 DOM `fireProjectile` 语义 1:1：抛物线弧 + 末端缩小 + 淡出 + onHit 回调。
  * 命中回调由 tick 在 t ≥ 1 时触发一次；timeScale 由外部把 dt 缩放后传入，
  * 故 Hit-Stop 冻结时投射物也冻结（vs DOM 版本投射物不冻结——降级路径保留原行为）。
  */
@@ -27,7 +27,6 @@ interface ActiveProjectile {
   scale: number;
   rotation: number;
   onHit: () => void;
-  done: boolean;
 }
 
 export class ProjectilePool {
@@ -49,6 +48,17 @@ export class ProjectilePool {
       this.meshes.push(m);
       this.active.push(null);
     }
+  }
+
+  /** 释放全部 GPU 资源并从场景移除（由 renderer 在 detach 时调用，防止池 mesh 累积泄漏） */
+  dispose(): void {
+    for (const m of this.meshes) {
+      m.parent?.remove(m);
+      (m.material as THREE.Material).dispose();
+    }
+    this.meshes = [];
+    this.active = [];
+    this.geo.dispose();
   }
 
   fire(p: FxProjectile): boolean {
@@ -73,9 +83,9 @@ export class ProjectilePool {
       scale: rankScale,
       rotation: ROTATIONS[p.effectType] ?? 1,
       onHit: p.onHit,
-      done: false,
     };
     mesh.scale.set(14 * rankScale, 14 * rankScale, 1);   // 14px 基准投射物
+    (mesh.material as THREE.MeshBasicMaterial).opacity = 1;   // 重置淡出
     mesh.visible = true;
     return true;
   }
@@ -83,7 +93,7 @@ export class ProjectilePool {
   tick(dt: number): void {
     for (let i = 0; i < this.active.length; i++) {
       const p = this.active[i];
-      if (!p || p.done) continue;
+      if (!p) continue;
       p.elapsed += dt;
       const mesh = this.meshes[i];
       if (p.elapsed < p.delay) { mesh.visible = false; continue; }
@@ -92,10 +102,14 @@ export class ProjectilePool {
       const y = p.fromY + (p.toY - p.fromY) * t + calcArcY(t, p.arcHeight);
       mesh.position.set(Math.round(x), Math.round(y), 1);
       mesh.rotation.z = t * Math.PI * 2 * p.rotation;
+      // 末端缩小 + 淡出（对齐 DOM fireProjectile：缩小到 70%，最后 0.05s 淡出）
+      const shrinkScale = p.scale * (1 - t * 0.3);
+      mesh.scale.set(14 * shrinkScale, 14 * shrinkScale, 1);
+      const fade = t > 0.95 ? 1 - (t - 0.95) / 0.05 : 1;
+      (mesh.material as THREE.MeshBasicMaterial).opacity = fade;
       mesh.visible = true;
       if (t >= 1) {
         mesh.visible = false;
-        p.done = true;
         this.active[i] = null;
         p.onHit();
       }

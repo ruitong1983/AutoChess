@@ -90,6 +90,7 @@ export class BattleFxRenderer {
     this.camera = null;
     this.canvas = null;
     this.container = null;
+    this.pool?.dispose();
     this.pool = null;
   }
 
