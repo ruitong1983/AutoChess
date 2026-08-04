@@ -170,7 +170,8 @@ export default function GamePage() {
 
   // ─── 开发模式调试钩子（供 Playwright E2E 测试使用）───
   useEffect(() => {
-    if (import.meta.env.DEV) {
+    // DEV 或 VITE_E2E 构建（云端生产构建 E2E 用）时挂载调试钩子
+    if (import.meta.env.DEV || import.meta.env.VITE_E2E) {
       (window as any).__debug_game_state = () => useAutoChessStore.getState();
     }
     return () => { delete (window as any).__debug_game_state; };
