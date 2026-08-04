@@ -326,7 +326,7 @@ export class BattleFxRenderer {
     const np = noiseParams(p.active, p.tint);
     const mat = this.noiseQuad.material as THREE.ShaderMaterial;
     mat.uniforms.uStrength.value = np.strength;
-    mat.uniforms.uTint.value.setRGB(p.tint[0] / 255, p.tint[1] / 255, p.tint[2] / 255);
+    mat.uniforms.uTint.value.setRGB(np.tint[0] / 255, np.tint[1] / 255, np.tint[2] / 255);
     mat.uniforms.uW.value = this.W;
     mat.uniforms.uH.value = this.H;
     this.noiseQuad.visible = p.active;
@@ -337,9 +337,15 @@ export class BattleFxRenderer {
     if (!this._enabled || !this.beamQuad) return;
     const { x, y } = domToWorld(p.x, p.y, this.W, this.H);
     const segs = beamSegments(p.rainbow ? 6 : 3);
+    // 真彩虹：把 beamSegments 色相写入 uColors[6]（未填满的槽位补黑，非彩虹只用前 3 色）
+    const colors = this.beamQuad.uniforms.uColors.value as THREE.Vector3[];
+    for (let i = 0; i < colors.length; i++) {
+      const c = segs[i]?.color ?? [0, 0, 0];
+      colors[i].set(c[0] / 255, c[1] / 255, c[2] / 255);
+    }
+    this.beamQuad.uniforms.uSegments.value = segs.length;
     this.beamQuad.mesh.position.set(x, y, 5);
     this.beamQuad.mesh.scale.set(90, 400, 1);
-    this.beamQuad.uniforms.uSegments.value = segs.length;
     this.beamQuad.uniforms.uTime.value = 0;
     this.beamQuad.mesh.visible = true;
     // 2s 后自动隐藏

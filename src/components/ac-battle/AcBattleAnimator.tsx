@@ -1747,8 +1747,16 @@ export function AcBattleAnimator({
     if (battleFx.ready && salvo && salvoKey !== lastSalvoRef.current && fxContainerRef.current) {
       lastSalvoRef.current = salvoKey;
       const rect = fxContainerRef.current.getBoundingClientRect();
-      const cx = ((salvo.windowStart + 2) / getMaxSlots(opponent.day)) * rect.width;
-      battleFx.salvo({ windowStart: salvo.windowStart, x: cx, y: rect.height / 2, side: salvo.side });
+      // 按阵营定位：用对应卡片行元素的实际位置，避免 opponent 齐射落在玩家半场
+      const cardsRowEl = salvo.side === 'player' ? playerCardsRef.current : opponentCardsRef.current;
+      let cy = rect.height / 2;
+      let cx = ((salvo.windowStart + 2) / getMaxSlots(opponent.day)) * rect.width;
+      if (cardsRowEl) {
+        const rowRect = cardsRowEl.getBoundingClientRect();
+        cx = rowRect.left - rect.left + ((salvo.windowStart + 2) / getMaxSlots(opponent.day)) * rowRect.width;
+        cy = rowRect.top - rect.top + rowRect.height / 2;
+      }
+      battleFx.salvo({ windowStart: salvo.windowStart, x: cx, y: cy, side: salvo.side });
     }
   }, [currentTime, events, playerSlotMap, opponentSlotMap, isFatigue, playerCards, opponentCards,
       state.playerHp, state.opponentHp, triggerHitStop, triggerScreenEdgeDanger]);

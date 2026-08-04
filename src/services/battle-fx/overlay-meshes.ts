@@ -76,6 +76,8 @@ export function createBeamQuad(): { mesh: THREE.Mesh; uniforms: Record<string, T
     uTime: { value: 0 },
     uSegments: { value: 6 },
     uActive: { value: 0 },
+    // 真彩虹：6 个色相由 beam() 从 beamSegments() 写入（uColors[6]）
+    uColors: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
   };
   const mat = new THREE.ShaderMaterial({
     vertexShader: VS_BEAM,
@@ -130,18 +132,15 @@ const FS_BEAM = /* glsl */`
   uniform float uTime;
   uniform float uSegments;
   uniform float uActive;
+  uniform vec3 uColors[6];
   varying vec2 vUv;
   void main() {
     if (uActive < 0.5) discard;
     // 纵向扫过：扫动相对 quad 自身（vUv.y 0→1），随 mesh 位置/尺寸移动
     float y = fract(vUv.y - uTime * 1.5);
-    // 分带（posterize 彩虹）：y 每 1/6 换色
-    float seg = floor(y * uSegments) / max(uSegments - 1.0, 1.0);
-    vec3 c = mix(
-      vec3(1.0, 0.4, 0.5),
-      vec3(0.4, 0.7, 1.0),
-      seg
-    );
+    // 分带（真彩虹）：按段取 uColors 色相（segs.length ≤ 6；非彩虹用前 3 色）
+    int idx = int(floor(y * uSegments)) % 6;
+    vec3 c = uColors[idx];
     float band = smoothstep(0.0, 0.05, 1.0 - abs(fract(y * uSegments) - 0.5) * 2.0);
     gl_FragColor = vec4(c * band, 0.5 * band);
   }
