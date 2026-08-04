@@ -12,6 +12,8 @@ export type { Vec2, FxProjectile, FxBurst, FxFlash, FxRing, FxSalvo, FxShatter, 
 export const __BATTLEFX__ = {
   get enabled() { return battleFx.enabled; },
   get ready() { return battleFx.ready; },
+  get readyEver() { return battleFx.readyEver; },
+  get setTimeScaleCalls() { return battleFx.timeScaleCalls; },
   get particleCount() { return battleFx.particleCount; },
   get projectileCount() { return battleFx.projectileCount; },
   get timeScale() { return battleFx.timeScale; },

@@ -48,7 +48,7 @@ export function posterize(
   rgb: readonly [number, number, number],
   steps = 3,
 ): [number, number, number] {
-  const step = 1 / (steps - 1);
+  const step = 1 / (Math.max(2, Math.floor(steps)) - 1);
   return [
     Math.round(Math.round((rgb[0] / 255) * (steps - 1)) * step * 255),
     Math.round(Math.round((rgb[1] / 255) * (steps - 1)) * step * 255),

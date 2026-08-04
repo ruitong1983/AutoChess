@@ -27,6 +27,10 @@ export function isWebGLSupported(): boolean {
 
 export class BattleFxRenderer {
   private _enabled = false;
+  /** 会话内「曾经激活」闩锁：attach 成功过一次即恒 true（detach 不重置，供 E2E 断言 GPU 层真实激活） */
+  private _readyEver = false;
+  /** setTimeScale 调用计数（供 E2E 断言动画器已接线并按帧同步） */
+  private setTimeScaleCalls = 0;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene = new THREE.Scene();
   private camera: THREE.OrthographicCamera | null = null;
@@ -54,6 +58,10 @@ export class BattleFxRenderer {
   get ready(): boolean {
     return this.renderer !== null;
   }
+  /** 会话内「曾经激活」闩锁：WebGL renderer 创建成功过即恒 true（detach 不重置） */
+  get readyEver(): boolean { return this._readyEver; }
+  /** setTimeScale 累计调用次数（供 E2E 断言 Hit-Stop/慢放时间同步已接线） */
+  get timeScaleCalls(): number { return this.setTimeScaleCalls; }
   get timeScale(): number { return this._timeScale; }
   get particleCount(): number { return this.particles?.live ?? 0; }
   get projectileCount(): number { return this.pool?.count ?? 0; }
@@ -86,6 +94,7 @@ export class BattleFxRenderer {
       this.container = null;
       return;
     }
+    this._readyEver = true;    // renderer 创建成功 → 会话闩锁置位（detach 不重置）
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100);
     this.resize();
     this.pool = new ProjectilePool();
@@ -127,6 +136,7 @@ export class BattleFxRenderer {
     this.container = null;
     this.pool?.dispose();
     this.pool = null;
+    this.particles?.dispose();
     this.particles = null;
   }
 
@@ -148,6 +158,7 @@ export class BattleFxRenderer {
   setTimeScale(n: number): void {
     if (!this._enabled) return;
     this._timeScale = n;
+    this.setTimeScaleCalls++;
   }
 
   /** 容器尺寸变化时更新相机与画布（由 ResizeObserver 调用） */

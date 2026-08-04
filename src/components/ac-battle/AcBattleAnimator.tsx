@@ -1113,6 +1113,9 @@ export function AcBattleAnimator({
         }
       }
 
+      // 🎯 BattleFX 时间同步：Hit-Stop 冻结 → 0；终结技慢放 → factor；否则 1
+      battleFx.setTimeScale(pendingHitStopRef.current > 0 ? 0 : (slowMoRef.current?.factor ?? 1));
+
       const adjustedElapsed = rawElapsed - pauseTotalRef.current;
       const simTime = Math.min(Math.max(0, adjustedElapsed) / 1000, totalTime);
       setCurrentTime(simTime);
@@ -1741,23 +1744,27 @@ export function AcBattleAnimator({
     }
 
     // K1 检测：每 tick 一次，同窗口只触发一次（cosmetic；Task 9 验收同窗口防重放）
+    // 按阵营分别检测（各跑一次 + side 过滤）：避免 player+opponent 触发拼出错误阵营的齐射
     const cutoff = currentTime - 3;
     const recent = triggerLogRef.current.filter(t => t.time >= cutoff);
-    const salvo = detectWindowSalvo(recent, getMaxSlots(opponent.day));
-    const salvoKey = salvo ? `${salvo.side}:${salvo.windowStart}` : null;
-    if (battleFx.ready && salvo && salvoKey !== lastSalvoRef.current && fxContainerRef.current) {
-      lastSalvoRef.current = salvoKey;
-      const rect = fxContainerRef.current.getBoundingClientRect();
-      // 按阵营定位：用对应卡片行元素的实际位置，避免 opponent 齐射落在玩家半场
-      const cardsRowEl = salvo.side === 'player' ? playerCardsRef.current : opponentCardsRef.current;
-      let cy = rect.height / 2;
-      let cx = ((salvo.windowStart + 2) / getMaxSlots(opponent.day)) * rect.width;
-      if (cardsRowEl) {
-        const rowRect = cardsRowEl.getBoundingClientRect();
-        cx = rowRect.left - rect.left + ((salvo.windowStart + 2) / getMaxSlots(opponent.day)) * rowRect.width;
-        cy = rowRect.top - rect.top + rowRect.height / 2;
+    const fxRect = fxContainerRef.current?.getBoundingClientRect();
+    for (const side of ['player', 'opponent'] as const) {
+      const sideRecent = recent.filter(t => t.side === side);
+      const salvo = detectWindowSalvo(sideRecent, getMaxSlots(opponent.day));
+      const salvoKey = salvo ? `${side}:${salvo.windowStart}` : null;
+      if (battleFx.ready && salvo && salvoKey !== lastSalvoRef.current && fxRect) {
+        lastSalvoRef.current = salvoKey;
+        // 按阵营定位：用对应卡片行元素的实际位置，避免 opponent 齐射落在玩家半场
+        const cardsRowEl = side === 'player' ? playerCardsRef.current : opponentCardsRef.current;
+        let cy = fxRect.height / 2;
+        let cx = ((salvo.windowStart + 2) / getMaxSlots(opponent.day)) * fxRect.width;
+        if (cardsRowEl) {
+          const rowRect = cardsRowEl.getBoundingClientRect();
+          cx = rowRect.left - fxRect.left + ((salvo.windowStart + 2) / getMaxSlots(opponent.day)) * rowRect.width;
+          cy = rowRect.top - fxRect.top + rowRect.height / 2;
+        }
+        battleFx.salvo({ windowStart: salvo.windowStart, x: cx, y: cy, side });
       }
-      battleFx.salvo({ windowStart: salvo.windowStart, x: cx, y: cy, side: salvo.side });
     }
   }, [currentTime, events, playerSlotMap, opponentSlotMap, isFatigue, playerCards, opponentCards,
       state.playerHp, state.opponentHp, triggerHitStop, triggerScreenEdgeDanger]);

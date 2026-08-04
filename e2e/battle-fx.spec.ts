@@ -45,6 +45,8 @@ test.describe('BattleFX WebGL', () => {
         present: fx != null,
         enabled: toBool(fx?.enabled),
         ready: toBool(fx?.ready),
+        readyEver: toBool(fx?.readyEver),
+        setTimeScaleCalls: toNum(fx?.setTimeScaleCalls),
         particleCount: toNum(fx?.particleCount),
         projectileCount: toNum(fx?.projectileCount),
       };
@@ -53,6 +55,8 @@ test.describe('BattleFX WebGL', () => {
     expect(stats.present).toBe(true);
     expect(stats.enabled).toBeGreaterThanOrEqual(0);      // WebGL 可用应为 1
     expect(stats.ready).toBeGreaterThanOrEqual(0);        // 战斗期间 attach → 1
+    expect(stats.readyEver).toBe(1);                      // 战斗期间 canvas attach 过（GPU 层真实激活）
+    expect(stats.setTimeScaleCalls).toBeGreaterThan(0);   // setTimeScale 已接线并随帧调用
     expect(stats.particleCount).toBeGreaterThanOrEqual(0);
     expect(stats.projectileCount).toBeGreaterThanOrEqual(0);
   });

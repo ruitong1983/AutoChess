@@ -30,7 +30,6 @@ const VERT = /* glsl */`
   attribute float aType;
   uniform float uTime;
   varying vec3 vColor;
-  varying float vLifeFrac;
   void main() {
     float age = uTime - aBirth;
     if (age < 0.0 || age > aLife) {
@@ -40,7 +39,6 @@ const VERT = /* glsl */`
       return;
     }
     float lf = age / aLife;
-    vLifeFrac = lf;
     vColor = aColor;
     vec3 pos;
     if (aType < 0.5) {
@@ -132,6 +130,13 @@ export class ParticleSystem {
   clear(): void {
     this._uTime = 0;
     (this.mat.uniforms as unknown as { uTime: { value: number } }).uTime.value = 0;
+  }
+
+  /** 释放 GPU 资源并从场景移除（detach 时调用，防跨战斗累积） */
+  dispose(): void {
+    this.points.parent?.remove(this.points);
+    this.geo.dispose();
+    this.mat.dispose();
   }
 
   /** 当前存活粒子数（供 __BATTLEFX__ 断言） */

@@ -112,7 +112,6 @@ const FS_NOISE = /* glsl */`
   precision highp float;
   uniform vec3 uTint;
   uniform float uStrength;
-  uniform float uTime;
   uniform float uW; uniform float uH;
   void main() {
     vec2 frag = gl_FragCoord.xy;
