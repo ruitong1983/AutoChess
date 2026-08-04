@@ -17,3 +17,7 @@ review-package-*.diff
 .superpowers/
 debug/
 logs/
+
+# ── 生产密钥（部署时在服务器上创建，不回传本地）──
+.env.production
+deploy/.env.production

@@ -9,6 +9,7 @@
     "dev:server": "node scripts/free-port.mjs 3001 && tsx watch src/server/index.ts",
     "dev:all": "node scripts/free-port.mjs 3001 && node scripts/free-port.mjs 3000 && concurrently \"npm run dev\" \"npm run dev:server\"",
     "build": "tsc && vite build",
+    "build:server": "tsc -p tsconfig.server.build.json",
     "typecheck:server": "tsc --project tsconfig.server.json",
     "preview": "vite preview",
     "test": "tsx --test --experimental-test-coverage src/server/**/*.test.ts",
@@ -38,6 +39,7 @@
     "jsonwebtoken": "^9.0.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-parallax-tilt": "^1.7.337",
     "react-router-dom": "^7.0.0",
     "three": "^0.185.1",
     "zustand": "^4.5.0"
